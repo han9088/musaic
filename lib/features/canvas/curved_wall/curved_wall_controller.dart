@@ -1,0 +1,186 @@
+// 文件职责：复用首页帧时钟驱动曲面拖拽、吸附及滚动。
+import 'dart:math' as math;
+
+import 'package:flutter/widgets.dart';
+
+import '../album_grid_snapshot.dart';
+
+class CurvedWallController extends ChangeNotifier {
+  CurvedWallController(this.transform);
+
+  // 手势参数独立于 HTML 的视觉参数。
+  static const _maxSettle = .32;
+  static const _velocityLookAhead = .19;
+  static const _edgePull = 24.0;
+  static const _maxControlDrop = 14.0;
+  static const scrollSpeed = .55;
+  static const referenceTile = 1.2;
+
+  final TransformationController transform;
+  final active = ValueNotifier(false);
+  final visible = ValueNotifier(false);
+  final controlDrop = ValueNotifier(0.0);
+  Size viewport = Size.zero;
+  Matrix4? tilt;
+  Matrix4? flatAtEntry;
+  Offset anchor = Offset.zero;
+  double zoom = 1;
+  double progress = 0;
+  int scrollRows = 0;
+  double scrollRemainder = 0;
+
+  bool _available = false;
+  bool _dragging = false;
+  double _dragOrigin = 0;
+  double _dragDelta = 0;
+  double _cancelTarget = 0;
+  double? _target;
+  double _settleOrigin = 0;
+  double _settleElapsed = 0;
+  double _settleDuration = _maxSettle;
+  Duration? _previousTick;
+
+  double get tileWorld => referenceTile * zoom;
+  double get scrollScene =>
+      (scrollRows + scrollRemainder / tileWorld) * albumGridExtent;
+  bool get canPull => _available && visible.value && !viewport.isEmpty;
+  bool get canSelect =>
+      progress == 1 && !_dragging && _target == null && visible.value;
+
+  void configure(Size size, Matrix4? projection) {
+    viewport = size;
+    tilt = projection;
+  }
+
+  void setAvailability({required bool available, required bool visible}) {
+    if (this.visible.value != visible) _previousTick = null;
+    _available = available;
+    this.visible.value = visible;
+    if (!visible && _dragging) endPull(null);
+  }
+
+  bool beginPull() {
+    if (!canPull) return false;
+    if (!active.value) {
+      final matrix = transform.value;
+      zoom = matrix.getColumn(0).length;
+      anchor = transform.toScene(viewport.center(Offset.zero));
+      flatAtEntry = tilt == null
+          ? matrix.clone()
+          : (tilt!.clone()..multiply(matrix));
+      scrollRows = 0;
+      scrollRemainder = 0;
+      active.value = true;
+    }
+    _dragOrigin = progress;
+    _dragDelta = 0;
+    _cancelTarget = _target ?? (progress >= .5 ? 1 : 0);
+    _dragging = true;
+    _target = null;
+    return true;
+  }
+
+  void updatePull(double logicalDelta) {
+    if (!_dragging) return;
+    _dragDelta = logicalDelta;
+    _setProgress(_dragOrigin + logicalDelta / (viewport.height * .5));
+  }
+
+  void endPull(double? velocity) {
+    if (!_dragging) return;
+    _dragging = false;
+    final travel = viewport.height * .5;
+    final projected = progress + (velocity ?? 0) * _velocityLookAhead / travel;
+    // 胶囊靠近屏幕底边，允许有明确下拉距离的短行程从平面吸附展开。
+    final shortPull =
+        _dragOrigin == 0 && _dragDelta >= _edgePull && (velocity ?? 0) >= -100;
+    final target = velocity == null
+        ? _cancelTarget
+        : (projected >= .5 || shortPull ? 1.0 : 0.0);
+    if (target == progress) {
+      if (target == 0) returnToFlat();
+      return;
+    }
+    _settleOrigin = progress;
+    _target = target;
+    _settleElapsed = 0;
+    final distance = (target - progress).abs();
+    _settleDuration = math.min(
+      _maxSettle,
+      math.max(.085, distance * travel / math.max(800, (velocity ?? 0).abs())),
+    );
+  }
+
+  void advance(Duration elapsed) {
+    if (!visible.value || !active.value) {
+      _previousTick = null;
+      return;
+    }
+    final prev = _previousTick;
+    _previousTick = elapsed;
+    if (prev == null || _dragging) return;
+    final dt = ((elapsed - prev).inMicroseconds / 1000000).clamp(0.0, .05);
+    if (dt == 0) return;
+    if (_target case final target?) {
+      _settleElapsed += dt;
+      final t = (_settleElapsed / _settleDuration).clamp(0.0, 1.0);
+      if (t == 1) {
+        _target = null;
+        if (target == 0) {
+          returnToFlat();
+        } else {
+          _setProgress(1);
+        }
+      } else {
+        _setProgress(
+          _settleOrigin +
+              (target - _settleOrigin) * Curves.easeOutCubic.transform(t),
+        );
+      }
+    } else if (progress == 1) {
+      // 相位留在一格内。长时间滚动以整数行推进，避免浮点误差累积。
+      scrollRemainder += scrollSpeed * dt;
+      if (scrollRemainder >= tileWorld) {
+        scrollRemainder -= tileWorld;
+        scrollRows++;
+      }
+      notifyListeners();
+    }
+  }
+
+  void _setProgress(double value) {
+    final next = value.clamp(0.0, 1.0);
+    if (next == progress) return;
+    progress = next;
+    controlDrop.value = next * _maxControlDrop;
+    notifyListeners();
+  }
+
+  void returnToFlat() {
+    if (!active.value) return;
+    final sceneDelta = scrollScene;
+    _dragging = false;
+    _target = null;
+    _previousTick = null;
+    progress = 0;
+    controlDrop.value = 0;
+    scrollRows = 0;
+    scrollRemainder = 0;
+    flatAtEntry = null;
+    if (sceneDelta != 0) {
+      final next = transform.value.clone()
+        ..translateByDouble(0, sceneDelta, 0, 1);
+      transform.value = next;
+    }
+    active.value = false;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    active.dispose();
+    visible.dispose();
+    controlDrop.dispose();
+    super.dispose();
+  }
+}

@@ -20,6 +20,7 @@ import 'home_sheet.dart';
 import '../../features/canvas/album_color_organization.dart';
 import '../../features/canvas/album_grid_snapshot.dart';
 import '../../features/canvas/canvas_drift.dart';
+import '../../features/canvas/curved_wall/curved_wall_controller.dart';
 import '../../features/canvas/home_album_layout_state.dart';
 import '../../features/canvas/canvas_interaction_state.dart';
 import '../../features/canvas/album_canvas_viewport.dart';
@@ -152,6 +153,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     _playback.bind(_sources.provider, sourceAlbums);
     _catalog = albums;
     _renderedSource = source;
+    _curvedWall.returnToFlat();
     _albumLayout.clear();
   }
 
@@ -163,6 +165,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
       return;
     }
     final sourceXeroxLeases = <XeroxRasterLease>[];
+    _curvedWall.returnToFlat();
     final previousCatalog = _sources.catalog.value;
     _sourceTransition.switching.value = true;
     try {
@@ -512,6 +515,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
       return;
     }
 
+    _curvedWall.returnToFlat();
     _artworkMode.beginPreparation();
     try {
       await WidgetsBinding.instance.endOfFrame;
@@ -609,6 +613,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   }
 
   final _transform = TransformationController();
+  late final _curvedWall = CurvedWallController(_transform);
   late final Ticker _ticker;
   final _drift = CanvasDrift();
   late final _interaction = CanvasInteractionState(_drift);
@@ -734,6 +739,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
       return false;
     }
     setState(() {
+      _curvedWall.returnToFlat();
       _desktopWallpaperEnabled = true;
       _albumLayout.selectedAlbum = null;
       _interaction.resetForLayoutChange();
@@ -777,6 +783,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
       _landscape = landscape;
       _layout.value = landscape ? 1 : 0;
     } else if (landscape != _landscape) {
+      _curvedWall.returnToFlat();
       final reversing = _layout.isAnimating;
       _landscape = landscape;
       diagnosticLog.record(
@@ -815,24 +822,29 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   }
 
   /// 执行当前模块中的advance操作，用于页面状态组织与业务流程协调。
-  void _advance(Duration elapsed) => _drift.advance(
-    elapsed,
-    _transform,
-    enabled:
-        !_interaction.touching &&
-        _interaction.pressedPointers.isEmpty &&
-        !_interaction.selectionPaused &&
-        !customArtworkMenuVisible.value &&
-        !_sourceTransition.preparing &&
-        _sourceTransition.phase == null &&
-        !_artworkMode.preparing &&
-        _artworkMode.phase == null &&
-        !_reduceMotion &&
-        !_landscape,
-  );
+  void _advance(Duration elapsed) {
+    _curvedWall.advance(elapsed);
+    _drift.advance(
+      elapsed,
+      _transform,
+      enabled:
+          !_curvedWall.active.value &&
+          !_interaction.touching &&
+          _interaction.pressedPointers.isEmpty &&
+          !_interaction.selectionPaused &&
+          !customArtworkMenuVisible.value &&
+          !_sourceTransition.preparing &&
+          _sourceTransition.phase == null &&
+          !_artworkMode.preparing &&
+          _artworkMode.phase == null &&
+          !_reduceMotion &&
+          !_landscape,
+    );
+  }
 
   @override
   void dispose() {
+    _curvedWall.dispose();
     unawaited(_desktopShortcuts?.dispose());
     DesktopWallpaper.clearHandlers();
     unawaited(_haptics.dispose());
@@ -938,6 +950,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
           manualRotation: _manualRotation,
           screensaverDelay: _screensaverDelay,
           animatedCovers: _animatedCovers,
+          curvedWall: _curvedWall,
           xeroxEnabled: _artworkMode.enabledListenable,
           onXeroxChanged: _setXeroxMode,
           colorIndex: _albumColors,
@@ -1096,6 +1109,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
       playback: _playback,
       xerox: _artworkMode.enabled,
       tileMotionEnabled: _animatedCovers.enabled.value,
+      curvedWall: _curvedWall,
       interactionBlocked:
           _sourceTransition.preparing ||
           _sourceTransition.phase != null ||

@@ -100,3 +100,4 @@ flutter:
   shaders:
     - shaders/xerox.frag
     - shaders/gesture_guide_spotlight.frag
+    - shaders/curved_wall_focus.frag

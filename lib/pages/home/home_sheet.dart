@@ -17,6 +17,7 @@ import '../../features/music/account/audius_account_tab.dart';
 import '../../features/music/presentation/music_settings.dart';
 import '../../features/artwork/presentation/album_color_family.dart';
 import '../../features/artwork/presentation/album_color_organization_settings.dart';
+import '../../features/canvas/curved_wall/curved_wall_controller.dart';
 import '../../features/music/presentation/music_source_picker.dart';
 import '../../features/pro/pro_settings.dart';
 import '../../features/settings/about_settings.dart';
@@ -65,6 +66,7 @@ class HomeSheet extends StatefulWidget {
     this.manualRotation,
     this.screensaverDelay,
     this.animatedCovers,
+    this.curvedWall,
     this.xeroxEnabled,
     this.onXeroxChanged,
     this.xeroxPalettePicker,
@@ -93,6 +95,7 @@ class HomeSheet extends StatefulWidget {
   final ManualRotationPreference? manualRotation;
   final ScreensaverDelayPreference? screensaverDelay;
   final AnimatedCoversPreference? animatedCovers;
+  final CurvedWallController? curvedWall;
   final ValueListenable<bool>? xeroxEnabled;
   final FutureOr<void> Function(bool enabled)? onXeroxChanged;
   final Widget? xeroxPalettePicker;
@@ -509,9 +512,26 @@ class _HomeSheetState extends State<HomeSheet> {
     BuildContext context,
     Animation<PlaybackPullPreview>? pullPreview,
   ) {
+    final wall = widget.curvedWall;
     final layoutSwitch = _open ? null : widget.layoutSwitch;
     final capsuleVisible =
         _playbackAvailable && !_open && (_visible || pullPreview != null);
+    Widget controls(bool wallExpanded) => NowPlayingControls(
+      playback: widget.playback,
+      pullPreview: pullPreview,
+      visible: capsuleVisible || (wallExpanded && _playbackAvailable && !_open),
+      onOpenSheet: widget.settingsWindow == null ? _present : null,
+      companion: layoutSwitch?.button,
+      companionVisible: layoutSwitch?.visible ?? false,
+      wallPull: wall == null
+          ? null
+          : (
+              expanded: () => wall.active.value,
+              begin: wall.beginPull,
+              update: wall.updatePull,
+              end: wall.endPull,
+            ),
+    );
     return PopScope(
       canPop: !_open,
       onPopInvokedWithResult: (didPop, _) {
@@ -537,16 +557,19 @@ class _HomeSheetState extends State<HomeSheet> {
                   right: 16,
                   bottom: AppSpacing.playbackBottom,
                   child: Center(
-                    child: NowPlayingControls(
-                      playback: widget.playback,
-                      pullPreview: pullPreview,
-                      visible: capsuleVisible,
-                      onOpenSheet: widget.settingsWindow == null
-                          ? _present
-                          : null,
-                      companion: layoutSwitch?.button,
-                      companionVisible: layoutSwitch?.visible ?? false,
-                    ),
+                    child: wall == null
+                        ? controls(false)
+                        : ValueListenableBuilder(
+                            valueListenable: wall.active,
+                            builder: (_, expanded, _) => ValueListenableBuilder(
+                              valueListenable: wall.controlDrop,
+                              child: controls(expanded),
+                              builder: (_, drop, child) => Transform.translate(
+                                offset: Offset(0, drop),
+                                child: child,
+                              ),
+                            ),
+                          ),
                   ),
                 ),
               if (!widget.enabled && layoutSwitch != null)

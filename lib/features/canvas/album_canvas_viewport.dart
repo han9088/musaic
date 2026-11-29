@@ -29,6 +29,9 @@ import 'album_tile_motion.dart';
 import 'album_tile_motion_artwork.dart';
 import 'canvas_drift.dart';
 import 'canvas_interaction_state.dart';
+import 'curved_wall/curved_wall_artwork.dart';
+import 'curved_wall/curved_wall_controller.dart';
+import 'curved_wall/curved_wall_view.dart';
 import 'home_album_layout_state.dart';
 import 'portrait_tilt.dart';
 import 'selected_album.dart';
@@ -50,6 +53,7 @@ class AlbumCanvasViewport extends StatefulWidget {
     this.onArtworkAccent,
     this.artworkFamilyOf,
     this.tileMotionEnabled = false,
+    this.curvedWall,
   });
 
   static bool useWidgetGridForBenchmark = false;
@@ -62,6 +66,7 @@ class AlbumCanvasViewport extends StatefulWidget {
   final bool xerox;
   final bool interactionBlocked;
   final bool tileMotionEnabled;
+  final CurvedWallController? curvedWall;
   final ValueChanged<Size> onViewportSizeChanged;
   final void Function(int row, int column) onTileSelected;
   final Widget Function(int row, int column, Widget child) animateSourceTile;
@@ -92,6 +97,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
   XeroxPalette? _motionPalette;
   int _motionGridGeneration = -1;
   bool _motionColorOrganized = false;
+  int _wallArtworkRevision = 0;
   late final _tileMotion = AlbumTileMotion(
     vsync: this,
     albumAt: (cell) => widget.layout.albumAt(cell.$1, cell.$2, widget.albums),
@@ -184,11 +190,13 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
     WidgetsBinding.instance.addObserver(this);
     widget.transform.addListener(_syncTileMotion);
     customArtworkMenuVisible.addListener(_syncTileMotion);
+    widget.curvedWall?.active.addListener(_syncTileMotion);
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _wallArtworkRevision++;
     CustomArtworkScope.watch(context);
     _tileMotion.pause();
     _syncAtlas();
@@ -201,7 +209,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
     }
     _routeVisible =
         ModalRoute.isCurrentOf(context) != false &&
-        TickerMode.of(context) &&
+        TickerMode.valuesOf(context).enabled &&
         !MediaQuery.disableAnimationsOf(context);
     final directory = DirectoryArtworkScope.watch(context);
     final config = createLocalImageConfiguration(context);
@@ -215,6 +223,10 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
   @override
   void didUpdateWidget(covariant AlbumCanvasViewport oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.curvedWall != widget.curvedWall) {
+      oldWidget.curvedWall?.active.removeListener(_syncTileMotion);
+      widget.curvedWall?.active.addListener(_syncTileMotion);
+    }
     if (oldWidget.transform != widget.transform) {
       oldWidget.transform.removeListener(_syncTileMotion);
       widget.transform.addListener(_syncTileMotion);
@@ -260,6 +272,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
     WidgetsBinding.instance.removeObserver(this);
     customArtworkMenuVisible.removeListener(_syncTileMotion);
     widget.transform.removeListener(_syncTileMotion);
+    widget.curvedWall?.active.removeListener(_syncTileMotion);
     _sheets?.removeListener(_syncTileMotion);
     _tileMotion.dispose();
     _discardAtlas();
@@ -274,6 +287,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
   bool get _motionAllowed {
     final interaction = widget.interaction;
     return widget.tileMotionEnabled &&
+        widget.curvedWall?.active.value != true &&
         widget.artworkFamilyOf != null &&
         widget.albums.isNotEmpty &&
         _appResumed &&
@@ -288,6 +302,16 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
   }
 
   void _syncTileMotion() {
+    widget.curvedWall?.setAvailability(
+      available: !widget.interactionBlocked && widget.albums.isNotEmpty,
+      visible:
+          _appResumed &&
+          _routeVisible &&
+          !widget.interactionBlocked &&
+          _popupCell == null &&
+          _sheets?.snapshot.isPresented != true &&
+          !customArtworkMenuVisible.value,
+    );
     if (!_motionAllowed) {
       _tileMotion.pause();
       return;
@@ -595,22 +619,29 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
     final hiddenOffset = popup == null
         ? null
         : Offset(popup.$2 * albumGridExtent, popup.$1 * albumGridExtent);
-    return ValueListenableBuilder(
+    final wall = widget.curvedWall;
+    final flat = ValueListenableBuilder(
       valueListenable: customArtworkMenuVisible,
       builder: (_, menuVisible, canvas) => TickerMode(
         enabled: !menuVisible,
-        child: PortraitTilt(
-          paused: menuVisible,
-          onProjection: (projection) {
-            _tiltProjection = projection;
-            _syncTileMotion();
-          },
-          child: canvas!,
+        child: ListenableBuilder(
+          listenable: wall?.active ?? const AlwaysStoppedAnimation(false),
+          child: canvas,
+          builder: (_, child) => PortraitTilt(
+            paused: menuVisible || wall?.active.value == true,
+            onProjection: (projection) {
+              _tiltProjection = projection;
+              wall?.configure(_motionViewport, projection);
+              _syncTileMotion();
+            },
+            child: child!,
+          ),
         ),
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
           widget.onViewportSizeChanged(constraints.biggest);
+          wall?.configure(constraints.biggest, _tiltProjection);
           if (_motionViewport != constraints.biggest) {
             _tileMotion.pause();
             _motionViewport = constraints.biggest;
@@ -823,6 +854,52 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
           );
         },
       ),
+    );
+    if (wall == null) return flat;
+    final directory = _motionDirectory;
+    final config = _motionImageConfig;
+    return CurvedWallView(
+      wall: wall,
+      flat: flat,
+      artworkKey: (
+        widget.albums,
+        batch,
+        directory,
+        config,
+        widget.xerox,
+        _motionPalette,
+        _wallArtworkRevision,
+      ),
+      createArtwork: () => CurvedWallArtwork(
+        configuration: config ?? ImageConfiguration.empty,
+        directories: directory?.library,
+        directoryRevision: directory?.revision ?? 0,
+        xerox: widget.xerox,
+        filter: _motionPalette?.filter,
+        atlas: batch,
+        borrow: _borrowMotionCover,
+        requestOf: (album) => ArtworkRequest(
+          source: album['asset'] as String,
+          identity: _artworkIdentityFor(album),
+          version: switch (album['artworkVersion']) {
+            final String version => ArtworkVersion(version),
+            _ => null,
+          },
+        ),
+      ),
+      albumAt: (cell) => widget.layout.albumAt(cell.$1, cell.$2, widget.albums),
+      onSelect: (cell) => widget.onTileSelected(cell.$1, cell.$2),
+      onLongPress: (cell, event) => _longPressAt(cell.$1, cell.$2)?.call(event),
+      selected: selected,
+      hidden: popup,
+      selectedCover: selected == null || selected == popup
+          ? null
+          : _selectedCover(
+              selected.$1,
+              selected.$2,
+              _lifts[_selectedAlbumKey]?.scale ??
+                  const AlwaysStoppedAnimation(1.0),
+            ),
     );
   }
 }

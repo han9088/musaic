@@ -1,4 +1,6 @@
 // 文件职责：从画布已经显示的封面资源借用动效帧。
+import 'dart:ui' as ui;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
@@ -9,10 +11,17 @@ import 'album_artwork_atlas.dart';
 import 'album_grid_snapshot.dart';
 
 class AlbumTileMotionCover {
-  const AlbumTileMotionCover(this.paint, this.release);
+  const AlbumTileMotionCover(
+    this.paint,
+    this.release, {
+    required this.image,
+    this.filter,
+  });
 
   final void Function(Canvas, Rect) paint;
   final VoidCallback release;
+  final ui.Image image;
+  final ColorFilter? filter;
 
   static AlbumTileMotionCover? fromAtlas(
     CanvasArtworkAtlas atlas,
@@ -25,6 +34,7 @@ class AlbumTileMotionCover {
     return AlbumTileMotionCover(
       (canvas, rect) => canvas.drawImageRect(image, source, rect, paint),
       image.dispose,
+      image: image,
     );
   }
 
@@ -65,6 +75,8 @@ class AlbumTileMotionCover {
             raster.release();
             borrowed.release();
           },
+          image: raster.image,
+          filter: filter,
         );
       }
     } else {
@@ -110,6 +122,7 @@ class AlbumTileMotionCover {
                 frame.dispose();
                 borrowed.release();
               },
+              image: frame.image,
             );
           }
           stream.removeListener(listener);

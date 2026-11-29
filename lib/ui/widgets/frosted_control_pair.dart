@@ -16,6 +16,8 @@ class FrostedControlPair extends StatefulWidget {
     this.onPrimaryPullUpdate,
     this.onPrimaryPullEnd,
     this.onPrimaryPullSettled,
+    this.onPrimaryDrag,
+    this.onPrimaryDragEnd,
   });
 
   final Widget primary;
@@ -37,6 +39,8 @@ class FrostedControlPair extends StatefulWidget {
 
   /// Called once the primary control has returned to its resting shape.
   final VoidCallback? onPrimaryPullSettled;
+  final bool Function(Offset)? onPrimaryDrag;
+  final bool Function(Offset?, Offset)? onPrimaryDragEnd;
 
   @override
   State<FrostedControlPair> createState() => _FrostedControlPairState();
@@ -121,6 +125,11 @@ class _FrostedControlPairState extends State<FrostedControlPair>
     if (startsDrag && delta.distanceSquared < 9) return;
     _dragging = true;
     if (startsDrag) _hold?.cancel();
+    if (widget.onPrimaryDrag?.call(delta) == true) {
+      _dragX.value = 0;
+      _dragY.value = 0;
+      return;
+    }
     widget.onPrimaryPullUpdate?.call(delta);
     if (MediaQuery.disableAnimationsOf(context)) return;
     if (startsDrag) _springTo(_pressure, 1, _pressSpring);
@@ -142,6 +151,8 @@ class _FrostedControlPairState extends State<FrostedControlPair>
         : Offset.zero;
     final delta = event.position - _pressOrigin;
     _release(velocity);
+    if (widget.onPrimaryDragEnd?.call(lifted ? delta : null, velocity) == true)
+      return;
     if (widget.onPrimaryPullEnd?.call(lifted ? delta : null) == true) return;
     if (lifted &&
         -delta.dy > delta.dx.abs() &&

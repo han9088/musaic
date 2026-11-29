@@ -16,6 +16,13 @@ typedef PlaybackPullPreview = ({
   Widget Function(Widget) decorateTarget,
 });
 
+typedef PlaybackWallPull = ({
+  bool Function() expanded,
+  bool Function() begin,
+  ValueChanged<double> update,
+  ValueChanged<double?> end,
+});
+
 class NowPlayingControls extends StatefulWidget {
   const NowPlayingControls({
     super.key,
@@ -25,6 +32,7 @@ class NowPlayingControls extends StatefulWidget {
     this.companion,
     this.companionVisible = false,
     this.pullPreview,
+    this.wallPull,
   });
 
   final AlbumPlayback? playback;
@@ -33,6 +41,7 @@ class NowPlayingControls extends StatefulWidget {
   final Widget? companion;
   final bool companionVisible;
   final Animation<PlaybackPullPreview>? pullPreview;
+  final PlaybackWallPull? wallPull;
 
   @override
   State<NowPlayingControls> createState() => _NowPlayingControlsState();
@@ -48,6 +57,7 @@ enum _PullDirection {
 class _NowPlayingControlsState extends State<NowPlayingControls> {
   static const _companionRevealDelay = Duration(seconds: 1);
   static const _horizontalThreshold = 26.0;
+  static const _wallDirectionThreshold = 18.0;
   static const _seekDelay = Duration(milliseconds: 420);
   static const _seekInterval = Duration(milliseconds: 300);
 
@@ -59,6 +69,37 @@ class _NowPlayingControlsState extends State<NowPlayingControls> {
   bool _didSeek = false;
   bool _hideCompanion = false;
   bool _returning = false;
+  bool _pullingWall = false;
+  bool _wallDeclined = false;
+
+  void _primaryPress() {
+    _wallDeclined = false;
+    _cancelCompanionReveal();
+  }
+
+  bool _updateWallPull(Offset delta) {
+    final wall = widget.wallPull;
+    if (wall == null || _wallDeclined) return false;
+    if (!_pullingWall) {
+      if (delta.distance < _wallDirectionThreshold) return false;
+      final vertical = delta.dy.abs() > delta.dx.abs();
+      if (!vertical || (delta.dy <= 0 && !wall.expanded()) || !wall.begin()) {
+        _wallDeclined = true;
+        return false;
+      }
+      _pullingWall = true;
+      setState(_resetPull);
+    }
+    wall.update(delta.dy);
+    return true;
+  }
+
+  bool _endWallPull(Offset? delta, Offset velocity) {
+    if (!_pullingWall) return false;
+    _pullingWall = false;
+    widget.wallPull?.end(delta == null ? null : velocity.dy);
+    return true;
+  }
 
   _PullDirection? _horizontalDirection(Offset delta) {
     final horizontal = delta.dx.abs();
@@ -154,6 +195,11 @@ class _NowPlayingControlsState extends State<NowPlayingControls> {
   @override
   void didUpdateWidget(NowPlayingControls oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (_pullingWall && (!widget.visible || widget.wallPull == null)) {
+      _pullingWall = false;
+      final end = oldWidget.wallPull?.end;
+      if (end != null) scheduleMicrotask(() => end(null));
+    }
     if (!widget.visible || widget.playback != oldWidget.playback) _resetPull();
   }
 
@@ -192,11 +238,13 @@ class _NowPlayingControlsState extends State<NowPlayingControls> {
       hideCompanion:
           _hideCompanion || (preview != null && preview.drag != Offset.zero),
       previewDrag: preview?.drag,
-      onPrimaryPress: _cancelCompanionReveal,
+      onPrimaryPress: _primaryPress,
       onPrimaryPullUp: widget.onOpenSheet,
       onPrimaryPullUpdate: _updatePull,
       onPrimaryPullEnd: _endPull,
       onPrimaryPullSettled: _finishReturn,
+      onPrimaryDrag: preview == null ? _updateWallPull : null,
+      onPrimaryDragEnd: _endWallPull,
       primary: preview?.decorateTarget(capsule) ?? capsule,
     );
     return Stack(
