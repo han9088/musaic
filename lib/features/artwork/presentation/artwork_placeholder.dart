@@ -12,6 +12,9 @@ class ArtworkPlaceholder extends StatelessWidget {
   static const _iconSize = 48.0;
   static final _tileBitmap = _rasterizeTile();
 
+  /// 返回画布占位图的独立引用，由调用方释放。
+  static ui.Image cloneCanvasTile() => _tileBitmap.clone();
+
   static const standard = ColoredBox(
     color: _background,
     child: Center(

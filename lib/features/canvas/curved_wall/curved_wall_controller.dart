@@ -32,9 +32,7 @@ class CurvedWallController extends ChangeNotifier {
 
   bool _available = false;
   bool _dragging = false;
-  double _dragOrigin = 0;
   double _dragDelta = 0;
-  double _cancelTarget = 0;
   double? _target;
   double _settleOrigin = 0;
   double _settleElapsed = 0;
@@ -44,9 +42,10 @@ class CurvedWallController extends ChangeNotifier {
   double get tileWorld => referenceTile * zoom;
   double get scrollScene =>
       (scrollRows + scrollRemainder / tileWorld) * albumGridExtent;
-  bool get canPull => _available && visible.value && !viewport.isEmpty;
-  bool get canSelect =>
-      progress == 1 && !_dragging && _target == null && visible.value;
+  bool get canPull =>
+      !active.value && _available && visible.value && !viewport.isEmpty;
+  bool get isExpanded => progress == 1 && !_dragging && _target == null;
+  bool get canSelect => isExpanded && visible.value;
 
   void configure(Size size, Matrix4? projection) {
     viewport = size;
@@ -62,29 +61,24 @@ class CurvedWallController extends ChangeNotifier {
 
   bool beginPull() {
     if (!canPull) return false;
-    if (!active.value) {
-      final matrix = transform.value;
-      zoom = matrix.getColumn(0).length;
-      anchor = transform.toScene(viewport.center(Offset.zero));
-      flatAtEntry = tilt == null
-          ? matrix.clone()
-          : (tilt!.clone()..multiply(matrix));
-      scrollRows = 0;
-      scrollRemainder = 0;
-      active.value = true;
-    }
-    _dragOrigin = progress;
+    final matrix = transform.value;
+    zoom = matrix.getColumn(0).length;
+    anchor = transform.toScene(viewport.center(Offset.zero));
+    flatAtEntry = tilt == null
+        ? matrix.clone()
+        : (tilt!.clone()..multiply(matrix));
+    scrollRows = 0;
+    scrollRemainder = 0;
     _dragDelta = 0;
-    _cancelTarget = _target ?? (progress >= .5 ? 1 : 0);
     _dragging = true;
-    _target = null;
+    active.value = true;
     return true;
   }
 
   void updatePull(double logicalDelta) {
     if (!_dragging) return;
     _dragDelta = logicalDelta;
-    _setProgress(_dragOrigin + logicalDelta / (viewport.height * .5));
+    _setProgress(logicalDelta / (viewport.height * .5));
   }
 
   void endPull(double? velocity) {
@@ -93,11 +87,20 @@ class CurvedWallController extends ChangeNotifier {
     final travel = viewport.height * .5;
     final projected = progress + (velocity ?? 0) * _velocityLookAhead / travel;
     // 胶囊靠近屏幕底边，允许有明确下拉距离的短行程从平面吸附展开。
-    final shortPull =
-        _dragOrigin == 0 && _dragDelta >= _edgePull && (velocity ?? 0) >= -100;
-    final target = velocity == null
-        ? _cancelTarget
-        : (projected >= .5 || shortPull ? 1.0 : 0.0);
+    final shortPull = _dragDelta >= _edgePull && (velocity ?? 0) >= -100;
+    final target = velocity != null && (projected >= .5 || shortPull)
+        ? 1.0
+        : 0.0;
+    _settleTo(target, velocity ?? 0);
+  }
+
+  void close() {
+    if (!active.value || _target == 0) return;
+    _dragging = false;
+    _settleTo(0, 0);
+  }
+
+  void _settleTo(double target, double velocity) {
     if (target == progress) {
       if (target == 0) returnToFlat();
       return;
@@ -108,7 +111,10 @@ class CurvedWallController extends ChangeNotifier {
     final distance = (target - progress).abs();
     _settleDuration = math.min(
       _maxSettle,
-      math.max(.085, distance * travel / math.max(800, (velocity ?? 0).abs())),
+      math.max(
+        .085,
+        distance * viewport.height * .5 / math.max(800, velocity.abs()),
+      ),
     );
   }
 

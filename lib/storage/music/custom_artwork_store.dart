@@ -10,6 +10,9 @@ final class CustomArtworkStore extends ChangeNotifier {
   final String? _path;
   Future<Database>? _opening;
   final _revisions = <String, ({int version, bool hasImage})>{};
+  int _revision = 0;
+
+  int get revision => _revision;
 
   int? revisionOf(String key) {
     final entry = _revisions[key];
@@ -47,7 +50,7 @@ final class CustomArtworkStore extends ChangeNotifier {
             (version: row['revision'] as int, hasImage: row['has_image'] == 1),
       );
     }
-    if (rows.isNotEmpty) notifyListeners();
+    if (rows.isNotEmpty) _notifyChange();
   }
 
   Future<Uint8List?> read(String key, int revision) async {
@@ -84,6 +87,11 @@ final class CustomArtworkStore extends ChangeNotifier {
     });
     if (revision <= (_revisions[key]?.version ?? 0)) return;
     _revisions[key] = (version: revision, hasImage: image.isNotEmpty);
+    _notifyChange();
+  }
+
+  void _notifyChange() {
+    _revision++;
     notifyListeners();
   }
 }

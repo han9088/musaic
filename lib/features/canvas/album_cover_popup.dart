@@ -11,6 +11,7 @@ Future<void> showAlbumCoverPopup({
   required BuildContext source,
   required Widget artwork,
   required VoidCallback onReturned,
+  bool aboveCoverFloor = false,
   Widget? trackList,
   GestureLongPressStartCallback? onCoverLongPress,
 }) async {
@@ -33,6 +34,7 @@ Future<void> showAlbumCoverPopup({
     pageBuilder: (context, _, _) {
       final content = _AlbumCoverPopup(
         origin: origin,
+        aboveCoverFloor: aboveCoverFloor,
         route: route,
         front: ColoredBox(color: Colors.black, child: artwork),
         back: trackList,
@@ -83,6 +85,7 @@ class _AlbumCoverRoute extends RawDialogRoute<void> {
 class _AlbumCoverPopup extends StatefulWidget {
   const _AlbumCoverPopup({
     required this.origin,
+    required this.aboveCoverFloor,
     required this.route,
     required this.front,
     required this.back,
@@ -90,6 +93,7 @@ class _AlbumCoverPopup extends StatefulWidget {
   });
 
   final Rect origin;
+  final bool aboveCoverFloor;
   final _AlbumCoverRoute route;
   final Widget front;
   final Widget? back;
@@ -196,10 +200,21 @@ class _AlbumCoverPopupState extends State<_AlbumCoverPopup>
       final safeWidth = size.width - 2 * math.max(padding.left, padding.right);
       final safeHeight =
           size.height - 2 * math.max(padding.top, padding.bottom);
-      final side = math.min(math.min(safeWidth, safeHeight) * 0.88, 440.0);
+      final originalSide = math.min(
+        math.min(safeWidth, safeHeight) * 0.88,
+        440.0,
+      );
+      // 只移动 Cover Floor 的详情落点，空间不足时才缩小原尺寸。
+      final upperHalf = size.height / 2;
+      final upperHeight = upperHalf - padding.top;
+      final side = widget.aboveCoverFloor
+          ? math.min(originalSide, upperHeight - 16)
+          : originalSide;
       if (side <= 0) return const SizedBox.shrink();
       final square = Rect.fromCenter(
-        center: size.center(Offset.zero),
+        center: widget.aboveCoverFloor
+            ? Offset(size.width / 2, upperHalf - upperHeight / 2)
+            : size.center(Offset.zero),
         width: side,
         height: side,
       );

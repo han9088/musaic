@@ -1,7 +1,4 @@
 // 文件职责：保留原平面画布并在曲面状态接管绘制与投影命中。
-import 'dart:async';
-import 'dart:ui' as ui;
-
 import 'package:flutter/widgets.dart';
 
 import '../album_grid_snapshot.dart';
@@ -19,9 +16,12 @@ class CurvedWallView extends StatefulWidget {
     required this.createArtwork,
     required this.albumAt,
     required this.onSelect,
+    required this.onDismiss,
     required this.onLongPress,
-    this.selected,
-    this.selectedCover,
+    required this.buildSelectedCover,
+    this.matchesSelection,
+    this.selectionLift = const AlwaysStoppedAnimation(1.0),
+    this.selectionClosing = false,
     this.hidden,
   });
 
@@ -31,9 +31,12 @@ class CurvedWallView extends StatefulWidget {
   final CurvedWallArtwork Function() createArtwork;
   final WallAlbum Function(AlbumGridCell) albumAt;
   final ValueChanged<AlbumGridCell> onSelect;
+  final VoidCallback onDismiss;
   final void Function(AlbumGridCell, LongPressStartDetails) onLongPress;
-  final AlbumGridCell? selected;
-  final Widget? selectedCover;
+  final bool Function(AlbumGridCell)? matchesSelection;
+  final Widget Function(AlbumGridCell) buildSelectedCover;
+  final Animation<double> selectionLift;
+  final bool selectionClosing;
   final AlbumGridCell? hidden;
 
   @override
@@ -41,8 +44,6 @@ class CurvedWallView extends StatefulWidget {
 }
 
 class _CurvedWallViewState extends State<CurvedWallView> {
-  static Future<ui.FragmentProgram>? _program;
-  ui.FragmentShader? _shader;
   CurvedWallArtwork? _artwork;
 
   @override
@@ -51,18 +52,6 @@ class _CurvedWallViewState extends State<CurvedWallView> {
     widget.wall.active.addListener(_toggleArtwork);
     widget.wall.visible.addListener(_setVisible);
     _toggleArtwork();
-    if (ui.ImageFilter.isShaderFilterSupported) unawaited(_prepareShader());
-  }
-
-  Future<void> _prepareShader() async {
-    try {
-      final program = await (_program ??= ui.FragmentProgram.fromAsset(
-        'shaders/curved_wall_focus.frag',
-      ));
-      if (mounted) setState(() => _shader = program.fragmentShader());
-    } catch (_) {
-      // 不支持滤镜或着色器装载失败时沿用同一网格的加权采样。
-    }
   }
 
   void _toggleArtwork() {
@@ -106,43 +95,65 @@ class _CurvedWallViewState extends State<CurvedWallView> {
     widget.wall.active.removeListener(_toggleArtwork);
     widget.wall.visible.removeListener(_setVisible);
     _releaseArtwork();
-    final shader = _shader;
-    if (shader != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => shader.dispose());
-    }
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: widget.wall.active,
-    builder: (context, active, flat) => Stack(
-      fit: StackFit.expand,
-      children: [
-        Offstage(offstage: active, child: flat),
-        if (active)
-          if (_artwork case final artwork?) _curved(context, artwork),
-      ],
-    ),
+    builder: (context, active, flat) {
+      final artwork = _artwork;
+      final showCurve = active && artwork != null;
+      // 曲面先接着原画布绘制，避免刚切换时占位网格盖住整屏。
+      return TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: showCurve ? 1 : 0),
+        duration: showCurve && !MediaQuery.disableAnimationsOf(context)
+            ? const Duration(milliseconds: 150)
+            : Duration.zero,
+        curve: Curves.easeInOut,
+        child: showCurve ? _curved(artwork) : null,
+        builder: (_, opacity, curved) => Stack(
+          fit: StackFit.expand,
+          clipBehavior: Clip.none,
+          children: [
+            Offstage(
+              offstage: showCurve && opacity == 1,
+              child: IgnorePointer(ignoring: active, child: flat),
+            ),
+            if (curved != null) Opacity(opacity: opacity, child: curved),
+          ],
+        ),
+      );
+    },
     child: widget.flat,
   );
 
-  Widget _curved(BuildContext context, CurvedWallArtwork artwork) {
+  Widget _curved(CurvedWallArtwork artwork) {
     final wall = widget.wall;
     return LayoutBuilder(
       builder: (_, constraints) {
         final size = constraints.biggest;
+        final matches = widget.matchesSelection;
+        var mountedCovers = <AlbumGridCell, Widget>{};
         AlbumGridCell? cellAt(Offset position) {
           if (!wall.canSelect || size.isEmpty) return null;
-          return CurvedWallProjection(wall, size).hit(position);
+          final projection = CurvedWallProjection(wall, size);
+          final cell = projection.hit(position);
+          return cell != null && projection.canLift(cell) ? cell : null;
         }
 
         return Stack(
           fit: StackFit.expand,
+          clipBehavior: Clip.none,
           children: [
             GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTapUp: (event) {
+                if (!wall.canSelect) return;
+                if (matches != null && !widget.selectionClosing) {
+                  widget.onDismiss();
+                  return;
+                }
                 if (cellAt(event.localPosition) case final cell?) {
                   widget.onSelect(cell);
                 }
@@ -158,39 +169,60 @@ class _CurvedWallViewState extends State<CurvedWallView> {
                     wall: wall,
                     artwork: artwork,
                     albumAt: widget.albumAt,
-                    dpr: MediaQuery.devicePixelRatioOf(context),
-                    shader: _shader,
                     hidden: widget.hidden,
+                    matchesSelection: matches,
                   ),
                 ),
               ),
             ),
-            if (widget.selectedCover != null)
+            if (matches != null)
               AnimatedBuilder(
-                animation: wall,
-                child: widget.selectedCover,
-                builder: (_, child) {
-                  if (!wall.canSelect ||
-                      widget.selected == null ||
-                      size.isEmpty) {
+                animation: Listenable.merge([
+                  wall,
+                  wall.visible,
+                  widget.selectionLift,
+                ]),
+                builder: (_, _) {
+                  if (!wall.isExpanded || size.isEmpty) {
+                    mountedCovers.clear();
                     return const SizedBox.shrink();
                   }
                   final projection = CurvedWallProjection(wall, size);
-                  final rect = CurvedWallProjection.boundsOf(
-                    projection.corners(widget.selected!),
-                  );
-                  if (!rect.isFinite ||
-                      !rect.overlaps(projection.clip) ||
-                      rect.height < 12) {
-                    return const SizedBox.shrink();
+                  final next = <AlbumGridCell, Widget>{};
+                  final covers = <Widget>[];
+                  for (final (cell, transform) in projection.raisedCovers(
+                    matches,
+                    widget.selectionLift.value,
+                  )) {
+                    // 详情接管被点击的封面，其余副本保持立起。
+                    if (cell == widget.hidden) continue;
+                    final cover =
+                        mountedCovers[cell] ?? widget.buildSelectedCover(cell);
+                    next[cell] = cover;
+                    covers.add(
+                      Align(
+                        key: ValueKey(cell),
+                        alignment: Alignment.topLeft,
+                        child: Transform(
+                          transform: transform,
+                          child: SizedBox.square(
+                            dimension: albumGridExtent,
+                            child: cover,
+                          ),
+                        ),
+                      ),
+                    );
                   }
+                  mountedCovers = next;
+                  // 所有副本滚出视口时只停止绘制，继续保留专辑的选中状态。
+                  if (covers.isEmpty) return const SizedBox.shrink();
                   return ClipRect(
-                    clipper: _WallClipper(projection.clip),
-                    child: Align(
-                      alignment: Alignment.topLeft,
-                      child: Transform.translate(
-                        offset: rect.topLeft,
-                        child: SizedBox.fromSize(size: rect.size, child: child),
+                    child: IgnorePointer(
+                      ignoring: widget.selectionClosing || !wall.canSelect,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        clipBehavior: Clip.none,
+                        children: covers.reversed.toList(),
                       ),
                     ),
                   );
@@ -201,13 +233,4 @@ class _CurvedWallViewState extends State<CurvedWallView> {
       },
     );
   }
-}
-
-class _WallClipper extends CustomClipper<Rect> {
-  const _WallClipper(this.rect);
-  final Rect rect;
-  @override
-  Rect getClip(Size size) => rect;
-  @override
-  bool shouldReclip(_WallClipper oldClipper) => rect != oldClipper.rect;
 }

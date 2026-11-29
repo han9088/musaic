@@ -43,6 +43,7 @@ import '../../storage/settings/usage_guide_preference.dart';
 import '../../ui/bottom_sheet/bottom_sheet.dart';
 import '../../ui/theme/app_colors.dart';
 import '../../ui/theme/app_spacing.dart';
+import '../../ui/widgets/frosted_control_surface.dart';
 import '../settings/settings_page.dart';
 
 /// 封装或定义首页弹层相关类型与行为，负责页面状态组织与业务流程协调。
@@ -514,6 +515,22 @@ class _HomeSheetState extends State<HomeSheet> {
   ) {
     final wall = widget.curvedWall;
     final layoutSwitch = _open ? null : widget.layoutSwitch;
+    final closeFloor = _open || wall == null
+        ? null
+        : FrostedControlSurface(
+            visible: true,
+            child: Material(
+              type: MaterialType.transparency,
+              child: IconButton(
+                tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+                iconSize: 16,
+                color: Colors.white,
+                padding: EdgeInsets.zero,
+                icon: const Icon(PhosphorIcons.x),
+                onPressed: wall.close,
+              ),
+            ),
+          );
     final capsuleVisible =
         _playbackAvailable && !_open && (_visible || pullPreview != null);
     Widget controls(bool wallExpanded) => NowPlayingControls(
@@ -521,16 +538,20 @@ class _HomeSheetState extends State<HomeSheet> {
       pullPreview: pullPreview,
       visible: capsuleVisible || (wallExpanded && _playbackAvailable && !_open),
       onOpenSheet: widget.settingsWindow == null ? _present : null,
-      companion: layoutSwitch?.button,
-      companionVisible: layoutSwitch?.visible ?? false,
+      companion: wallExpanded ? closeFloor : layoutSwitch?.button,
+      companionVisible: wallExpanded
+          ? closeFloor != null
+          : layoutSwitch?.visible ?? false,
       wallPull: wall == null
           ? null
-          : (
-              expanded: () => wall.active.value,
-              begin: wall.beginPull,
-              update: wall.updatePull,
-              end: wall.endPull,
-            ),
+          : (begin: wall.beginPull, update: wall.updatePull, end: wall.endPull),
+    );
+    // 用布局位置下移控件，有效触摸区域随控件一起移动。
+    Widget placeControls(Widget controls, {double drop = 0}) => Positioned(
+      left: 16,
+      right: 16,
+      bottom: AppSpacing.playbackBottom - drop,
+      child: Center(child: controls),
     );
     return PopScope(
       canPop: !_open,
@@ -552,26 +573,18 @@ class _HomeSheetState extends State<HomeSheet> {
             children: [
               widget.child,
               if (widget.enabled)
-                Positioned(
-                  left: 16,
-                  right: 16,
-                  bottom: AppSpacing.playbackBottom,
-                  child: Center(
-                    child: wall == null
-                        ? controls(false)
-                        : ValueListenableBuilder(
-                            valueListenable: wall.active,
-                            builder: (_, expanded, _) => ValueListenableBuilder(
-                              valueListenable: wall.controlDrop,
-                              child: controls(expanded),
-                              builder: (_, drop, child) => Transform.translate(
-                                offset: Offset(0, drop),
-                                child: child,
-                              ),
-                            ),
-                          ),
+                if (wall == null)
+                  placeControls(controls(false))
+                else
+                  ValueListenableBuilder(
+                    valueListenable: wall.active,
+                    builder: (_, expanded, _) => ValueListenableBuilder(
+                      valueListenable: wall.controlDrop,
+                      child: controls(expanded),
+                      builder: (_, drop, child) =>
+                          placeControls(child!, drop: drop),
+                    ),
                   ),
-                ),
               if (!widget.enabled && layoutSwitch != null)
                 Positioned(
                   right: 20,

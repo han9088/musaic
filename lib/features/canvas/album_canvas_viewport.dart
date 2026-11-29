@@ -97,7 +97,6 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
   XeroxPalette? _motionPalette;
   int _motionGridGeneration = -1;
   bool _motionColorOrganized = false;
-  int _wallArtworkRevision = 0;
   late final _tileMotion = AlbumTileMotion(
     vsync: this,
     albumAt: (cell) => widget.layout.albumAt(cell.$1, cell.$2, widget.albums),
@@ -119,6 +118,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
   final _lifts =
       <Object, ({AnimationController controller, Animation<double> scale})>{};
   Object? _liftedAlbum;
+  ({Object album, AnimationController lift})? _returningCurvedCover;
 
   Object _albumKey(Map<String, dynamic> album) =>
       (album['id'] as String?) ?? (album['asset'], album['title']);
@@ -136,6 +136,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
     final previous = _liftedAlbum;
     _liftedAlbum = album;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    if (album != null || reduceMotion) _returningCurvedCover = null;
     if (reduceMotion) {
       for (final key in _lifts.keys.toList()) {
         if (key != album) _lifts.remove(key)!.controller.dispose();
@@ -156,7 +157,12 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
                   !returning.isDismissed) {
                 return;
               }
-              setState(() => _lifts.remove(previous)!.controller.dispose());
+              setState(() {
+                if (_returningCurvedCover?.lift == returning) {
+                  _returningCurvedCover = null;
+                }
+                _lifts.remove(previous)!.controller.dispose();
+              });
             });
           });
     }
@@ -178,6 +184,18 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
     }
   }
 
+  void _dismissCurvedCover() {
+    final album = _selectedAlbumKey;
+    if (album == null || _popupCell != null) return;
+    final lift = _lifts[album]?.controller;
+    setState(() {
+      _returningCurvedCover = lift == null ? null : (album: album, lift: lift);
+      widget.layout.selectedAlbum = null;
+      widget.interaction.selectionPaused = false;
+      _syncLift();
+    });
+  }
+
   @override
   void initState() {
     super.initState();
@@ -196,8 +214,6 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _wallArtworkRevision++;
-    CustomArtworkScope.watch(context);
     _tileMotion.pause();
     _syncAtlas();
     _syncLift();
@@ -478,6 +494,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
       await showAlbumCoverPopup(
         source: source,
         onReturned: restoreSource,
+        aboveCoverFloor: widget.curvedWall?.active.value == true,
         onCoverLongPress: customArtworkMenuAction(
           context,
           asset,
@@ -858,6 +875,10 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
     if (wall == null) return flat;
     final directory = _motionDirectory;
     final config = _motionImageConfig;
+    final customArtwork = CustomArtworkScope.watch(context);
+    final returning = _returningCurvedCover;
+    final selectedKey = _selectedAlbumKey;
+    final curvedKey = selectedKey ?? returning?.album;
     return CurvedWallView(
       wall: wall,
       flat: flat,
@@ -868,7 +889,9 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
         config,
         widget.xerox,
         _motionPalette,
-        _wallArtworkRevision,
+        // 详情弹层会改变路由依赖，曲面纹理只随封面资源版本更新。
+        customArtwork,
+        customArtwork?.revision,
       ),
       createArtwork: () => CurvedWallArtwork(
         configuration: config ?? ImageConfiguration.empty,
@@ -889,17 +912,23 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
       ),
       albumAt: (cell) => widget.layout.albumAt(cell.$1, cell.$2, widget.albums),
       onSelect: (cell) => widget.onTileSelected(cell.$1, cell.$2),
+      onDismiss: _dismissCurvedCover,
       onLongPress: (cell, event) => _longPressAt(cell.$1, cell.$2)?.call(event),
-      selected: selected,
-      hidden: popup,
-      selectedCover: selected == null || selected == popup
+      matchesSelection: curvedKey == null
           ? null
-          : _selectedCover(
-              selected.$1,
-              selected.$2,
-              _lifts[_selectedAlbumKey]?.scale ??
-                  const AlwaysStoppedAnimation(1.0),
-            ),
+          : (cell) =>
+                _albumKey(
+                  widget.layout.albumAt(cell.$1, cell.$2, widget.albums),
+                ) ==
+                curvedKey,
+      hidden: popup,
+      selectionClosing: selectedKey == null && returning != null,
+      selectionLift:
+          returning?.lift ??
+          _lifts[selectedKey]?.controller ??
+          const AlwaysStoppedAnimation(1.0),
+      buildSelectedCover: (cell) =>
+          _selectedCover(cell.$1, cell.$2, const AlwaysStoppedAnimation(1.0)),
     );
   }
 }

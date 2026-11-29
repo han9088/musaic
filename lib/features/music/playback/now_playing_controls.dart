@@ -17,7 +17,6 @@ typedef PlaybackPullPreview = ({
 });
 
 typedef PlaybackWallPull = ({
-  bool Function() expanded,
   bool Function() begin,
   ValueChanged<double> update,
   ValueChanged<double?> end,
@@ -82,8 +81,7 @@ class _NowPlayingControlsState extends State<NowPlayingControls> {
     if (wall == null || _wallDeclined) return false;
     if (!_pullingWall) {
       if (delta.distance < _wallDirectionThreshold) return false;
-      final vertical = delta.dy.abs() > delta.dx.abs();
-      if (!vertical || (delta.dy <= 0 && !wall.expanded()) || !wall.begin()) {
+      if (delta.dy <= delta.dx.abs() || !wall.begin()) {
         _wallDeclined = true;
         return false;
       }

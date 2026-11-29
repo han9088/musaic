@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart' show Matrix4, WidgetsBinding;
 import '../../../services/music/directory_music_library.dart';
 import '../../artwork/model/artwork_request.dart';
 import '../../artwork/pipeline/artwork_pipeline.dart';
+import '../../artwork/presentation/artwork_placeholder.dart';
 import '../../artwork/xerox/xerox_raster_cache.dart';
 import '../../artwork/xerox/xerox_raster_request.dart';
 import '../album_artwork_atlas.dart';
@@ -20,8 +21,6 @@ class WallTexture {
   WallTexture(this.image, VoidCallback release, {ColorFilter? filter})
     : _release = release,
       paint = Paint()
-        // 远处封面会被压到几像素高，缩小采样需提前滤掉细条纹。
-        ..filterQuality = FilterQuality.medium
         ..isAntiAlias = false
         ..colorFilter = filter {
     shader = ui.ImageShader(
@@ -29,6 +28,8 @@ class WallTexture {
       TileMode.clamp,
       TileMode.clamp,
       Matrix4.identity().storage,
+      // 远处封面压缩到几像素高，直接给图像采样器启用 mipmap。
+      filterQuality: FilterQuality.medium,
     );
     paint.shader = shader;
   }
@@ -88,6 +89,7 @@ class CurvedWallArtwork extends ChangeNotifier {
   bool _scheduled = false;
   bool _disposed = false;
   bool _enabled = true;
+  WallTexture? _placeholder;
 
   static WallTexture _atlasTexture(CanvasArtworkAtlas atlas) {
     final image = atlas.image.clone();
@@ -96,7 +98,7 @@ class CurvedWallArtwork extends ChangeNotifier {
 
   void beginFrame() => _wanted.clear();
 
-  ({WallTexture texture, Rect source})? textureFor(
+  ({WallTexture texture, Rect source}) textureFor(
     WallAlbum album,
     double extent,
   ) {
@@ -120,9 +122,15 @@ class CurvedWallArtwork extends ChangeNotifier {
         texture = WallTexture(frame.image, frame.release, filter: frame.filter);
       }
     }
-    if (texture == null) return null;
-    _textures[album] = texture;
+    if (texture != null) _textures[album] = texture;
+    // 缺图格也走封面纹理绘制，复用平面画布的黑胶占位图。
+    texture ??= _placeholder ??= _createPlaceholder();
     return (texture: texture, source: texture.square);
+  }
+
+  static WallTexture _createPlaceholder() {
+    final image = ArtworkPlaceholder.cloneCanvasTile();
+    return WallTexture(image, image.dispose);
   }
 
   void finishFrame() {
@@ -301,6 +309,7 @@ class CurvedWallArtwork extends ChangeNotifier {
     _textures.clear();
     final atlas = _atlas;
     if (atlas != null) _releaseAfterPaint(atlas);
+    if (_placeholder case final placeholder?) _releaseAfterPaint(placeholder);
     super.dispose();
   }
 }

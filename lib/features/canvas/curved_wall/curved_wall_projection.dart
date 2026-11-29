@@ -16,6 +16,7 @@ class CurvedWallProjection {
       units = wall.tileWorld / albumGridExtent,
       rowAnchor = wall.anchor.dy / albumGridExtent - wall.scrollRows,
       zAnchor = depthAt((.5 - .045) / .92),
+      _liftDepth = math.min(10.5, _frontDepth + 8 * wall.tileWorld),
       _inwardBend = .6 * wall.progress * wall.progress * (1 - wall.progress),
       _upperCompression = _compressionAt(wall.progress) / size.height,
       flat = (wall.flatAtEntry!.clone()
@@ -30,6 +31,7 @@ class CurvedWallProjection {
   static const _fadeStart = 22.0;
   static const _fadeEnd = 43.0;
   static const _maxTiles = 3000;
+  static final _frontDepth = depthAt((1 - .045) / .92);
 
   final CurvedWallController wall;
   final Size size;
@@ -41,6 +43,7 @@ class CurvedWallProjection {
   final double rowAnchor;
   final double zAnchor;
   final Matrix4 flat;
+  final double _liftDepth;
   final double _inwardBend;
   final double _upperCompression;
 
@@ -110,6 +113,74 @@ class CurvedWallProjection {
     ];
   }
 
+  Matrix4? selectedCoverTransform(AlbumGridCell cell, double lift) {
+    final face = corners(cell);
+
+    final topDepth = depth(cell.$1.toDouble()).clamp(_near, maxDepth);
+    final hingeDepth = depth(cell.$1 + 1.0).clamp(_near, maxDepth);
+    final center = Offset(size.width / 2, wallTop + horizon);
+    final centerX = (Offset.lerp(face[2], face[3], .5)!.dx - center.dx) / focal;
+    // 用底边中点处的曲面法线决定立起的方向。底边两端沿用画布的投影。
+    final slopeX = 2 * sideBend * centerX;
+    final bendDepth = hingeDepth + b;
+    final slopeZ =
+        -bend * b / (bendDepth * bendDepth) - sideBend * centerX * centerX;
+    final angle = lift * math.pi / 2;
+    final alongWall = math.cos(angle);
+    final rise =
+        wall.tileWorld *
+        math.sin(angle) /
+        math.sqrt(1 + slopeX * slopeX + slopeZ * slopeZ);
+    final liftedDepth = math.max(
+      _near,
+      hingeDepth + (topDepth - hingeDepth) * alongWall + rise * slopeZ,
+    );
+
+    for (var i = 0; i < 2; i++) {
+      final top = face[i] - center;
+      final base = face[3 - i] - center;
+      // 在相机空间抬起上沿，再透视投影。抬起前四角与原磁贴重合。
+      face[i] =
+          center +
+          Offset(
+                base.dx * hingeDepth + focal * rise * slopeX,
+                base.dy * hingeDepth +
+                    (top.dy * topDepth - base.dy * hingeDepth) * alongWall -
+                    focal * rise,
+              ) /
+              liftedDepth;
+    }
+
+    final bounds = boundsOf(face);
+    // 整张封面离开视口后才停止绘制，底边始终跟随格位。
+    if (!bounds.isFinite || bounds.isEmpty || !bounds.overlaps(clip))
+      return null;
+    return _coverMatrix(face);
+  }
+
+  // 将方形 Widget 映射到封面四角，让封面、按钮和命中测试共用透视。
+  static Matrix4? _coverMatrix(List<Offset> face) {
+    final [tl, tr, br, bl] = face;
+    final right = tr - br;
+    final bottom = bl - br;
+    final delta = tl - tr + br - bl;
+    final det = right.dx * bottom.dy - bottom.dx * right.dy;
+    if (det.abs() < 1e-8) return null;
+    final gx = (delta.dx * bottom.dy - bottom.dx * delta.dy) / det;
+    final gy = (right.dx * delta.dy - delta.dx * right.dy) / det;
+    final x = (tr * (1 + gx) - tl) / albumGridExtent;
+    final y = (bl * (1 + gy) - tl) / albumGridExtent;
+    return Matrix4.identity()
+      ..setEntry(0, 0, x.dx)
+      ..setEntry(0, 1, y.dx)
+      ..setEntry(0, 3, tl.dx)
+      ..setEntry(1, 0, x.dy)
+      ..setEntry(1, 1, y.dy)
+      ..setEntry(1, 3, tl.dy)
+      ..setEntry(3, 0, gx / albumGridExtent)
+      ..setEntry(3, 1, gy / albumGridExtent);
+  }
+
   static Rect boundsOf(List<Offset> corners) {
     var left = double.infinity;
     var top = double.infinity;
@@ -125,16 +196,43 @@ class CurvedWallProjection {
   }
 
   Iterable<(AlbumGridCell, Rect)> visibleTiles() sync* {
+    final visible = clip;
+    var count = 0;
+    for (final cell in _candidateTiles(_fadeEnd)) {
+      final box = boundsOf(corners(cell));
+      if (!box.isFinite || !box.overlaps(visible)) continue;
+      if (progress == 1 && box.height < .15) continue;
+      yield (cell, box.intersect(visible));
+      if (++count == _maxTiles) return;
+    }
+  }
+
+  bool canLift(AlbumGridCell cell) => depth(cell.$1 + .5) < _liftDepth;
+
+  Iterable<(AlbumGridCell, Matrix4)> raisedCovers(
+    bool Function(AlbumGridCell) matches,
+    double lift,
+  ) sync* {
+    // 只查近景行。地面格位滚出下边界时，仍绘制露在屏幕里的立起部分。
+    for (final cell in _candidateTiles(_liftDepth)) {
+      if (!canLift(cell) || !matches(cell)) continue;
+      final proximity =
+          1 -
+          smooth(_liftDepth - wall.tileWorld, _liftDepth, depth(cell.$1 + .5));
+      final transform = selectedCoverTransform(cell, lift * proximity);
+      if (transform != null) yield (cell, transform);
+    }
+  }
+
+  Iterable<AlbumGridCell> _candidateTiles(double farDepth) sync* {
     final centerCol = wall.anchor.dx / albumGridExtent;
     final flatY = size.height * .7 / (wall.zoom * albumGridExtent);
     final nearRow = rowAnchor + (zAnchor - _near) / wall.tileWorld + 2;
-    final farRow = rowAnchor + (zAnchor - _fadeEnd) / wall.tileWorld - 1;
+    final farRow = rowAnchor + (zAnchor - farDepth) / wall.tileWorld - 1;
     final first = (progress == 1 ? farRow : math.min(farRow, rowAnchor - flatY))
         .floor();
     final last =
         (progress == 1 ? nearRow : math.max(nearRow, rowAnchor + flatY)).ceil();
-    final visible = clip;
-    var count = 0;
     // 逐行按当前投影的横向密度裁剪，先保留近处大封面。
     for (var row = last; row >= first; row--) {
       final z = depth(row.toDouble()).clamp(_near, maxDepth);
@@ -143,12 +241,7 @@ class CurvedWallProjection {
       final left = (centerCol - halfWidth).floor();
       final right = (centerCol + halfWidth).ceil();
       for (var col = left; col <= right; col++) {
-        final cell = (row, col);
-        final box = boundsOf(corners(cell));
-        if (!box.isFinite || !box.overlaps(visible)) continue;
-        if (progress == 1 && box.height < .15) continue;
-        yield (cell, box.intersect(visible));
-        if (++count == _maxTiles) return;
+        yield (row, col);
       }
     }
   }
@@ -178,11 +271,13 @@ class CurvedWallProjection {
     return 1 + progress * (fade * (1 - .19 * edge) - 1);
   }
 
-  double blurRadius(double row, double x) {
-    final z = depth(row).clamp(_near, maxDepth);
-    final focus = 1 - smooth(1 / 22, 1 / 3.5, 1 / z);
-    final side = .35 * smooth(.60, 1, (2 * x / size.width - 1).abs());
-    final raw = 2.5 * (1 - (1 - .58 * focus) * (1 - side)) * progress;
-    return raw / math.sqrt(1 + raw * raw / 9);
+  (double, double, double) distanceBlurBand() {
+    final centerColumn = wall.anchor.dx / albumGridExtent;
+    // 跟随曲面投影定位远景，过渡期间不露出固定在屏幕上的模糊边界。
+    double yAtDepth(double z) => point(
+      rowAnchor + (zAnchor - z - wall.scrollRemainder) / wall.tileWorld,
+      centerColumn,
+    ).dy;
+    return (yAtDepth(_fadeEnd), yAtDepth(25), yAtDepth(14));
   }
 }

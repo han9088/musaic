@@ -315,6 +315,9 @@ class _FrostedControlPairState extends State<FrostedControlPair>
               horizontal: companion == null ? 0 : _companionSlot,
             ),
             child: Listener(
+              behavior: widget.primaryVisible
+                  ? HitTestBehavior.opaque
+                  : HitTestBehavior.deferToChild,
               onPointerDown: _press,
               onPointerMove: _move,
               onPointerUp: _end,
