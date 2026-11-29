@@ -9,7 +9,8 @@ class CurvedWallController extends ChangeNotifier {
   CurvedWallController(this.transform);
 
   // 手势参数独立于 HTML 的视觉参数。
-  static const _maxSettle = .32;
+  static const _maxSettle = .36;
+  static const _settleCurve = Cubic(.2, .38, .34, 1);
   static const _velocityLookAhead = .19;
   static const _edgePull = 24.0;
   static const _maxControlDrop = 14.0;
@@ -133,8 +134,7 @@ class CurvedWallController extends ChangeNotifier {
         }
       } else {
         _setProgress(
-          _settleOrigin +
-              (target - _settleOrigin) * Curves.easeOutCubic.transform(t),
+          _settleOrigin + (target - _settleOrigin) * _settleCurve.transform(t),
         );
       }
     } else if (progress == 1) {

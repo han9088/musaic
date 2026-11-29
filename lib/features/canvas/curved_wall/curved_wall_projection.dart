@@ -16,6 +16,8 @@ class CurvedWallProjection {
       units = wall.tileWorld / albumGridExtent,
       rowAnchor = wall.anchor.dy / albumGridExtent - wall.scrollRows,
       zAnchor = depthAt((.5 - .045) / .92),
+      _inwardBend = .6 * wall.progress * wall.progress * (1 - wall.progress),
+      _upperCompression = _compressionAt(wall.progress) / size.height,
       flat = (wall.flatAtEntry!.clone()
         ..translateByDouble(0, wall.scrollScene, 0, 1));
 
@@ -39,13 +41,18 @@ class CurvedWallProjection {
   final double rowAnchor;
   final double zAnchor;
   final Matrix4 flat;
+  final double _inwardBend;
+  final double _upperCompression;
 
-  Rect get clip =>
-      Rect.fromLTRB(0, wallTop * progress, size.width, size.height);
+  Rect get clip => Offset.zero & size;
   double depth(double row) =>
       zAnchor - (row - rowAnchor) * wall.tileWorld - wall.scrollRemainder;
 
   static double qAt(double z) => h / z - bend / (z + b);
+
+  // 把上沿的下移分散到拖拽过程，后段的卷入逐渐放缓。
+  static double _compressionAt(double p) =>
+      4 * math.pow(p, .75).toDouble() / (1 - .9 * p);
 
   static double depthAt(double q) {
     final safe = math.max(.0001, q);
@@ -75,7 +82,22 @@ class CurvedWallProjection {
     );
     if (progress == 1) return curve;
     final plane = MatrixUtils.transformPoint(flat, Offset(x, y));
-    return Offset.lerp(plane, curve, progress)!;
+    if (progress == 0) return plane;
+
+    final base = Offset.lerp(plane, curve, progress)!;
+    final distance = wallTop - base.dy;
+    if (distance <= 0) return base;
+
+    // 压缩随距离连续变化且始终保留行序；在中线处斜率和曲率接回原投影。
+    final squeeze = distance * _upperCompression;
+    final upperDistance = distance / math.sqrt(1 + squeeze * squeeze);
+    final t = (upperDistance / wallTop).clamp(0.0, 1.0);
+    final inward = _inwardBend * t * t * t * (10 + t * (6 * t - 15));
+    final center = size.width / 2;
+    return Offset(
+      center + (base.dx - center) * (1 - inward),
+      wallTop - upperDistance,
+    );
   }
 
   List<Offset> corners(AlbumGridCell cell) {

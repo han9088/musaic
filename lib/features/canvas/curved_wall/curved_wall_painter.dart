@@ -69,12 +69,8 @@ class CurvedWallPainter extends CustomPainter {
       mesh.add(projection, cell, art?.source ?? Rect.zero, 3);
     }
 
-    // 用三档稳定的图层边界，展开到位只分配下半屏。
-    final layerTop = wall.progress == 1
-        ? projection.wallTop
-        : wall.progress >= .5
-        ? projection.wallTop * .5
-        : 0.0;
+    // 过渡期间保留整块视口；展开到位后网格自然位于下半屏。
+    final layerTop = wall.progress == 1 ? projection.wallTop : 0.0;
     final layer = Rect.fromLTWH(0, 0, size.width, size.height - layerTop);
     final filter = wall.progress > 0 ? _focusFilter(size, layerTop) : null;
     if (filter != null) {

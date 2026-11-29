@@ -20,7 +20,8 @@ class WallTexture {
   WallTexture(this.image, VoidCallback release, {ColorFilter? filter})
     : _release = release,
       paint = Paint()
-        ..filterQuality = FilterQuality.low
+        // 远处封面会被压到几像素高，缩小采样需提前滤掉细条纹。
+        ..filterQuality = FilterQuality.medium
         ..isAntiAlias = false
         ..colorFilter = filter {
     shader = ui.ImageShader(
