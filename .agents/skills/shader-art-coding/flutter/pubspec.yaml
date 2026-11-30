@@ -1,0 +1,12 @@
+name: shader_skills_flutter
+description: Reusable dart:ui runtime shader host for the Flutter Shader Skills examples.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+  flutter: '>=3.22.0'
+
+dependencies:
+  flutter:
+    sdk: flutter

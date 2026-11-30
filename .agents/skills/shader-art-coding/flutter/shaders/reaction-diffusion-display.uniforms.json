@@ -1,0 +1,13 @@
+{
+  "target": "flutter",
+  "float_count": 6,
+  "floats": [
+    {"name": "uSize", "type": "vec2", "index": 0, "count": 2},
+    {"name": "uStateSize", "type": "vec2", "index": 2, "count": 2},
+    {"name": "uStateMin", "type": "float", "index": 4, "count": 1},
+    {"name": "uStateRange", "type": "float", "index": 5, "count": 1}
+  ],
+  "samplers": [
+    {"name": "uState", "index": 0}
+  ]
+}

@@ -1,0 +1,5 @@
+interface:
+  display_name: "Shader Art Coding for Flutter"
+  short_description: "Reusable procedural GLSL with Flutter runtime shader integration"
+  brand_color: "#E8673C"
+  default_prompt: "Use $shader-art-coding to build or adapt my procedural shader for Flutter, preserving reusable mathematics and documenting the runtime bindings."
