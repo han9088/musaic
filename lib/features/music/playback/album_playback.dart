@@ -46,10 +46,23 @@ class AlbumPlayback extends ChangeNotifier {
   }
 
   String? get currentAlbumId {
+    final album = _currentTrackAlbum;
+    return album == null ? null : albumCatalogId(album);
+  }
+
+  String? get currentCanvasAlbumId {
+    final album = _currentTrackAlbum;
+    if (album == null) return null;
+    return _provider is DemoMusicProvider
+        ? album.reference.id
+        : albumCatalogId(album);
+  }
+
+  ProviderAlbum? get _currentTrackAlbum {
     final track = _provider is AudiusMusicProvider
         ? _audiusTrack(currentTrack)
         : _tracks[currentTrack];
-    return track == null ? null : albumCatalogId(track.album);
+    return track?.album;
   }
 
   bool get buffering => _playbackState?.isBuffering ?? false;

@@ -156,7 +156,7 @@ void main() {
       final savedSession = store.value;
       expect(savedSession, isNotNull);
 
-      await sources.selectMock2();
+      await sources.selectMock();
       await tester.pumpAndSettle();
       expect(tabs, findsNothing);
       expect(store.value, savedSession);

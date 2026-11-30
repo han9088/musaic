@@ -60,7 +60,6 @@ final class MusicSourceController {
   final AudiusAccount? audiusAccount;
   final Signal<MusicSourceStartup> startup;
   final catalog = signal<List<ProviderAlbum>?>(null);
-  final mock2Selected = signal(false);
   final busy = signal(false);
   final audiusLoading = signal(false);
   final problem = signal<MusicSourceProblem?>(null);
@@ -140,13 +139,6 @@ final class MusicSourceController {
     if (source == MusicIndexSource.audius) {
       startup.value = MusicSourceStartup.loadingAudius;
       await selectAudius(restoreSavedSelection: true);
-      return;
-    }
-    if (source == MusicIndexSource.demo2) {
-      batch(() {
-        mock2Selected.value = true;
-        startup.value = MusicSourceStartup.ready;
-      });
       return;
     }
     if (systemLibraryEnabled &&
@@ -261,10 +253,7 @@ final class MusicSourceController {
       }
       final old = _provider;
       _provider = LocalMusicProvider.folderOnly(library);
-      batch(() {
-        localSelected.value = true;
-        mock2Selected.value = false;
-      });
+      localSelected.value = true;
       operation = DiagnosticOperation.publishDirectoryCatalog;
       await _publishLocalCatalog();
       await _disposeProvider(old);
@@ -374,7 +363,6 @@ final class MusicSourceController {
       batch(() {
         _provider = next;
         localSelected.value = true;
-        mock2Selected.value = false;
         catalog.value = combined;
         startup.value = MusicSourceStartup.ready;
       });
@@ -486,7 +474,6 @@ final class MusicSourceController {
       _pendingAudius = null;
       localSelected.value = false;
       _systemAlbums = const [];
-      mock2Selected.value = false;
       _audiusTrending = albums;
       catalog.value = albums;
       startup.value = MusicSourceStartup.ready;
@@ -567,13 +554,7 @@ final class MusicSourceController {
   }
 
   /// 应用选择并更新对应状态，用于音乐源、媒体库、播放及切换流程。
-  Future<void> selectMock() => _selectMock(mock2: false);
-
-  /// 应用选择并更新对应状态，用于音乐源、媒体库、播放及切换流程。
-  Future<void> selectMock2() => _selectMock(mock2: true);
-
-  /// 应用选择并更新对应状态，用于音乐源、媒体库、播放及切换流程。
-  Future<void> _selectMock({required bool mock2}) async {
+  Future<void> selectMock() async {
     if (_disposed || busy.value) return;
     _selectionTouched = true;
     busy.value = true;
@@ -583,22 +564,12 @@ final class MusicSourceController {
       if (_disposed) return;
       localSelected.value = false;
       _systemAlbums = const [];
-      final index = directories?.index;
-      if (mock2) {
-        await index?.setDemo2Selected();
-      } else {
-        await index?.setSelected(false);
-      }
+      await directories?.index.setSelected(false);
       if (_disposed) return;
-      mock2Selected.value = mock2;
       catalog.value = null;
       problem.value = null;
       startup.value = MusicSourceStartup.ready;
-      diagnosticLog.record(
-        mock2
-            ? DiagnosticEvent.secondDemoSourceSelected
-            : DiagnosticEvent.demoSourceSelected,
-      );
+      diagnosticLog.record(DiagnosticEvent.demoSourceSelected);
     } catch (error) {
       diagnosticLog.record(
         DiagnosticEvent.musicSourceSwitchFailed,
@@ -626,7 +597,6 @@ final class MusicSourceController {
       await _provider?.dispose();
     } finally {
       catalog.dispose();
-      mock2Selected.dispose();
       busy.dispose();
       audiusLoading.dispose();
       problem.dispose();

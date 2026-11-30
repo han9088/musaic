@@ -48,6 +48,26 @@ class AlbumColorOrganization {
     _debounce.schedule(_apply);
   }
 
+  List<Map<String, dynamic>> revealAlbum(
+    List<Map<String, dynamic>> albums,
+    Map<String, dynamic> album,
+  ) {
+    var organized = organize(albums);
+    if (organized.isEmpty || organized.contains(album)) return organized;
+
+    _debounce.cancel();
+    if (family != null) {
+      _family.value = null;
+      _apply();
+      organized = organize(albums);
+    }
+    if (organized.isEmpty || organized.contains(album)) return organized;
+
+    _enabled.value = false;
+    _apply();
+    return const [];
+  }
+
   void retainAvailableFamilies() {
     final families = _index.availableFamilies;
     if (_family.value != null && !families.contains(_family.value)) {

@@ -54,7 +54,7 @@ import '../../features/music/playback/album_playback.dart';
 import '../../features/music/catalog/album_catalog_mapper.dart';
 
 /// 封装或定义首页音乐来源相关类型与行为，负责页面状态组织与业务流程协调。
-enum _HomeMusicSource { mock, mock2, local, audius }
+enum _HomeMusicSource { mock, local, audius }
 
 /// 封装或定义首页page相关类型与行为，负责页面状态组织与业务流程协调。
 class HomePage extends StatefulWidget {
@@ -110,23 +110,15 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   bool _catalogLoadFailed = false;
 
   _HomeMusicSource get _currentSource => _sources.catalog.value == null
-      ? _sources.mock2Selected.value
-            ? _HomeMusicSource.mock2
-            : _HomeMusicSource.mock
+      ? _HomeMusicSource.mock
       : _sources.audiusSelected
       ? _HomeMusicSource.audius
       : _HomeMusicSource.local;
 
   /// 读取并恢复所需数据或资源，用于页面状态组织与业务流程协调。
   Future<List<Map<String, dynamic>>> _readCatalog(
-    List<ProviderAlbum>? albums, {
-    _HomeMusicSource? source,
-  }) => albums == null
-      ? source == _HomeMusicSource.mock2 ||
-                (source == null && _sources.mock2Selected.value)
-            ? _mock2Albums
-            : _mockAlbums
-      : Future.value(mapProviderAlbums(albums));
+    List<ProviderAlbum>? albums,
+  ) => albums == null ? _mockAlbums : Future.value(mapProviderAlbums(albums));
 
   /// 应用选择并更新对应状态，用于页面状态组织与业务流程协调。
   Future<void> _applyCatalog(List<ProviderAlbum>? sourceAlbums) async {
@@ -190,7 +182,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
       if (!mounted) return;
       final source = _currentSource;
       final sourceAlbums = _sources.catalog.value;
-      final target = await _readCatalog(sourceAlbums, source: source);
+      final target = await _readCatalog(sourceAlbums);
       await _albumColors.restore();
       if (!mounted) return;
       if (source == _renderedSource || _reduceMotion || _landscape) {
@@ -202,7 +194,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
         return;
       }
 
-      final oldAlbums = _catalog ?? await _mockCatalogFor(_renderedSource);
+      final oldAlbums = _catalog ?? await _mockAlbums;
       if (!mounted) return;
       _catalog ??= oldAlbums;
       if (oldAlbums.isEmpty && target.isEmpty) {
@@ -538,7 +530,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
       // 用户第一次点击 Xerox 时，内置演示专辑目录可能尚未
       // 完成加载；因此需要先解析目录，再捕获
       // 当前视口，确保过渡流程能为真正可见的封面准备资源。
-      final albums = _catalog ?? await _mockCatalogFor(_currentSource);
+      final albums = _catalog ?? await _mockAlbums;
       if (!mounted) return;
       _catalog ??= albums;
       final viewport = _portraitSize ?? MediaQuery.sizeOf(context);
@@ -619,6 +611,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
         _artworkMode.preparing ||
         _artworkMode.phase != null) {
       _ticker.stop();
+      _interaction.cancelFocus();
       _drift.lastTick = null;
     } else if (!_ticker.isActive) {
       _drift.lastTick = null;
@@ -847,6 +840,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   /// 执行当前模块中的advance操作，用于页面状态组织与业务流程协调。
   void _advance(Duration elapsed) {
     _curvedWall.advance(elapsed);
+    _interaction.advanceFocus(elapsed, _transform);
     _drift.advance(
       elapsed,
       _transform,
@@ -863,6 +857,51 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
           !_reduceMotion &&
           !_landscape,
     );
+  }
+
+  void _locatePlayingAlbum() {
+    final catalog = _catalog;
+    final viewport = _portraitSize;
+    final title = _playback.title;
+    if (catalog == null ||
+        viewport == null ||
+        title == null ||
+        _landscape ||
+        _layout.isAnimating ||
+        _sourceTransition.switching.value ||
+        _artworkMode.preparing ||
+        _artworkMode.isTransitioning) {
+      return;
+    }
+    final id = _playback.currentCanvasAlbumId;
+    final asset = _playback.asset;
+    final album = catalog
+        .where(
+          (album) => id != null
+              ? (album['id'] ?? album['asset']) == id
+              : album['asset'] == asset && album['title'] == title,
+        )
+        .firstOrNull;
+    if (album == null) return;
+
+    final organized = _colorOrganization.revealAlbum(catalog, album);
+    _curvedWall.returnToFlat();
+    final viewportCenter = viewport.center(Offset.zero);
+    setState(() {
+      _albumLayout.colorOrganized = organized.isNotEmpty;
+      _albumLayout.selectedAlbum = null;
+      final cell = _albumLayout.locateAlbum(
+        album,
+        organized.isNotEmpty ? organized : catalog,
+        _transform.toScene(viewportCenter),
+      );
+      _interaction.centerOn(
+        albumGridRect(cell).center,
+        viewportCenter,
+        _transform,
+        animate: !_reduceMotion,
+      );
+    });
   }
 
   @override
@@ -899,12 +938,6 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
 
   late final Future<List<Map<String, dynamic>>> _mockAlbums = widget.albumCache
       .load();
-  late final _mock2AlbumCache = MockAlbumCache(reverseOrder: true);
-  late final Future<List<Map<String, dynamic>>> _mock2Albums = _mock2AlbumCache
-      .load();
-
-  Future<List<Map<String, dynamic>>> _mockCatalogFor(_HomeMusicSource source) =>
-      source == _HomeMusicSource.mock2 ? _mock2Albums : _mockAlbums;
 
   Future<void> _loadInitialCatalog(_HomeMusicSource source) async {
     bool isCurrent() =>
@@ -914,7 +947,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
         _currentSource == source &&
         _sources.startup.value == MusicSourceStartup.ready;
     try {
-      final albums = await _mockCatalogFor(source);
+      final albums = await _mockAlbums;
       if (isCurrent()) {
         setState(() {
           _bindPlayback(albums, null);
@@ -963,6 +996,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
           playbackReady: _landscapeFlowViewport == null || !_layout.isAnimating,
           sources: _sources,
           playback: _playback,
+          onLocatePlayingAlbum: _locatePlayingAlbum,
           desktopShortcuts: _desktopShortcuts,
           onKeyboardShortcutsOpened: _trackKeyboardShortcutsRoute,
           layoutSwitch: layoutSwitch,

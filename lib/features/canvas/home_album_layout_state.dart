@@ -83,6 +83,49 @@ class HomeAlbumLayoutState {
 
   void clearMotionAlbums() => _motionAlbums.clear();
 
+  AlbumGridCell locateAlbum(
+    Map<String, dynamic> album,
+    List<Map<String, dynamic>> albums,
+    Offset sceneCenter,
+  ) {
+    final center = (
+      (sceneCenter.dy / albumGridExtent).floor(),
+      (sceneCenter.dx / albumGridExtent).floor(),
+    );
+    var nearest = center;
+    var nearestDistance = double.infinity;
+    for (var radius = 1; radius <= 128; radius *= 2) {
+      for (var row = center.$1 - radius; row <= center.$1 + radius; row++) {
+        for (
+          var column = center.$2 - radius;
+          column <= center.$2 + radius;
+          column++
+        ) {
+          final cell = (row, column);
+          final distance =
+              (albumGridRect(cell).center - sceneCenter).distanceSquared;
+          if (distance < nearestDistance &&
+              identical(albumAt(row, column, albums), album)) {
+            nearest = cell;
+            nearestDistance = distance;
+          }
+        }
+      }
+      // Any unsearched cell is at least this far from the viewport center.
+      final reach = radius * albumGridExtent;
+      if (nearestDistance <= reach * reach) return nearest;
+    }
+    if (nearestDistance.isFinite) return nearest;
+
+    // A rare album can fall outside the search area in a large library.
+    resetGrid();
+    if (_gridFor(albums)
+        .anchor(center.$1, center.$2, album, colorOrganized: colorOrganized)) {
+      gridAlbums[center] = album;
+    }
+    return center;
+  }
+
   /// 移除、清理或重置相关状态与资源，用于专辑墙无限画布的布局、视口与交互状态。
   void clear() {
     flowAlbums = null;

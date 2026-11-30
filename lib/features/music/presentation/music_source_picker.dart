@@ -68,7 +68,7 @@ class MusicSourcePicker extends StatelessWidget {
             (folderState == DirectoryScanState.failed
                 ? MusicSourceProblem.scanFailed
                 : null);
-        final demoSelected = albums == null && !sources.mock2Selected.value;
+        final demoSelected = albums == null;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

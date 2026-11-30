@@ -80,7 +80,7 @@ void main() {
 
     final tabs = find.byType(TabBar);
     final sidebar = find.byKey(const ValueKey('desktop-settings-sidebar'));
-    final demoSource = find.byKey(const ValueKey('music-source-mock2'));
+    final demoSource = find.byKey(const ValueKey('music-source-mock'));
     final demoLabel = find.descendant(
       of: demoSource,
       matching: find.byType(Text),
@@ -158,15 +158,24 @@ void main() {
     expect(fontSize(find.text('Browse and play music from your device')), 12);
     expect(fontSize(find.text('Apple Music')), 14);
     expect(find.descendant(of: details, matching: languageRow), findsNothing);
+    final localSource = find.byKey(const ValueKey('music-source-local'));
     expect(fontSize(demoLabel), 14);
     expect(
       tester.getRect(source).right,
       lessThan(tester.getRect(find.byType(SettingsPage)).left),
     );
 
+    sources.localSelected.value = true;
+    sources.catalog.value = const [];
+    await tester.pumpAndSettle();
+    expect(tester.widget<ListTile>(localSource).selected, isTrue);
+    expect(tester.widget<ListTile>(demoSource).selected, isFalse);
     await tester.tap(demoSource);
     await tester.pumpAndSettle();
-    expect(sources.mock2Selected.value, isTrue);
+    expect(sources.catalog.value, isNull);
+    expect(sources.localSelected.value, isFalse);
+    expect(tester.widget<ListTile>(localSource).selected, isFalse);
+    expect(tester.widget<ListTile>(demoSource).selected, isTrue);
     expect(find.byType(SettingsPage), findsOneWidget);
     expect(find.byType(HomeSheet), findsOneWidget);
 

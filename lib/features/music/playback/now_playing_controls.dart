@@ -28,6 +28,7 @@ class NowPlayingControls extends StatefulWidget {
     required this.playback,
     required this.visible,
     required this.onOpenSheet,
+    this.onLocatePlayingAlbum,
     this.companion,
     this.companionVisible = false,
     this.pullPreview,
@@ -37,6 +38,7 @@ class NowPlayingControls extends StatefulWidget {
   final AlbumPlayback? playback;
   final bool visible;
   final VoidCallback? onOpenSheet;
+  final VoidCallback? onLocatePlayingAlbum;
   final Widget? companion;
   final bool companionVisible;
   final Animation<PlaybackPullPreview>? pullPreview;
@@ -226,6 +228,7 @@ class _NowPlayingControlsState extends State<NowPlayingControls> {
       playback: widget.playback,
       visible: widget.visible,
       onOpenSheet: widget.onOpenSheet,
+      onLocatePlayingAlbum: widget.onLocatePlayingAlbum,
       pullFeedbackIcon: preview?.icon ?? icon,
       previewTitle: preview?.title,
     );

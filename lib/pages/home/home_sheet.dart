@@ -57,6 +57,7 @@ class HomeSheet extends StatefulWidget {
     this.playbackReady = true,
     this.sources,
     this.playback,
+    this.onLocatePlayingAlbum,
     this.desktopShortcuts,
     this.onKeyboardShortcutsOpened,
     this.layoutSwitch,
@@ -86,6 +87,7 @@ class HomeSheet extends StatefulWidget {
   final bool playbackReady;
   final MusicSourceController? sources;
   final AlbumPlayback? playback;
+  final VoidCallback? onLocatePlayingAlbum;
   final DesktopShortcuts? desktopShortcuts;
   final ValueChanged<PageRoute<void>>? onKeyboardShortcutsOpened;
   final ({Widget button, bool visible})? layoutSwitch;
@@ -535,6 +537,7 @@ class _HomeSheetState extends State<HomeSheet> {
         _playbackAvailable && !_open && (_visible || pullPreview != null);
     Widget controls(bool wallExpanded) => NowPlayingControls(
       playback: widget.playback,
+      onLocatePlayingAlbum: widget.onLocatePlayingAlbum,
       pullPreview: pullPreview,
       visible: capsuleVisible || (wallExpanded && _playbackAvailable && !_open),
       onOpenSheet: widget.settingsWindow == null ? _present : null,

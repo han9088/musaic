@@ -14,6 +14,7 @@ class NowPlayingCapsule extends StatelessWidget {
     required this.playback,
     required this.visible,
     required this.onOpenSheet,
+    this.onLocatePlayingAlbum,
     this.pullFeedbackIcon,
     this.previewTitle,
   });
@@ -21,6 +22,7 @@ class NowPlayingCapsule extends StatelessWidget {
   final AlbumPlayback? playback;
   final bool visible;
   final VoidCallback? onOpenSheet;
+  final VoidCallback? onLocatePlayingAlbum;
   final IconData? pullFeedbackIcon;
   final String? previewTitle;
 
@@ -80,41 +82,46 @@ class NowPlayingCapsule extends StatelessWidget {
                       playback.seekStep(forward: true),
                 },
               },
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  minHeight: FrostedControlSurface.compactHeight,
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 6, 4, 6),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      NowPlayingTitle(
-                        title: previewTitle ?? title ?? l10n.musicNotPlaying,
-                        animate: previewTitle == null && title != null,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 11,
-                          height: 1.2,
-                          fontWeight: FontWeight.w600,
-                          shadows: _textShadows,
-                        ),
-                      ),
-                      if (artist != null && previewTitle == null)
-                        Text(
-                          artist,
+              child: InkWell(
+                onTap: visible && title != null && previewTitle == null
+                    ? onLocatePlayingAlbum
+                    : null,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minHeight: FrostedControlSurface.compactHeight,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 6, 4, 6),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        NowPlayingTitle(
+                          title: previewTitle ?? title ?? l10n.musicNotPlaying,
+                          animate: previewTitle == null && title != null,
                           style: const TextStyle(
                             color: Colors.white,
-                            fontSize: 9.5,
+                            fontSize: 11,
                             height: 1.2,
+                            fontWeight: FontWeight.w600,
                             shadows: _textShadows,
                           ),
-                          overflow: TextOverflow.ellipsis,
-                          maxLines: 1,
                         ),
-                    ],
+                        if (artist != null && previewTitle == null)
+                          Text(
+                            artist,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 9.5,
+                              height: 1.2,
+                              shadows: _textShadows,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                            maxLines: 1,
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),

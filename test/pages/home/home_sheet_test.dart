@@ -1743,14 +1743,12 @@ void main() {
 
     await tester.drag(capsule, const Offset(0, -140));
     await tester.pumpAndSettle();
-    final mock2 = find.byKey(const ValueKey('music-source-mock2'));
     final appleMusic = find.byKey(const ValueKey('music-source-apple-music'));
     final mock = find.byKey(const ValueKey('music-source-mock'));
     final colorToggle = find.byKey(
       const ValueKey('album-color-organize-toggle'),
     );
     expect(mock, findsNothing);
-    expect(mock2, findsNothing);
     expect(colorToggle, findsNothing);
     expect(appleMusic, findsNothing);
     expect(find.text('Local music'), findsNothing);
@@ -1780,7 +1778,6 @@ void main() {
     await tester.pumpAndSettle();
     final page = find.byType(SettingsPage);
     final local = find.byKey(const ValueKey('music-source-local'));
-    expect(mock2, findsNothing);
     expect(find.text('Demo collection'), findsOneWidget);
     final demoTitle = find.descendant(
       of: find.descendant(of: mock, matching: find.byType(Text)),
@@ -1870,7 +1867,6 @@ void main() {
     expect(page, findsNothing);
     expect(find.byType(TabBar), findsNothing);
     expect(find.text('Music source'), findsOneWidget);
-    expect(mock2, findsNothing);
     await tester.tap(find.text('Music source'));
     await tester.pumpAndSettle();
     sources.localSelected.value = true;
@@ -1882,7 +1878,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(sources.catalog.value, isNull);
     expect(sources.localSelected.value, isFalse);
-    expect(sources.mock2Selected.value, isFalse);
     expect(find.byType(SettingsSheet), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });

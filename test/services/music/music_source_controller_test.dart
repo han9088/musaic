@@ -331,12 +331,8 @@ void main() {
     );
     expect(sources.catalog.value, isNull);
     expect(creations, 0);
-    await sources.selectMock2();
-    expect(sources.catalog.value, isNull);
-    expect(sources.mock2Selected.value, isTrue);
-    expect(creations, 0);
     await sources.selectMock();
-    expect(sources.mock2Selected.value, isFalse);
+    expect(sources.catalog.value, isNull);
     expect(creations, 0);
     await sources.dispose();
   });
@@ -421,9 +417,8 @@ void main() {
     expect(local.disposed, isTrue);
     expect(sources.audiusSelected, isTrue);
     expect(sources.catalog.value, [_Audius.sampleAlbum]);
-    await sources.selectMock2();
+    await sources.selectMock();
     expect(audius.disposed, isTrue);
-    expect(sources.mock2Selected.value, isTrue);
     expect(sources.catalog.value, isNull);
   });
 
@@ -505,14 +500,34 @@ void main() {
       expect(restored.problem.value, isNull);
       await restored.selectMock();
       expect(await index.selectedSource(), MusicIndexSource.none);
-      await restored.selectMock2();
-      final nextLaunch = MusicSourceController(restoreOnStartup: true);
-      addTearDown(nextLaunch.dispose);
-      await nextLaunch.attachDirectories(library);
-      expect(nextLaunch.startup.value, MusicSourceStartup.ready);
-      expect(nextLaunch.mock2Selected.value, isTrue);
     },
   );
+
+  test('a retired demo selection falls back to the default demo', () async {
+    sqfliteFfiInit();
+    final index = await MusicIndex.open(
+      factory: databaseFactoryFfi,
+      path: inMemoryDatabasePath,
+    );
+    final library = DirectoryMusicLibrary(
+      index: index,
+      directories: AudioDirectories(FakeDirectories()),
+    );
+    addTearDown(library.dispose);
+    await index.database.insert('settings', {
+      'key': 'directoriesSelected',
+      'value': 'demo2',
+    });
+    final sources = MusicSourceController(restoreOnStartup: true);
+    addTearDown(sources.dispose);
+    await sources.attachDirectories(library);
+    sources.finishStartupCheck();
+
+    expect(await index.selectedSource(), MusicIndexSource.none);
+    expect(sources.startup.value, MusicSourceStartup.ready);
+    expect(sources.catalog.value, isNull);
+    expect(sources.provider, isNull);
+  });
 
   testWidgets(
     'cold Audius startup shows the saved canvas before network refresh',

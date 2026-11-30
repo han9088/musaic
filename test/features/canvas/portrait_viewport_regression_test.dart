@@ -82,6 +82,55 @@ class _CountingAlbumLayout extends HomeAlbumLayoutState {
 }
 
 void main() {
+  testWidgets('tapping a paused song centers its cover without changing zoom', (
+    tester,
+  ) async {
+    const size = Size(400, 800);
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: HomePage(albumCache: _FixedAlbumCache()),
+      ),
+    );
+    await tester.pump();
+
+    final viewport = tester.widget<AlbumCanvasViewport>(
+      find.byType(AlbumCanvasViewport),
+    );
+    final album = viewport.albums.single;
+    final playback = viewport.playback..bind(null, null);
+    for (var press = 0; press < 2; press++) {
+      playback.toggle(
+        album['asset'] as String,
+        album['title'] as String,
+        artist: album['artist'] as String,
+      );
+    }
+    final transform = viewport.transform;
+    const scale = 1.25;
+    final viewportCenter = size.center(Offset.zero);
+    const away = Offset(442, 772);
+    final shift = viewportCenter - away * scale;
+    transform.value = Matrix4.diagonal3Values(scale, scale, 1)
+      ..setEntry(0, 3, shift.dx)
+      ..setEntry(1, 3, shift.dy);
+    await tester.pump();
+    await tester.tap(find.text('Artist'));
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(transform.toScene(viewportCenter), isNot(away));
+    await tester.pump(const Duration(milliseconds: 250));
+
+    expect(transform.toScene(viewportCenter), const Offset(450, 750));
+    expect(transform.value.getColumn(0).length, scale);
+    expect(playback.playing, isFalse);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('color organization keeps covers while no colors are indexed', (
     tester,
   ) async {
@@ -916,6 +965,11 @@ void main() {
       var pausedPosition = selected;
       AlbumPlayButton? playbackButton;
       if (pressPlay) {
+        // The drift timer depends on the UI action, independent of native audio.
+        tester
+            .widget<HomeSheet>(find.byType(HomeSheet))
+            .playback!
+            .bind(null, null);
         await tester.pump(const Duration(seconds: 3));
         pausedPosition = transform.value.clone();
         expect(pausedPosition, isNot(selected));

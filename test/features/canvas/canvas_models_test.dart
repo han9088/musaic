@@ -58,4 +58,15 @@ void main() {
     expect(layout.flowPosition, 0);
     expect(layout.flowTilt, 0);
   });
+
+  test('locates the closest repeat of an album to the canvas center', () {
+    final layout = HomeAlbumLayoutState();
+    final first = {'asset': 'a'};
+    final second = {'asset': 'b'};
+    final catalog = [first, second];
+
+    expect(layout.locateAlbum(second, catalog, const Offset(90, 55)), (0, 1));
+    expect(layout.locateAlbum(second, catalog, const Offset(-55, 10)), (0, -1));
+    expect(layout.locateAlbum(first, catalog, const Offset(-55, 10)), (-1, -1));
+  });
 }

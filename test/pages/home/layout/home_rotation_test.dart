@@ -8,6 +8,7 @@ import 'package:musaic/app/bottom_sheet_host.dart';
 import 'package:musaic/features/canvas/album_grid_snapshot.dart';
 import 'package:musaic/features/coverflow/album_coverflow.dart';
 import 'package:musaic/pages/home/home_page.dart';
+import 'package:musaic/pages/home/home_sheet.dart';
 import 'package:musaic/features/layout/album_layout_transition.dart';
 import 'package:musaic/features/music/playback/album_play_button.dart';
 import 'package:musaic/features/music/playback/now_playing_capsule.dart';
@@ -293,10 +294,8 @@ void main() {
         await tester.pump();
         await tester.pump();
         await tester.pump(const Duration(seconds: 1));
-        final settings = find.widgetWithIcon(Tab, PhosphorIcons.gearBold);
-        await tester.tap(settings);
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 350));
+        expect(sheet.isPresented, isTrue);
+        expect(find.byType(TabBar), findsNothing);
         final system = find.widgetWithText(ListTile, 'System');
         await tester.ensureVisible(system);
         await tester.tap(system);
@@ -441,6 +440,11 @@ void main() {
         );
         await tester.pump();
         expect(handle, 10);
+        // Exercise playback UI across rotation without loading native audio.
+        tester
+            .widget<HomeSheet>(find.byType(HomeSheet))
+            .playback!
+            .bind(null, null);
         Finder pauseIcon(Finder button) => find
             .descendant(
               of: button,

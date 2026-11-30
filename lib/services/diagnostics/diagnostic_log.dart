@@ -19,7 +19,6 @@ enum DiagnosticEvent {
   musicRestoreCompleted,
   musicRestoreFailed,
   demoSourceSelected,
-  secondDemoSourceSelected,
   musicSourceSwitchFailed,
   musicSourceTransitionFailed,
   localLibrarySelected,

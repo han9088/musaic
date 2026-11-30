@@ -15,7 +15,6 @@ export 'music_index_snapshot.dart';
 
 enum MusicIndexSource {
   none,
-  demo2,
   directories,
   systemLibrary,
   systemAndDirectories,
@@ -252,8 +251,6 @@ final class MusicIndex {
   Future<void> setAudiusSelected() =>
       _writeSetting(_selectedSourceKey, 'audius');
 
-  Future<void> setDemo2Selected() => _writeSetting(_selectedSourceKey, 'demo2');
-
   Future<void> setSystemLibrarySelected({required bool includesDirectories}) =>
       _writeSetting(
         _selectedSourceKey,
@@ -278,7 +275,6 @@ final class MusicIndex {
   Future<MusicIndexSource> selectedSource() async =>
       switch (await _readSetting(_selectedSourceKey)) {
         '1' => MusicIndexSource.directories,
-        'demo2' => MusicIndexSource.demo2,
         'systemLibrary' => MusicIndexSource.systemLibrary,
         'systemAndDirectories' => MusicIndexSource.systemAndDirectories,
         'audius' => MusicIndexSource.audius,

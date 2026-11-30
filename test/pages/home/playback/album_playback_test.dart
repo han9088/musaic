@@ -12,6 +12,7 @@ import 'package:musaic/features/music/playback/album_play_button.dart';
 import 'package:musaic/features/music/playback/album_playback.dart';
 import 'package:musaic/features/music/playback/now_playing_capsule.dart';
 import 'package:musaic/features/music/playback/now_playing_controls.dart';
+import 'package:musaic/features/music/playback/now_playing_title.dart';
 import 'package:musaic/features/music/playback/playback_loading_arc.dart';
 import 'package:musaic/features/music/playback/screensaver/now_playing_screensaver.dart';
 import 'package:musaic/features/music/playback/screensaver/screensaver_view.dart';
@@ -523,6 +524,46 @@ void main() {
     expect(row.debugLayer, isNull);
   });
 
+  testWidgets('tapping track details locates both playing and paused songs', (
+    tester,
+  ) async {
+    final playback = AlbumPlayback();
+    final provider = _Player();
+    addTearDown(provider.events.close);
+    addTearDown(playback.dispose);
+    final song = _song('1', 'First song', 'Singer');
+    final album = _album([song]);
+    playback.bind(provider, [album]);
+    final located = <String?>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Center(
+          child: NowPlayingControls(
+            playback: playback,
+            visible: true,
+            onOpenSheet: null,
+            onLocatePlayingAlbum: () =>
+                located.add(playback.currentCanvasAlbumId),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.byType(NowPlayingCapsule));
+    expect(located, isEmpty);
+    for (final playing in [true, false]) {
+      provider.emit(song.reference, playing: playing);
+      await tester.pump();
+      await tester.tap(find.byType(NowPlayingTitle));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find.byIcon(PhosphorIcons.playFill));
+    await tester.pumpAndSettle();
+    expect(located, [albumCatalogId(album), albumCatalogId(album)]);
+  });
+
   testWidgets('playback pulls skip on release or seek while held', (
     tester,
   ) async {
@@ -543,6 +584,7 @@ void main() {
       duration: trackDuration,
     );
     var settingsOpens = 0;
+    var albumLocations = 0;
     const switchKey = ValueKey('layout-switch');
     await tester.pumpWidget(
       MaterialApp(
@@ -553,6 +595,7 @@ void main() {
             playback: playback,
             visible: true,
             onOpenSheet: () => settingsOpens++,
+            onLocatePlayingAlbum: () => albumLocations++,
             companionVisible: true,
             companion: FrostedControlSurface(
               visible: true,
@@ -686,6 +729,7 @@ void main() {
     await pullUp.up();
     await tester.pumpAndSettle();
     expect(settingsOpens, 1);
+    expect(albumLocations, 0);
     expect(switchOpacity(), 0);
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
