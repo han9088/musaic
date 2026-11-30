@@ -19,8 +19,7 @@ class CurvedWallProjection {
       _liftDepth = math.min(10.5, _frontDepth + 8 * wall.tileWorld),
       _inwardBend = .6 * wall.progress * wall.progress * (1 - wall.progress),
       _upperCompression = _compressionAt(wall.progress) / size.height,
-      flat = (wall.flatAtEntry!.clone()
-        ..translateByDouble(0, wall.scrollScene, 0, 1));
+      flat = wall.flatProjection();
 
   static const bend = .85;
   static const h = 2.65;
@@ -46,6 +45,11 @@ class CurvedWallProjection {
   final double _liftDepth;
   final double _inwardBend;
   final double _upperCompression;
+  late final Rect _flatLiftBounds = MatrixUtils.inverseTransformRect(
+    flat,
+    clip.inflate(albumGridExtent * wall.zoom * (albumGridLiftScale - 1)),
+  );
+  late final double distantLiftOpacity = 1 - smooth(.55, .92, progress);
 
   Rect get clip => Offset.zero & size;
   double depth(double row) =>
@@ -66,9 +70,8 @@ class CurvedWallProjection {
     );
   }
 
-  Offset point(double row, double column) {
+  Offset _curvedPoint(double row, double column) {
     final x = column * albumGridExtent;
-    final y = row * albumGridExtent;
     final z = depth(row);
     final safe = z.clamp(_near, maxDepth);
     final a = (x - wall.anchor.dx) * units / safe;
@@ -79,15 +82,21 @@ class CurvedWallProjection {
             ? (_near - z) *
                   (h / (_near * _near) - bend / math.pow(_near + b, 2))
             : 0);
-    final curve = Offset(
+    return Offset(
       size.width / 2 + focal * a,
       wallTop + horizon + focal * (q + sideBend * a * a),
     );
-    if (progress == 1) return curve;
-    final plane = MatrixUtils.transformPoint(flat, Offset(x, y));
+  }
+
+  Offset point(double row, double column) {
+    if (progress == 1) return _curvedPoint(row, column);
+    final plane = MatrixUtils.transformPoint(
+      flat,
+      Offset(column * albumGridExtent, row * albumGridExtent),
+    );
     if (progress == 0) return plane;
 
-    final base = Offset.lerp(plane, curve, progress)!;
+    final base = Offset.lerp(plane, _curvedPoint(row, column), progress)!;
     final distance = wallTop - base.dy;
     if (distance <= 0) return base;
 
@@ -115,7 +124,61 @@ class CurvedWallProjection {
 
   Matrix4? selectedCoverTransform(AlbumGridCell cell, double lift) {
     final face = corners(cell);
+    if (lift > 0) {
+      final morph = smooth(0, 1, progress);
+      if (morph < 1) {
+        final rect = albumGridRect(cell);
+        final outset = albumGridExtent * (albumGridLiftScale - 1) * lift / 2;
+        final (base, raised) = (rect, rect.inflate(outset));
+        final baseCorners = [
+          base.topLeft,
+          base.topRight,
+          base.bottomRight,
+          base.bottomLeft,
+        ];
+        final raisedCorners = [
+          raised.topLeft,
+          raised.topRight,
+          raised.bottomRight,
+          raised.bottomLeft,
+        ];
+        // Project the same center scale as the flat cover, including sensor tilt.
+        for (var i = 0; i < face.length; i++) {
+          final delta =
+              MatrixUtils.transformPoint(flat, raisedCorners[i]) -
+              MatrixUtils.transformPoint(flat, baseCorners[i]);
+          face[i] += delta * (1 - morph);
+        }
+      }
+      if (morph > 0) {
+        final uprightLift = lift * _liftProximity(cell);
+        if (uprightLift > 0 && progress == 1) {
+          _raiseTopEdge(cell, face, uprightLift);
+        } else if (uprightLift > 0) {
+          final (row, column) = cell;
+          final curved = [
+            _curvedPoint(row.toDouble(), column.toDouble()),
+            _curvedPoint(row.toDouble(), column + 1.0),
+            _curvedPoint(row + 1.0, column + 1.0),
+            _curvedPoint(row + 1.0, column.toDouble()),
+          ];
+          final top = (curved[0], curved[1]);
+          _raiseTopEdge(cell, curved, uprightLift);
+          face[0] += (curved[0] - top.$1) * morph;
+          face[1] += (curved[1] - top.$2) * morph;
+        }
+      }
+    }
 
+    final bounds = boundsOf(face);
+    // 整张封面离开视口后才停止绘制。
+    if (!bounds.isFinite || bounds.isEmpty || !bounds.overlaps(clip)) {
+      return null;
+    }
+    return _coverMatrix(face);
+  }
+
+  void _raiseTopEdge(AlbumGridCell cell, List<Offset> face, double lift) {
     final topDepth = depth(cell.$1.toDouble()).clamp(_near, maxDepth);
     final hingeDepth = depth(cell.$1 + 1.0).clamp(_near, maxDepth);
     final center = Offset(size.width / 2, wallTop + horizon);
@@ -150,12 +213,6 @@ class CurvedWallProjection {
               ) /
               liftedDepth;
     }
-
-    final bounds = boundsOf(face);
-    // 整张封面离开视口后才停止绘制，底边始终跟随格位。
-    if (!bounds.isFinite || bounds.isEmpty || !bounds.overlaps(clip))
-      return null;
-    return _coverMatrix(face);
   }
 
   // 将方形 Widget 映射到封面四角，让封面、按钮和命中测试共用透视。
@@ -209,18 +266,28 @@ class CurvedWallProjection {
 
   bool canLift(AlbumGridCell cell) => depth(cell.$1 + .5) < _liftDepth;
 
-  Iterable<(AlbumGridCell, Matrix4)> raisedCovers(
+  double _liftProximity(AlbumGridCell cell) =>
+      1 - smooth(_liftDepth - wall.tileWorld, _liftDepth, depth(cell.$1 + .5));
+
+  double selectionOpacity(AlbumGridCell cell) {
+    if (canLift(cell)) return 1;
+    if (distantLiftOpacity == 0) return 0;
+    return _flatLiftBounds.overlaps(albumGridRect(cell))
+        ? distantLiftOpacity
+        : 0;
+  }
+
+  Iterable<(AlbumGridCell, Matrix4, double)> raisedCovers(
     bool Function(AlbumGridCell) matches,
     double lift,
   ) sync* {
-    // 只查近景行。地面格位滚出下边界时，仍绘制露在屏幕里的立起部分。
+    // 过渡时也保留远处浮起的封面，让它们逐步回到地板。
     for (final cell in _candidateTiles(_liftDepth)) {
-      if (!canLift(cell) || !matches(cell)) continue;
-      final proximity =
-          1 -
-          smooth(_liftDepth - wall.tileWorld, _liftDepth, depth(cell.$1 + .5));
-      final transform = selectedCoverTransform(cell, lift * proximity);
-      if (transform != null) yield (cell, transform);
+      if (!matches(cell)) continue;
+      final opacity = selectionOpacity(cell);
+      if (opacity == 0) continue;
+      final transform = selectedCoverTransform(cell, lift);
+      if (transform != null) yield (cell, transform, opacity);
     }
   }
 
@@ -269,15 +336,5 @@ class CurvedWallProjection {
         (1 - smooth(_fadeStart, _fadeEnd, z)) * smooth(0, .035, qAt(z));
     final edge = smooth(.48, 1, (x / size.width * 2 - 1).abs());
     return 1 + progress * (fade * (1 - .19 * edge) - 1);
-  }
-
-  (double, double, double) distanceBlurBand() {
-    final centerColumn = wall.anchor.dx / albumGridExtent;
-    // 跟随曲面投影定位远景，过渡期间不露出固定在屏幕上的模糊边界。
-    double yAtDepth(double z) => point(
-      rowAnchor + (zAnchor - z - wall.scrollRemainder) / wall.tileWorld,
-      centerColumn,
-    ).dy;
-    return (yAtDepth(_fadeEnd), yAtDepth(25), yAtDepth(14));
   }
 }

@@ -32,6 +32,7 @@ class CurvedWallController extends ChangeNotifier {
 
   bool _available = false;
   bool _dragging = false;
+  bool _flatScrollCommitted = false;
   double _dragDelta = 0;
   double? _target;
   double _settleOrigin = 0;
@@ -64,9 +65,8 @@ class CurvedWallController extends ChangeNotifier {
     final matrix = transform.value;
     zoom = matrix.getColumn(0).length;
     anchor = transform.toScene(viewport.center(Offset.zero));
-    flatAtEntry = tilt == null
-        ? matrix.clone()
-        : (tilt!.clone()..multiply(matrix));
+    flatAtEntry = _projectFlat(matrix);
+    _flatScrollCommitted = false;
     scrollRows = 0;
     scrollRemainder = 0;
     _dragDelta = 0;
@@ -74,6 +74,13 @@ class CurvedWallController extends ChangeNotifier {
     active.value = true;
     return true;
   }
+
+  Matrix4 _projectFlat(Matrix4 matrix) =>
+      tilt == null ? matrix.clone() : (tilt!.clone()..multiply(matrix));
+
+  Matrix4 flatProjection() => _flatScrollCommitted
+      ? _projectFlat(transform.value)
+      : (flatAtEntry!.clone()..translateByDouble(0, scrollScene, 0, 1));
 
   void updatePull(double logicalDelta) {
     if (!_dragging) return;
@@ -107,6 +114,8 @@ class CurvedWallController extends ChangeNotifier {
     }
     _settleOrigin = progress;
     _target = target;
+    // Prepare the real canvas before it starts showing through the floor.
+    if (target == 0) _commitFlatScroll();
     _settleElapsed = 0;
     final distance = (target - progress).abs();
     _settleDuration = math.min(
@@ -129,13 +138,19 @@ class CurvedWallController extends ChangeNotifier {
     final dt = ((elapsed - prev).inMicroseconds / 1000000).clamp(0.0, .05);
     if (dt == 0) return;
     if (_target case final target?) {
+      if (target == 0 && progress == 0) {
+        returnToFlat();
+        return;
+      }
       _settleElapsed += dt;
       final t = (_settleElapsed / _settleDuration).clamp(0.0, 1.0);
       if (t == 1) {
-        _target = null;
         if (target == 0) {
-          returnToFlat();
+          // Paint the rolled canvas flat before handing off to its normal
+          // renderer. Both renderers use the committed scroll and tilt.
+          _setProgress(0);
         } else {
+          _target = null;
           _setProgress(1);
         }
       } else {
@@ -164,7 +179,7 @@ class CurvedWallController extends ChangeNotifier {
 
   void returnToFlat() {
     if (!active.value) return;
-    final sceneDelta = scrollScene;
+    _commitFlatScroll();
     _dragging = false;
     _target = null;
     _previousTick = null;
@@ -173,13 +188,19 @@ class CurvedWallController extends ChangeNotifier {
     scrollRows = 0;
     scrollRemainder = 0;
     flatAtEntry = null;
+    active.value = false;
+    notifyListeners();
+  }
+
+  void _commitFlatScroll() {
+    if (_flatScrollCommitted) return;
+    _flatScrollCommitted = true;
+    final sceneDelta = scrollScene;
     if (sceneDelta != 0) {
       final next = transform.value.clone()
         ..translateByDouble(0, sceneDelta, 0, 1);
       transform.value = next;
     }
-    active.value = false;
-    notifyListeners();
   }
 
   @override

@@ -174,7 +174,9 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
       );
       return (
         controller: controller,
-        scale: controller.drive(Tween<double>(begin: 1, end: 1.16)),
+        scale: controller.drive(
+          Tween<double>(begin: 1, end: albumGridLiftScale),
+        ),
       );
     });
     if (reduceMotion) {
@@ -192,14 +194,12 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
     widget.onTileSelected(row, column);
   }
 
-  void _dismissCover({bool curved = false}) {
+  void _dismissCover() {
     final album = _selectedAlbumKey;
     if (album == null || _popupCell != null) return;
     final lift = _lifts[album]?.controller;
     setState(() {
-      _returningCurvedCover = curved && lift != null
-          ? (album: album, lift: lift)
-          : null;
+      _returningCurvedCover = lift == null ? null : (album: album, lift: lift);
       widget.layout.selectedAlbum = null;
       widget.interaction.selectionPaused = false;
       _syncLift();
@@ -603,7 +603,12 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
     ),
   );
 
-  Widget _selectedCover(int row, int column, Animation<double> scale) {
+  Widget _selectedCover(
+    int row,
+    int column,
+    Animation<double> scale, {
+    bool showShadow = true,
+  }) {
     final album = widget.layout.albumAt(row, column, widget.albums);
     return widget.animateSourceTile(
       row,
@@ -614,6 +619,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
         onPlaybackPressed: widget.interaction.pauseForSelection,
         playback: widget.playback,
         liftScale: scale,
+        showShadow: showShadow,
         xerox: widget.xerox,
         asset: album['asset'] as String,
         artworkIdentity: _artworkIdentityFor(album),
@@ -678,6 +684,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
           var tiles = const <Widget>[];
           ({int left, int right, int top, int bottom})? previousBounds;
           (int, int)? previousSelection;
+          bool? previousFloorOwnsLift;
           Set<AlbumGridCell>? previousCommit;
           Widget? previousCanvas;
           AlbumSpriteCanvas buildSprites({
@@ -744,6 +751,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
                         listenable: Listenable.merge([
                           transform,
                           _tileMotion.commits,
+                          if (wall != null) wall.active,
                         ]),
                         builder: (_, _) {
                           final matrix = transform.value;
@@ -777,12 +785,14 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
                             bottom: bottom,
                           );
                           final selected = widget.layout.selectedAlbum;
+                          final floorOwnsLift = wall?.active.value == true;
                           final commit = _tileMotion.commits.value;
                           final changed = identical(previousCommit, commit)
                               ? const <AlbumGridCell>{}
                               : commit;
                           if (bounds == previousBounds &&
                               selected == previousSelection &&
+                              floorOwnsLift == previousFloorOwnsLift &&
                               changed.isEmpty) {
                             return previousCanvas!;
                           }
@@ -816,11 +826,12 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
                           }
                           previousBounds = bounds;
                           previousSelection = selected;
+                          previousFloorOwnsLift = floorOwnsLift;
                           previousCommit = commit;
                           final liftedCells = <(int, int)>{};
                           final returningTiles = <Widget>[];
                           final selectedTiles = <Widget>[];
-                          if (_lifts.isNotEmpty) {
+                          if (_lifts.isNotEmpty && !floorOwnsLift) {
                             for (var row = top; row <= bottom; row++) {
                               for (
                                 var column = left;
@@ -926,23 +937,23 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
       ),
       albumAt: (cell) => widget.layout.albumAt(cell.$1, cell.$2, widget.albums),
       onSelect: (cell) => widget.onTileSelected(cell.$1, cell.$2),
-      onDismiss: () => _dismissCover(curved: true),
+      onDismiss: _dismissCover,
       onLongPress: (cell, event) => _longPressAt(cell.$1, cell.$2)?.call(event),
       matchesSelection: curvedKey == null
           ? null
-          : (cell) =>
-                _albumKey(
-                  widget.layout.albumAt(cell.$1, cell.$2, widget.albums),
-                ) ==
-                curvedKey,
+          : (album) => _albumKey(album) == curvedKey,
       hidden: popup,
       selectionClosing: selectedKey == null && returning != null,
       selectionLift:
           returning?.lift ??
           _lifts[selectedKey]?.controller ??
           const AlwaysStoppedAnimation(1.0),
-      buildSelectedCover: (cell) =>
-          _selectedCover(cell.$1, cell.$2, const AlwaysStoppedAnimation(1.0)),
+      buildSelectedCover: (cell) => _selectedCover(
+        cell.$1,
+        cell.$2,
+        const AlwaysStoppedAnimation(1.0),
+        showShadow: false,
+      ),
     );
   }
 }

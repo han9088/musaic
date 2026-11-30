@@ -33,7 +33,7 @@ class CurvedWallView extends StatefulWidget {
   final ValueChanged<AlbumGridCell> onSelect;
   final VoidCallback onDismiss;
   final void Function(AlbumGridCell, LongPressStartDetails) onLongPress;
-  final bool Function(AlbumGridCell)? matchesSelection;
+  final bool Function(WallAlbum)? matchesSelection;
   final Widget Function(AlbumGridCell) buildSelectedCover;
   final Animation<double> selectionLift;
   final bool selectionClosing;
@@ -43,8 +43,14 @@ class CurvedWallView extends StatefulWidget {
   State<CurvedWallView> createState() => _CurvedWallViewState();
 }
 
-class _CurvedWallViewState extends State<CurvedWallView> {
+class _CurvedWallViewState extends State<CurvedWallView>
+    with SingleTickerProviderStateMixin {
   CurvedWallArtwork? _artwork;
+  bool _reduceMotion = false;
+  late final _surfaceReveal = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 150),
+  );
 
   @override
   void initState() {
@@ -58,9 +64,22 @@ class _CurvedWallViewState extends State<CurvedWallView> {
     if (widget.wall.active.value) {
       _artwork ??= widget.createArtwork();
       _setVisible();
+      if (_reduceMotion) {
+        _surfaceReveal.value = 1;
+      } else if (!_surfaceReveal.isAnimating && !_surfaceReveal.isCompleted) {
+        _surfaceReveal.animateTo(1, curve: Curves.easeInOut);
+      }
     } else {
+      _surfaceReveal.value = 0;
       _releaseArtwork();
     }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reduceMotion = MediaQuery.disableAnimationsOf(context);
+    if (_reduceMotion && widget.wall.active.value) _surfaceReveal.value = 1;
   }
 
   void _setVisible() => _artwork?.setEnabled(widget.wall.visible.value);
@@ -95,6 +114,7 @@ class _CurvedWallViewState extends State<CurvedWallView> {
     widget.wall.active.removeListener(_toggleArtwork);
     widget.wall.visible.removeListener(_setVisible);
     _releaseArtwork();
+    _surfaceReveal.dispose();
     super.dispose();
   }
 
@@ -103,26 +123,19 @@ class _CurvedWallViewState extends State<CurvedWallView> {
     valueListenable: widget.wall.active,
     builder: (context, active, flat) {
       final artwork = _artwork;
-      final showCurve = active && artwork != null;
       // 曲面先接着原画布绘制，避免刚切换时占位网格盖住整屏。
-      return TweenAnimationBuilder<double>(
-        tween: Tween(begin: 0, end: showCurve ? 1 : 0),
-        duration: showCurve && !MediaQuery.disableAnimationsOf(context)
-            ? const Duration(milliseconds: 150)
-            : Duration.zero,
-        curve: Curves.easeInOut,
-        child: showCurve ? _curved(artwork) : null,
-        builder: (_, opacity, curved) => Stack(
-          fit: StackFit.expand,
-          clipBehavior: Clip.none,
-          children: [
-            Offstage(
-              offstage: showCurve && opacity == 1,
-              child: IgnorePointer(ignoring: active, child: flat),
-            ),
-            if (curved != null) Opacity(opacity: opacity, child: curved),
-          ],
-        ),
+      return Stack(
+        fit: StackFit.expand,
+        clipBehavior: Clip.none,
+        children: [
+          ValueListenableBuilder<double>(
+            valueListenable: _surfaceReveal,
+            child: IgnorePointer(ignoring: active, child: flat),
+            builder: (_, opacity, child) =>
+                Offstage(offstage: active && opacity == 1, child: child),
+          ),
+          if (active && artwork != null) _curved(artwork),
+        ],
       );
     },
     child: widget.flat,
@@ -163,14 +176,17 @@ class _CurvedWallViewState extends State<CurvedWallView> {
                   widget.onLongPress(cell, event);
                 }
               },
-              child: RepaintBoundary(
-                child: CustomPaint(
-                  painter: CurvedWallPainter(
-                    wall: wall,
-                    artwork: artwork,
-                    albumAt: widget.albumAt,
-                    hidden: widget.hidden,
-                    matchesSelection: matches,
+              child: FadeTransition(
+                opacity: _surfaceReveal,
+                child: RepaintBoundary(
+                  child: CustomPaint(
+                    painter: CurvedWallPainter(
+                      wall: wall,
+                      artwork: artwork,
+                      albumAt: widget.albumAt,
+                      hidden: widget.hidden,
+                      matchesSelection: matches,
+                    ),
                   ),
                 ),
               ),
@@ -183,15 +199,18 @@ class _CurvedWallViewState extends State<CurvedWallView> {
                   widget.selectionLift,
                 ]),
                 builder: (_, _) {
-                  if (!wall.isExpanded || size.isEmpty) {
+                  if (!wall.active.value ||
+                      wall.flatAtEntry == null ||
+                      size.isEmpty) {
                     mountedCovers.clear();
                     return const SizedBox.shrink();
                   }
                   final projection = CurvedWallProjection(wall, size);
                   final next = <AlbumGridCell, Widget>{};
-                  final covers = <Widget>[];
-                  for (final (cell, transform) in projection.raisedCovers(
-                    matches,
+                  final near = <Widget>[];
+                  final far = <Widget>[];
+                  for (final (cell, transform, _) in projection.raisedCovers(
+                    (cell) => matches(widget.albumAt(cell)),
                     widget.selectionLift.value,
                   )) {
                     // 详情接管被点击的封面，其余副本保持立起。
@@ -199,7 +218,7 @@ class _CurvedWallViewState extends State<CurvedWallView> {
                     final cover =
                         mountedCovers[cell] ?? widget.buildSelectedCover(cell);
                     next[cell] = cover;
-                    covers.add(
+                    (projection.canLift(cell) ? near : far).add(
                       Align(
                         key: ValueKey(cell),
                         alignment: Alignment.topLeft,
@@ -215,14 +234,27 @@ class _CurvedWallViewState extends State<CurvedWallView> {
                   }
                   mountedCovers = next;
                   // 所有副本滚出视口时只停止绘制，继续保留专辑的选中状态。
-                  if (covers.isEmpty) return const SizedBox.shrink();
+                  if (near.isEmpty && far.isEmpty) {
+                    return const SizedBox.shrink();
+                  }
                   return ClipRect(
                     child: IgnorePointer(
                       ignoring: widget.selectionClosing || !wall.canSelect,
                       child: Stack(
                         fit: StackFit.expand,
                         clipBehavior: Clip.none,
-                        children: covers.reversed.toList(),
+                        children: [
+                          if (far.isNotEmpty)
+                            Opacity(
+                              opacity: projection.distantLiftOpacity,
+                              child: Stack(
+                                fit: StackFit.expand,
+                                clipBehavior: Clip.none,
+                                children: far.reversed.toList(),
+                              ),
+                            ),
+                          ...near.reversed,
+                        ],
                       ),
                     ),
                   );

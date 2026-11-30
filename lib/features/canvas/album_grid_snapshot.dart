@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'canvas_resource_grid.dart';
 
 const albumGridExtent = 100.0;
+const albumGridLiftScale = 1.16;
 const albumCanvasArtworkResolution = 256;
 
 typedef AlbumGridCell = (int row, int column);

@@ -1,4 +1,4 @@
-// 文件职责：批量绘制曲面网格，并对远景做局部景深合成。
+// 文件职责：批量绘制曲面网格，及远景光照。
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -24,7 +24,7 @@ class CurvedWallPainter extends CustomPainter {
   final CurvedWallArtwork artwork;
   final WallAlbum Function(AlbumGridCell) albumAt;
   final AlbumGridCell? hidden;
-  final bool Function(AlbumGridCell)? matchesSelection;
+  final bool Function(WallAlbum)? matchesSelection;
   final _textures = <WallTexture, _Mesh>{};
   final _spare = <_Mesh>[];
   final _background = Paint()..color = const Color(0xff000000);
@@ -40,74 +40,30 @@ class CurvedWallPainter extends CustomPainter {
     _textures.clear();
     artwork.beginFrame();
     // 抬起的封面由上层 Widget 绘制，原格露出画布底色。
-    final matches = wall.isExpanded ? matchesSelection : null;
+    final matches = matchesSelection;
     for (final (cell, bounds) in projection.visibleTiles()) {
-      if (cell == hidden ||
-          (matches != null && projection.canLift(cell) && matches(cell))) {
+      if (cell == hidden) continue;
+      final album = albumAt(cell);
+      if (matches != null &&
+          matches(album) &&
+          projection.selectionOpacity(cell) == 1) {
         continue;
       }
-      final art = artwork.textureFor(albumAt(cell), bounds.longestSide);
+      final art = artwork.textureFor(album, bounds.longestSide);
       final mesh = _textures.putIfAbsent(
         art.texture,
         () => _spare.isEmpty ? _Mesh() : _spare.removeLast(),
       );
       // 相邻格使用同样的边界采样，避免不同细分密度留下裂缝。
-      mesh.add(projection, cell, art.source, 3);
+      mesh.add(projection, cell, art.source);
     }
 
     canvas.save();
     canvas.clipRect(projection.clip, doAntiAlias: false);
     canvas.drawRect(projection.clip, _background);
     _draw(canvas);
-    _drawDistanceBlur(canvas, projection);
     canvas.restore();
     artwork.finishFrame();
-  }
-
-  void _drawDistanceBlur(Canvas canvas, CurvedWallProjection projection) {
-    final sigma = 1.35 * projection.progress;
-    if (sigma < .1) return;
-    final (farEdge, fullBlur, clear) = projection.distanceBlurBand();
-    if (clear <= fullBlur) return;
-    final padding = 4 * sigma;
-    final clip = projection.clip;
-    final band = Rect.fromLTRB(
-      0,
-      farEdge - padding,
-      clip.right,
-      clear + padding,
-    ).intersect(clip);
-    if (band.isEmpty) return;
-
-    // 在同一投影上模糊远景像素。倾斜网格不再通过偏移叠画采样，避免缝隙随滚动闪动。
-    canvas.save();
-    canvas.clipRect(band, doAntiAlias: false);
-    canvas.saveLayer(band, Paint());
-    canvas.saveLayer(
-      band,
-      Paint()..imageFilter = ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
-    );
-    canvas.drawRect(band, _background);
-    _draw(canvas);
-    canvas.restore();
-    canvas.drawRect(
-      band,
-      Paint()
-        ..blendMode = BlendMode.dstIn
-        ..shader = ui.Gradient.linear(
-          Offset(0, fullBlur),
-          Offset(0, clear),
-          const [
-            Color(0xff000000),
-            Color(0xd8000000),
-            Color(0x27000000),
-            Color(0),
-          ],
-          const [0, .25, .75, 1],
-        ),
-    );
-    canvas.restore();
-    canvas.restore();
   }
 
   void _draw(Canvas canvas) {
@@ -126,6 +82,9 @@ class CurvedWallPainter extends CustomPainter {
 }
 
 class _Mesh {
+  // Keep texture sampling identical on both sides of the mode handoff.
+  static const _divisions = 3;
+
   Float32List _xy = Float32List(0);
   Float32List _uv = Float32List(0);
   Int32List _colors = Int32List(0);
@@ -138,12 +97,8 @@ class _Mesh {
     _indexCount = 0;
   }
 
-  void add(
-    CurvedWallProjection projection,
-    AlbumGridCell cell,
-    Rect uv,
-    int divisions,
-  ) {
+  void add(CurvedWallProjection projection, AlbumGridCell cell, Rect uv) {
+    const divisions = _divisions;
     final side = divisions + 1;
     final vertices = side * side;
     final indices = divisions * divisions * 6;

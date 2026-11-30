@@ -22,6 +22,7 @@ class SelectedAlbum extends StatelessWidget {
     this.artist,
     this.xerox = false,
     this.artworkIdentity,
+    this.showShadow = true,
   });
 
   final String asset;
@@ -33,6 +34,7 @@ class SelectedAlbum extends StatelessWidget {
   final VoidCallback onPlaybackPressed;
   final bool xerox;
   final Animation<double> liftScale;
+  final bool showShadow;
 
   @override
   Widget build(BuildContext context) => ScaleTransition(
@@ -45,14 +47,16 @@ class SelectedAlbum extends StatelessWidget {
         artworkIdentity,
       ),
       child: DecoratedBox(
-        decoration: const BoxDecoration(
-          boxShadow: [
-            BoxShadow(
-              color: Color(0x80000000),
-              blurRadius: 18,
-              offset: Offset(0, 8),
-            ),
-          ],
+        decoration: BoxDecoration(
+          boxShadow: showShadow
+              ? const [
+                  BoxShadow(
+                    color: Color(0x80000000),
+                    blurRadius: 18,
+                    offset: Offset(0, 8),
+                  ),
+                ]
+              : null,
         ),
         child: Stack(
           fit: StackFit.expand,
