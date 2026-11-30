@@ -82,7 +82,8 @@ class NowPlayingCapsule extends StatelessWidget {
                       playback.seekStep(forward: true),
                 },
               },
-              child: InkWell(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
                 onTap: visible && title != null && previewTitle == null
                     ? onLocatePlayingAlbum
                     : null,
