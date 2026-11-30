@@ -184,12 +184,22 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
     }
   }
 
-  void _dismissCurvedCover() {
+  void _selectFlatTile(int row, int column) {
+    if (widget.layout.selectedAlbum != null) {
+      _dismissCover();
+      return;
+    }
+    widget.onTileSelected(row, column);
+  }
+
+  void _dismissCover({bool curved = false}) {
     final album = _selectedAlbumKey;
     if (album == null || _popupCell != null) return;
     final lift = _lifts[album]?.controller;
     setState(() {
-      _returningCurvedCover = lift == null ? null : (album: album, lift: lift);
+      _returningCurvedCover = curved && lift != null
+          ? (album: album, lift: lift)
+          : null;
       widget.layout.selectedAlbum = null;
       widget.interaction.selectionPaused = false;
       _syncLift();
@@ -538,7 +548,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
         column,
         GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: () => widget.onTileSelected(row, column),
+          onTap: () => _selectFlatTile(row, column),
           onLongPressStart: customArtworkMenuAction(context, asset, identity),
           child: albumArtwork(
             asset,
@@ -580,7 +590,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
     int row,
     int column,
     Animation<double> scale, {
-    required bool isSelected,
+    required bool acceptsInput,
   }) => Positioned(
     key: ValueKey(('selected', (row, column))),
     left: column * albumGridExtent,
@@ -588,7 +598,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
     width: albumGridExtent,
     height: albumGridExtent,
     child: IgnorePointer(
-      ignoring: !isSelected,
+      ignoring: !acceptsInput,
       child: _selectedCover(row, column, scale),
     ),
   );
@@ -686,7 +696,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
             titleAt: (row, column) =>
                 widget.layout.albumAt(row, column, widget.albums)['title']
                     as String,
-            onTileSelected: widget.onTileSelected,
+            onTileSelected: _selectFlatTile,
             longPressAt: _longPressAt,
             tileMotion: _tileMotion,
             child: overlay,
@@ -827,14 +837,18 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
                                 final lift = _lifts[key];
                                 if (lift == null) continue;
                                 final isSelected = key == _liftedAlbum;
-                                if (isSelected) liftedCells.add((row, column));
+                                final acceptsInput =
+                                    (row, column) == selected && isSelected;
+                                if (acceptsInput) {
+                                  liftedCells.add((row, column));
+                                }
                                 (isSelected ? selectedTiles : returningTiles)
                                     .add(
                                       _selectedTile(
                                         row,
                                         column,
                                         lift.scale,
-                                        isSelected: isSelected,
+                                        acceptsInput: acceptsInput,
                                       ),
                                     );
                               }
@@ -912,7 +926,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
       ),
       albumAt: (cell) => widget.layout.albumAt(cell.$1, cell.$2, widget.albums),
       onSelect: (cell) => widget.onTileSelected(cell.$1, cell.$2),
-      onDismiss: _dismissCurvedCover,
+      onDismiss: () => _dismissCover(curved: true),
       onLongPress: (cell, event) => _longPressAt(cell.$1, cell.$2)?.call(event),
       matchesSelection: curvedKey == null
           ? null

@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'package:flutter/painting.dart';
 import 'package:flutter/services.dart';
 
+import 'music/demo_music_provider.dart';
 import 'music/music_models.dart';
 
 /// 封装或定义模拟专辑缓存相关类型与行为，负责应用级服务、平台适配与辅助能力。
@@ -35,7 +36,7 @@ class MockAlbumCache {
                 in (album['tracks'] as List).cast<Map<String, dynamic>>())
               (
                 reference: (
-                  provider: 'demo',
+                  provider: DemoMusicProvider.providerId,
                   id: track['id'] as String,
                   kind: MusicKind.song,
                   source: MusicSource.catalog,
@@ -45,7 +46,7 @@ class MockAlbumCache {
                 artist: track['artist'] as String,
                 artworkUrl: null,
                 duration: Duration(seconds: track['durationSeconds'] as int),
-                playable: false,
+                playable: true,
               ),
           ],
         },

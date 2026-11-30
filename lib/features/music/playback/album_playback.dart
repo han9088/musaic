@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../services/diagnostics/diagnostic_log.dart';
 import '../../../services/music/audius_music_provider.dart';
+import '../../../services/music/demo_music_provider.dart';
 import '../../../services/music/directory_catalog.dart';
 import '../../../services/music/music_provider.dart';
 import '../catalog/album_catalog_mapper.dart';
@@ -187,7 +188,8 @@ class AlbumPlayback extends ChangeNotifier {
         final track = provider is AudiusMusicProvider
             ? _audiusTrack(state.currentItem)
             : _tracks[state.currentItem];
-        if (provider is AudiusMusicProvider &&
+        if ((provider is AudiusMusicProvider ||
+                provider is DemoMusicProvider) &&
             state.status == MusicPlaybackStatus.error &&
             !_busy) {
           onError?.call();

@@ -13,6 +13,7 @@ import '../../storage/settings/screensaver_delay_preference.dart';
 import '../../services/album_haptics.dart';
 import '../../services/diagnostics/diagnostic_log.dart';
 import '../../services/mock_album_cache.dart';
+import '../../services/music/demo_music_provider.dart';
 import '../../services/music/music_models.dart';
 import '../../services/music/music_source_controller.dart';
 import '../../l10n/generated/app_localizations.dart';
@@ -79,6 +80,7 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   final _haptics = AlbumHaptics();
   final _playback = AlbumPlayback();
+  DemoMusicProvider? _demoPlayback;
   DesktopShortcuts? _desktopShortcuts;
   final _manualRotation = ManualRotationPreference();
   final _screensaverDelay = ScreensaverDelayPreference();
@@ -151,11 +153,25 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
       retainColors();
     }
     _colorOrganization.retainAvailableFamilies();
-    _playback.bind(_sources.provider, sourceAlbums);
+    _bindPlayback(albums, sourceAlbums);
     _catalog = albums;
     _renderedSource = source;
     _curvedWall.returnToFlat();
     _albumLayout.clear();
+  }
+
+  void _bindPlayback(
+    List<Map<String, dynamic>> albums,
+    List<ProviderAlbum>? sourceAlbums,
+  ) {
+    final previous = _demoPlayback;
+    final provider = _sources.provider;
+    final demo = provider == null && sourceAlbums == null
+        ? DemoMusicProvider(albums)
+        : null;
+    _demoPlayback = demo;
+    _playback.bind(demo ?? provider, demo?.albums ?? sourceAlbums);
+    unawaited(previous?.dispose());
   }
 
   Future<void> _selectMusicSource(Future<void> Function() select) async {
@@ -862,6 +878,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     _screensaverDelay.dispose();
     _animatedCovers.dispose();
     _playback.dispose();
+    unawaited(_demoPlayback?.dispose());
     _colorOrganization.dispose();
     _albumColors.dispose();
     if (widget.sources == null) {
@@ -900,6 +917,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
       final albums = await _mockCatalogFor(source);
       if (isCurrent()) {
         setState(() {
+          _bindPlayback(albums, null);
           _catalog = albums;
           _renderedSource = source;
         });
