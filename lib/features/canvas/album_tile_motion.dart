@@ -143,7 +143,7 @@ class AlbumTileMotion extends ChangeNotifier {
   bool _available(AlbumGridCell cell, _Effect effect) =>
       !isProtected(cell) &&
       !_owned.contains(cell) &&
-      !_neighbors(cell).any(_owned.contains) &&
+      !adjacentAlbumGridCells(cell).any(_owned.contains) &&
       !_conflictsWithFolder(cell, effect);
 
   bool _conflictsWithFolder(AlbumGridCell cell, _Effect effect) {
@@ -171,14 +171,6 @@ class AlbumTileMotion extends ChangeNotifier {
     return albumGridRect(cell).inflate(albumGridExtent * margin);
   }
 
-  static Iterable<AlbumGridCell> _neighbors(AlbumGridCell cell) sync* {
-    final (row, column) = cell;
-    yield (row - 1, column);
-    yield (row + 1, column);
-    yield (row, column - 1);
-    yield (row, column + 1);
-  }
-
   bool _different(_Album a, _Album b) =>
       albumKey(a) != albumKey(b) && a['asset'] != b['asset'];
 
@@ -186,7 +178,7 @@ class AlbumTileMotion extends ChangeNotifier {
     final family = familyOf(album);
     if (family == null) return null;
     var cost = 0;
-    for (final neighbor in _neighbors(cell)) {
+    for (final neighbor in adjacentAlbumGridCells(cell)) {
       if (neighbor == other) continue;
       final adjacent = albumAt(neighbor);
       if (!_different(album, adjacent)) return null;
@@ -274,7 +266,8 @@ class AlbumTileMotion extends ChangeNotifier {
       final front = albumAt(cell);
       if (!ready(front)) continue;
       final adjacentFamilies = {
-        for (final neighbor in _neighbors(cell)) familyOf(albumAt(neighbor)),
+        for (final neighbor in adjacentAlbumGridCells(cell))
+          familyOf(albumAt(neighbor)),
       };
       final direction = _random.nextBool() ? 1 : -1;
       for (final column in [cell.$2 + direction, cell.$2 - direction]) {
@@ -301,7 +294,9 @@ class AlbumTileMotion extends ChangeNotifier {
     bool Function(_Album) ready,
   ) {
     final previous = albumAt(target);
-    final landingNeighbors = _neighbors(target).map(albumAt).toList();
+    final landingNeighbors = adjacentAlbumGridCells(target)
+        .map(albumAt)
+        .toList();
     final frontFamily = familyOf(front);
     final landingFamilies = landingNeighbors.map(familyOf).toList();
     final extracted = _pickCover(pool, ready, (album) {

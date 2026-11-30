@@ -5,22 +5,52 @@ import 'dart:convert';
 import 'package:flutter/painting.dart';
 import 'package:flutter/services.dart';
 
+import 'music/music_models.dart';
+
 /// 封装或定义模拟专辑缓存相关类型与行为，负责应用级服务、平台适配与辅助能力。
 class MockAlbumCache {
-  MockAlbumCache({this.catalogAsset = 'assets/albums/catalog.json'});
+  MockAlbumCache({this.reverseOrder = false});
 
   static const _warmupLimit = 16;
-  final String catalogAsset;
+  final bool reverseOrder;
   Future<List<Map<String, dynamic>>>? _catalog;
   Future<void>? _warming;
   int _generation = 0;
 
   /// 读取并恢复所需数据或资源，用于应用级服务、平台适配与辅助能力。
-  Future<List<Map<String, dynamic>>> load() => _catalog ??= rootBundle
-      .loadString(catalogAsset)
-      .then(
-        (value) => (jsonDecode(value) as List).cast<Map<String, dynamic>>(),
-      );
+  Future<List<Map<String, dynamic>>> load() => _catalog ??= _load();
+
+  Future<List<Map<String, dynamic>>> _load() async {
+    final json = await rootBundle.loadString('assets/albums/catalog.json');
+    final albums = (jsonDecode(json) as List).cast<Map<String, dynamic>>();
+    return [
+      for (final album in reverseOrder ? albums.reversed : albums)
+        {
+          'id': album['id'],
+          'asset': 'assets/albums/${album['coverImage']}',
+          'title': album['title'],
+          'artist': album['artist'],
+          'tracks': <ProviderSong>[
+            for (final track
+                in (album['tracks'] as List).cast<Map<String, dynamic>>())
+              (
+                reference: (
+                  provider: 'demo',
+                  id: track['id'] as String,
+                  kind: MusicKind.song,
+                  source: MusicSource.catalog,
+                  storefront: null,
+                ),
+                title: track['title'] as String,
+                artist: track['artist'] as String,
+                artworkUrl: null,
+                duration: Duration(seconds: track['durationSeconds'] as int),
+                playable: false,
+              ),
+          ],
+        },
+    ];
+  }
 
   Future<void> warmImages(Future<void> Function(ImageProvider) precache) {
     return _warming ??= _warmImages(precache, _generation);

@@ -20,6 +20,7 @@ class AlbumLayoutTransition extends StatelessWidget {
     required this.tilt,
     required this.gridOffset,
     required this.progress,
+    this.collapseReplacements = const {},
     this.retainLandscapeAlignment = false,
     this.xerox = false,
   });
@@ -30,6 +31,7 @@ class AlbumLayoutTransition extends StatelessWidget {
   final double tilt;
   final int gridOffset;
   final Animation<double> progress;
+  final Map<int, Map<String, dynamic>> collapseReplacements;
   final bool retainLandscapeAlignment;
   final bool xerox;
 
@@ -175,20 +177,34 @@ class AlbumLayoutTransition extends StatelessWidget {
           )
         : destination.translate(0, size.height * 0.2);
     final album = albums[index % albums.length];
-    final asset = album['asset'] as String;
-    final rawIdentity = album['id'] as String?;
-    Widget image() => albumArtwork(
-      asset,
-      artworkIdentity: rawIdentity == null
-          ? null
-          : ArtworkIdentity(rawIdentity),
-      width: 142,
-      height: 142,
-      fit: BoxFit.cover,
-      filterQuality: FilterQuality.medium,
-      excludeFromSemantics: true,
-      xerox: xerox,
-    );
+    final replacement = collapseReplacements[cell];
+    Widget cover(Map<String, dynamic> item) {
+      final identity = item['id'] as String?;
+      return albumArtwork(
+        item['asset'] as String,
+        artworkIdentity: identity == null ? null : ArtworkIdentity(identity),
+        width: 142,
+        height: 142,
+        fit: BoxFit.cover,
+        filterQuality: FilterQuality.medium,
+        excludeFromSemantics: true,
+        xerox: xerox,
+      );
+    }
+
+    Widget image() => replacement == null
+        ? cover(album)
+        : Stack(
+            children: [
+              cover(album),
+              FadeTransition(
+                opacity: ReverseAnimation(
+                  progress.drive(CurveTween(curve: const Interval(0, .25))),
+                ),
+                child: cover(replacement),
+              ),
+            ],
+          );
     return Positioned.fill(
       child: AnimatedBuilder(
         animation: progress,

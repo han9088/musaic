@@ -297,8 +297,8 @@ void main() {
       addTearDown(playback.dispose);
       final first = _song('1', 'First song', 'First singer');
       final second = _song('2', 'Second song', 'Second singer');
-      const firstCover = 'assets/albums/0.jpg';
-      const secondCover = 'assets/albums/1.jpg';
+      const firstCover = 'assets/albums/02_rooms_without_echo.jpg';
+      const secondCover = 'assets/albums/03_ink_beneath_water.jpg';
       playback.bind(provider, [
         _album([first], artwork: firstCover),
         _album([second], id: 'second', artwork: secondCover),
@@ -396,7 +396,7 @@ void main() {
     );
 
     final screen = find.byType(ScreensaverView);
-    playback.toggle('assets/albums/0.jpg', 'Demo');
+    playback.toggle('assets/albums/02_rooms_without_echo.jpg', 'Demo');
     await tester.pump(const Duration(seconds: 79));
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     await tester.pump(const Duration(minutes: 2));

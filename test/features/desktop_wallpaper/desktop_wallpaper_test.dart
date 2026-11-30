@@ -17,7 +17,11 @@ import 'package:shared_preferences_platform_interface/shared_preferences_async_p
 class _AlbumCache extends MockAlbumCache {
   @override
   Future<List<Map<String, dynamic>>> load() async => [
-    {'asset': 'assets/albums/0.jpg', 'title': 'Album', 'artist': 'Artist'},
+    {
+      'asset': 'assets/albums/02_rooms_without_echo.jpg',
+      'title': 'Album',
+      'artist': 'Artist',
+    },
   ];
 }
 

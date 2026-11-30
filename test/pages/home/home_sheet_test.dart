@@ -1707,7 +1707,7 @@ void main() {
     final sources = MusicSourceController();
     final colors = AlbumColorFamilyIndex()
       ..register({
-        'asset': 'assets/albums/0.jpg',
+        'asset': 'assets/albums/02_rooms_without_echo.jpg',
         'title': 'Album',
       }, Colors.red);
     final colorEnabled = ValueNotifier(false);

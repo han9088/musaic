@@ -25,7 +25,7 @@ class RotationAlbumCache extends MockAlbumCache {
   Future<List<Map<String, dynamic>>> load() async => List.generate(
     17,
     (i) => {
-      'asset': 'assets/albums/0.jpg',
+      'asset': 'assets/albums/02_rooms_without_echo.jpg',
       'artist': 'Artist $i',
       'title': 'Album $i',
     },
@@ -77,7 +77,7 @@ void main() {
     await tester.runAsync(
       () => precacheImage(
         const ResizeImage(
-          AssetImage('assets/albums/0.jpg'),
+          AssetImage('assets/albums/02_rooms_without_echo.jpg'),
           width: 128,
           height: 128,
           policy: ResizeImagePolicy.fit,
@@ -170,7 +170,7 @@ void main() {
   ) async {
     _mockRotationPlugins(tester);
     final bytes = (await tester.runAsync(
-      () => rootBundle.load('assets/albums/0.jpg'),
+      () => rootBundle.load('assets/albums/02_rooms_without_echo.jpg'),
     ))!.buffer.asUint8List();
     final messenger = tester.binding.defaultBinaryMessenger;
     var artworkReads = 0;

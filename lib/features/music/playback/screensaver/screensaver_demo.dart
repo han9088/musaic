@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'screensaver_view.dart';
 
 Future<void> showScreensaverDemo(BuildContext context) {
-  const duration = Duration(minutes: 3, seconds: 46);
+  const duration = Duration(seconds: 322);
   final elapsed = Stopwatch()..start();
   return Navigator.of(context, rootNavigator: true).push<void>(
     MaterialPageRoute<void>(
@@ -14,8 +14,8 @@ Future<void> showScreensaverDemo(BuildContext context) {
         child: ColoredBox(
           color: Colors.black,
           child: ScreensaverView(
-            title: 'Random Access Memories',
-            artwork: 'assets/albums/7.jpg',
+            title: 'Load Bearing',
+            artwork: 'assets/albums/02_rooms_without_echo.jpg',
             readPosition: () => Duration(
               seconds: (42 + elapsed.elapsed.inSeconds) % duration.inSeconds,
             ),

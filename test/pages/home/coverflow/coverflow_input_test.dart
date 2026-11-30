@@ -11,7 +11,7 @@ void main() {
         home: AlbumCoverFlow(
           albums: const [
             {
-              'asset': 'assets/albums/0.jpg',
+              'asset': 'assets/albums/02_rooms_without_echo.jpg',
               'artist': 'Artist',
               'title': 'Album',
             },

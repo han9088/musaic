@@ -70,7 +70,7 @@ void main() {
       final originalPicker = FilePickerPlatform.instance;
       final picker = _ImagePicker()
         ..selection = _PickedImage(
-          File('assets/albums/0.jpg').readAsBytesSync(),
+          File('assets/albums/02_rooms_without_echo.jpg').readAsBytesSync(),
         );
       FilePickerPlatform.instance = picker;
       addTearDown(() async {

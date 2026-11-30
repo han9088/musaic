@@ -130,14 +130,23 @@ class _CameraBackdrop extends StatelessWidget {
 class _CoverFlowForeground extends StatelessWidget {
   const _CoverFlowForeground({required this.viewport});
 
-  static const _selected = 26;
-  static const _indices = [23, 24, 25, _selected, 27, 28, 29];
+  static const _selected = 3;
+  static const _indices = [0, 1, 2, _selected, 4, 5, 6];
+  static const _covers = [
+    '02_rooms_without_echo.jpg',
+    '03_ink_beneath_water.jpg',
+    '07_glass_hours.jpg',
+    '09_the_forest_remembers.jpg',
+    '10_the_shape_of_silence.jpg',
+    '12_the_indigo_current.jpg',
+    '13_a_map_of_small_moons.jpg',
+  ];
 
   final Size viewport;
 
   Widget _cover(int index, double size, Offset center) {
     final artwork = Image.asset(
-      'assets/albums/$index.jpg',
+      'assets/albums/${_covers[index]}',
       width: size,
       height: size,
       cacheWidth: 260,
@@ -204,13 +213,13 @@ class _CoverFlowForeground extends StatelessWidget {
           child: Column(
             children: [
               Text(
-                'Ed Sheeran',
+                'Hollow Lanterns',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(color: Color(0xFFBFC6CE), fontSize: 10),
               ),
               Text(
-                '÷ (Deluxe)',
+                'The Forest Remembers',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(color: Colors.white, fontSize: 14),

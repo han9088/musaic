@@ -208,7 +208,7 @@ void main() {
     final wheel = find.byType(HorizontalSelectionWheel);
     final gesture = await tester.startGesture(tester.getCenter(wheel));
     await gesture.moveBy(const Offset(-20, 0));
-      await gesture.moveBy(const Offset(-28, 0));
+    await gesture.moveBy(const Offset(-28, 0));
     expect(haptics.directions, [true]);
     expect(haptics.strengths.single, inInclusiveRange(0.15, 1.0));
     await gesture.moveBy(const Offset(-2, 0));
@@ -229,9 +229,21 @@ void main() {
         MaterialApp(
           home: AlbumCoverFlow(
             albums: const [
-              {'asset': 'assets/albums/0.jpg', 'artist': 'A', 'title': 'B'},
-              {'asset': 'assets/albums/0.jpg', 'artist': 'C', 'title': 'D'},
-              {'asset': 'assets/albums/0.jpg', 'artist': 'E', 'title': 'F'},
+              {
+                'asset': 'assets/albums/02_rooms_without_echo.jpg',
+                'artist': 'A',
+                'title': 'B',
+              },
+              {
+                'asset': 'assets/albums/02_rooms_without_echo.jpg',
+                'artist': 'C',
+                'title': 'D',
+              },
+              {
+                'asset': 'assets/albums/02_rooms_without_echo.jpg',
+                'artist': 'E',
+                'title': 'F',
+              },
             ],
             haptics: haptics,
           ),

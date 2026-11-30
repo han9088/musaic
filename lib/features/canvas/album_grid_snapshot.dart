@@ -2,10 +2,20 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import 'canvas_resource_grid.dart';
+
 const albumGridExtent = 100.0;
 const albumCanvasArtworkResolution = 256;
 
 typedef AlbumGridCell = (int row, int column);
+
+Iterable<AlbumGridCell> adjacentAlbumGridCells(AlbumGridCell cell) sync* {
+  final (row, column) = cell;
+  yield (row - 1, column);
+  yield (row + 1, column);
+  yield (row, column - 1);
+  yield (row, column + 1);
+}
 
 Rect albumGridRect(AlbumGridCell cell) => Rect.fromLTWH(
   cell.$2 * albumGridExtent,
@@ -16,7 +26,7 @@ Rect albumGridRect(AlbumGridCell cell) => Rect.fromLTWH(
 
 /// 执行当前模块中的网格专辑索引操作，用于专辑墙无限画布的布局、视口与交互状态。
 int gridAlbumIndex(int row, int column, int count) =>
-    ((row * 73856093) ^ (column * 19349663)) % count;
+    canvasResourceSlot(row, column, count);
 
 /// 封装或定义专辑网格快照相关类型与行为，负责专辑墙无限画布的布局、视口与交互状态。
 class AlbumGridSnapshot {
@@ -125,6 +135,7 @@ class AlbumGridSnapshot {
   List<({int row, int column, Rect rect})> leadingArtworkCells({
     required int albumCount,
     required int limit,
+    Object? Function(int row, int column)? artworkAt,
   }) {
     if (albumCount == 0 || limit <= 0) return const [];
     final centerX = viewport.width / 2;
@@ -136,10 +147,14 @@ class AlbumGridSnapshot {
           (b.rect.center.dx - centerX).abs(),
         );
       });
-    final seen = <int>{};
+    final seen = <Object?>{};
     return ordered
         .where(
-          (cell) => seen.add(gridAlbumIndex(cell.row, cell.column, albumCount)),
+          (cell) => seen.add(
+            artworkAt == null
+                ? gridAlbumIndex(cell.row, cell.column, albumCount)
+                : artworkAt(cell.row, cell.column),
+          ),
         )
         .take(limit)
         .toList(growable: false);

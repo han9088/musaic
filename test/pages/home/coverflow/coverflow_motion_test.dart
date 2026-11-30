@@ -27,7 +27,7 @@ void main() {
         home: AlbumCoverFlow(
           albums: [
             {
-              'asset': 'assets/albums/0.jpg',
+              'asset': 'assets/albums/02_rooms_without_echo.jpg',
               'artist': 'Artist',
               'title': 'Album',
             },
@@ -72,7 +72,7 @@ void main() {
         home: AlbumCoverFlow(
           albums: [
             {
-              'asset': 'assets/albums/0.jpg',
+              'asset': 'assets/albums/02_rooms_without_echo.jpg',
               'artist': 'Artist',
               'title': 'First',
               'trackCount': 1,
@@ -174,7 +174,7 @@ void main() {
     });
     const artworkChannel = MethodChannel('com.deskbtm.muasic.query');
     final bytes = (await tester.runAsync(
-      () => rootBundle.load('assets/albums/0.jpg'),
+      () => rootBundle.load('assets/albums/02_rooms_without_echo.jpg'),
     ))!.buffer.asUint8List();
     final artworkSizes = <int>[];
     messenger.setMockMethodCallHandler(artworkChannel, (call) async {
@@ -299,7 +299,7 @@ void main() {
             home: AlbumCoverFlow(
               albums: [
                 {
-                  'asset': 'assets/albums/0.jpg',
+                  'asset': 'assets/albums/02_rooms_without_echo.jpg',
                   'artist': 'Artist',
                   'title': 'Album',
                 },
@@ -353,7 +353,7 @@ void main() {
               key: ValueKey(pause),
               albums: const [
                 {
-                  'asset': 'assets/albums/0.jpg',
+                  'asset': 'assets/albums/02_rooms_without_echo.jpg',
                   'artist': 'Artist',
                   'title': 'Album',
                 },
@@ -421,7 +421,7 @@ void main() {
         home: AlbumCoverFlow(
           albums: [
             {
-              'asset': 'assets/albums/0.jpg',
+              'asset': 'assets/albums/02_rooms_without_echo.jpg',
               'artist': 'Artist',
               'title': 'Album',
             },
@@ -483,7 +483,7 @@ void main() {
               initialTilt: 0.02 * direction,
               albums: const [
                 {
-                  'asset': 'assets/albums/0.jpg',
+                  'asset': 'assets/albums/02_rooms_without_echo.jpg',
                   'artist': 'Artist',
                   'title': 'Album',
                 },
@@ -530,7 +530,7 @@ void main() {
           home: AlbumCoverFlow(
             albums: [
               {
-                'asset': 'assets/albums/0.jpg',
+                'asset': 'assets/albums/02_rooms_without_echo.jpg',
                 'artist': 'Artist',
                 'title': 'Album',
               },
@@ -606,7 +606,7 @@ void main() {
             home: AlbumCoverFlow(
               albums: [
                 {
-                  'asset': 'assets/albums/0.jpg',
+                  'asset': 'assets/albums/02_rooms_without_echo.jpg',
                   'artist': 'Artist',
                   'title': 'Album',
                 },
@@ -721,7 +721,7 @@ void main() {
           home: AlbumCoverFlow(
             albums: [
               {
-                'asset': 'assets/albums/0.jpg',
+                'asset': 'assets/albums/02_rooms_without_echo.jpg',
                 'artist': 'Artist',
                 'title': 'Album',
               },
@@ -772,7 +772,7 @@ void main() {
           home: AlbumCoverFlow(
             albums: [
               {
-                'asset': 'assets/albums/0.jpg',
+                'asset': 'assets/albums/02_rooms_without_echo.jpg',
                 'artist': 'Artist',
                 'title': 'Album',
               },

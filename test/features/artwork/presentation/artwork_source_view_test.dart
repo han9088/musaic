@@ -147,7 +147,7 @@ void main() {
         const ArtworkResource(
           identity: 'album',
           sourceKey: 'resolved',
-          image: AssetImage('assets/albums/0.jpg'),
+          image: AssetImage('assets/albums/02_rooms_without_echo.jpg'),
         ),
       ),
       backgroundProcessor: _NoBackgroundProcessing(),
@@ -190,7 +190,7 @@ void main() {
           const ArtworkResource(
             identity: 'album',
             sourceKey: 'asset',
-            image: AssetImage('assets/albums/0.jpg'),
+            image: AssetImage('assets/albums/02_rooms_without_echo.jpg'),
           ),
         ),
         backgroundProcessor: _NoBackgroundProcessing(),

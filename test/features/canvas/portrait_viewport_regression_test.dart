@@ -32,7 +32,10 @@ import 'package:shared_preferences_platform_interface/in_memory_shared_preferenc
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 class _FixedAlbumCache extends MockAlbumCache {
-  _FixedAlbumCache({this.trackCount, this.asset = 'assets/albums/0.jpg'});
+  _FixedAlbumCache({
+    this.trackCount,
+    this.asset = 'assets/albums/02_rooms_without_echo.jpg',
+  });
 
   final int? trackCount;
   final String asset;
@@ -1063,7 +1066,7 @@ void main() {
         home: AlbumCanvasViewport(
           albums: const [
             {
-              'asset': 'assets/albums/0.jpg',
+              'asset': 'assets/albums/02_rooms_without_echo.jpg',
               'title': 'Album',
               'artist': 'Artist',
             },

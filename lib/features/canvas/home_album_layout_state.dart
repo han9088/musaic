@@ -3,12 +3,14 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'album_grid_snapshot.dart';
+import 'canvas_resource_grid.dart';
 
 /// 封装或定义首页专辑布局状态相关类型与行为，负责专辑墙无限画布的布局、视口与交互状态。
 class HomeAlbumLayoutState {
   AlbumGridSnapshot? snapshot;
   List<Map<String, dynamic>>? flowAlbums;
   final gridAlbums = <(int, int), Map<String, dynamic>>{};
+  final collapseReplacements = <int, Map<String, dynamic>>{};
   final _motionAlbums = <(int, int), Map<String, dynamic>>{};
   int _gridGeneration = 0;
   int get gridGeneration => _gridGeneration;
@@ -17,6 +19,8 @@ class HomeAlbumLayoutState {
   int gridOffset = 0;
   (int, int)? selectedAlbum;
   bool colorOrganized = false;
+  List<Map<String, dynamic>>? _gridSource;
+  CanvasResourceGrid? _resourceGrid;
 
   /// 执行当前模块中的专辑at操作，用于专辑墙无限画布的布局、视口与交互状态。
   Map<String, dynamic> albumAt(
@@ -29,11 +33,32 @@ class HomeAlbumLayoutState {
     int row,
     int column,
     List<Map<String, dynamic>> albums,
-  ) =>
-      gridAlbums[(row, column)] ??
-      albums[colorOrganized
-          ? _rowMajorIndex(row, column, albums.length)
-          : gridAlbumIndex(row, column, albums.length)];
+  ) {
+    final grid = _gridFor(albums);
+    return gridAlbums[(row, column)] ??
+        grid.at(row, column, colorOrganized: colorOrganized);
+  }
+
+  CanvasResourceGrid _gridFor(List<Map<String, dynamic>> albums) {
+    if (!identical(albums, _gridSource)) {
+      final grid = CanvasResourceGrid(albums);
+      if (gridAlbums.isNotEmpty) {
+        final focus = gridAlbums.entries.single;
+        final (row, column) = focus.key;
+        if (!grid.anchor(
+          row,
+          column,
+          focus.value,
+          colorOrganized: colorOrganized,
+        )) {
+          gridAlbums.clear();
+        }
+      }
+      _resourceGrid = grid;
+      _gridSource = albums;
+    }
+    return _resourceGrid!;
+  }
 
   void setMotionAlbum(
     (int, int) cell,
@@ -49,17 +74,14 @@ class HomeAlbumLayoutState {
 
   void resetGrid() {
     gridAlbums.clear();
+    collapseReplacements.clear();
+    _gridSource = null;
+    _resourceGrid = null;
     clearMotionAlbums();
     _gridGeneration++;
   }
 
   void clearMotionAlbums() => _motionAlbums.clear();
-
-  static int _rowMajorIndex(int row, int column, int count) {
-    const columns = 8;
-    final index = row * columns + column;
-    return ((index % count) + count) % count;
-  }
 
   /// 移除、清理或重置相关状态与资源，用于专辑墙无限画布的布局、视口与交互状态。
   void clear() {
@@ -76,14 +98,17 @@ class HomeAlbumLayoutState {
   void prepareExpansion(
     List<Map<String, dynamic>>? albums,
     Size? size,
-    Matrix4 transform,
-  ) {
+    Matrix4 transform, {
+    List<Map<String, dynamic>>? canvasAlbums,
+  }) {
     if (albums == null || albums.isEmpty || size == null) return;
     final next = AlbumGridSnapshot.capture(size, transform);
     if (next.cells.isEmpty) return;
     snapshot = next;
+    collapseReplacements.clear();
     final visible = [
-      for (final cell in next.cells) albumAt(cell.row, cell.column, albums),
+      for (final cell in next.cells)
+        albumAt(cell.row, cell.column, canvasAlbums ?? albums),
     ];
     final visibleAlbums = visible.toSet();
     flowAlbums = [
@@ -102,6 +127,7 @@ class HomeAlbumLayoutState {
     Matrix4 transform, {
     required String? playingAsset,
     required String? playingTitle,
+    List<Map<String, dynamic>>? canvasAlbums,
   }) {
     final albums = flowAlbums ?? catalog;
     if (albums == null || albums.isEmpty) return;
@@ -110,12 +136,36 @@ class HomeAlbumLayoutState {
     gridOffset = flowPosition.round() - captured.focus;
     resetGrid();
     selectedAlbum = null;
+    if (captured.cells.isEmpty) return;
+
+    final canvas = canvasAlbums ?? catalog ?? albums;
+    if (canvas.isEmpty) return;
+    final focus = captured.cells[captured.focus];
+    final focusedResource = albums[flowPosition.round() % albums.length];
+    final grid = _gridFor(canvas);
+    if (grid.anchor(
+      focus.row,
+      focus.column,
+      focusedResource,
+      colorOrganized: colorOrganized,
+    )) {
+      // Preserve the exact item when multiple items have the focused artwork.
+      gridAlbums[(focus.row, focus.column)] = focusedResource;
+    }
+
+    var playingDistance = double.infinity;
     for (var i = 0; i < captured.cells.length; i++) {
       final cell = captured.cells[i];
-      final album = albums[(i + gridOffset) % albums.length];
-      gridAlbums[(cell.row, cell.column)] = album;
+      final album = baseAlbumAt(cell.row, cell.column, canvas);
+      if (!identical(album, albums[(i + gridOffset) % albums.length])) {
+        collapseReplacements[i] = album;
+      }
       if (album['asset'] == playingAsset && album['title'] == playingTitle) {
-        selectedAlbum = (cell.row, cell.column);
+        final distance = (cell.rect.center - focus.rect.center).distanceSquared;
+        if (distance < playingDistance) {
+          playingDistance = distance;
+          selectedAlbum = (cell.row, cell.column);
+        }
       }
     }
   }

@@ -20,6 +20,7 @@ import 'home_sheet.dart';
 import '../../features/canvas/album_color_organization.dart';
 import '../../features/canvas/album_grid_snapshot.dart';
 import '../../features/canvas/canvas_drift.dart';
+import '../../features/canvas/canvas_resource_grid.dart';
 import '../../features/canvas/curved_wall/curved_wall_controller.dart';
 import '../../features/canvas/home_album_layout_state.dart';
 import '../../features/canvas/canvas_interaction_state.dart';
@@ -282,10 +283,13 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     if (!mounted || viewport == null || _landscape) return;
 
     final target = mapProviderAlbums(albums);
-    final cells = AlbumGridSnapshot.capture(
-      viewport,
-      _transform.value,
-    ).leadingArtworkCells(albumCount: target.length, limit: 4);
+    final grid = CanvasResourceGrid(target);
+    final cells = AlbumGridSnapshot.capture(viewport, _transform.value)
+        .leadingArtworkCells(
+          albumCount: target.length,
+          limit: 4,
+          artworkAt: (row, column) => canvasArtworkKey(grid.at(row, column)),
+        );
     var waiting = true;
     bool isActive() => mounted && waiting;
 
@@ -380,11 +384,11 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     required bool Function() isActive,
   }) async {
     if (albums.isEmpty || cells.isEmpty) return;
+    final grid = CanvasResourceGrid(albums);
     final dpr = MediaQuery.devicePixelRatioOf(context);
     final requests = <ArtworkRequest>[];
     for (final cell in cells) {
-      final album =
-          albums[gridAlbumIndex(cell.row, cell.column, albums.length)];
+      final album = grid.at(cell.row, cell.column);
       final source = album['asset'] as String;
       final rawIdentity = album['id'] as String?;
       final rawVersion = album['artworkVersion'] as String?;
@@ -417,6 +421,9 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     bool Function()? isActive,
   }) async {
     if (albums.isEmpty) return const [];
+    final grid = useLayout ? null : CanvasResourceGrid(albums);
+    Map<String, dynamic> albumAt(int row, int column) =>
+        grid?.at(row, column) ?? _albumLayout.albumAt(row, column, albums);
     String? selectedAsset;
     ArtworkIdentity? selectedIdentity;
     ArtworkVersion? selectedVersion;
@@ -447,23 +454,14 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
       tileExtent: albumGridExtent,
       fixedResolution: albumCanvasArtworkResolution,
       devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
-      assetAt: (row, column) {
-        final album = useLayout
-            ? _albumLayout.albumAt(row, column, albums)
-            : albums[gridAlbumIndex(row, column, albums.length)];
-        return album['asset'] as String;
-      },
+      assetAt: (row, column) => albumAt(row, column)['asset'] as String,
       identityAt: (row, column) {
-        final album = useLayout
-            ? _albumLayout.albumAt(row, column, albums)
-            : albums[gridAlbumIndex(row, column, albums.length)];
+        final album = albumAt(row, column);
         final rawIdentity = album['id'] as String?;
         return rawIdentity == null ? null : ArtworkIdentity(rawIdentity);
       },
       versionAt: (row, column) {
-        final album = useLayout
-            ? _albumLayout.albumAt(row, column, albums)
-            : albums[gridAlbumIndex(row, column, albums.length)];
+        final album = albumAt(row, column);
         final rawVersion = album['artworkVersion'] as String?;
         return rawVersion == null ? null : ArtworkVersion(rawVersion);
       },
@@ -792,20 +790,29 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
             : DiagnosticEvent.canvasShown,
       );
       _interaction.resetForLayoutChange();
+      final catalog = _catalog;
+      final organized = catalog == null
+          ? null
+          : _colorOrganization.organize(catalog);
+      final colorOrganized = organized?.isNotEmpty == true;
+      final canvasAlbums = colorOrganized ? organized : catalog;
+      _albumLayout.colorOrganized = colorOrganized;
       if (landscape && !reversing) {
         _albumLayout.prepareExpansion(
-          _catalog,
+          catalog,
           _portraitSize,
           _transform.value,
+          canvasAlbums: canvasAlbums,
         );
       }
       if (!landscape && !reversing) {
         _albumLayout.prepareCollapse(
-          _catalog,
+          catalog,
           MediaQuery.sizeOf(context),
           _transform.value,
           playingAsset: _playback.asset,
           playingTitle: _playback.title,
+          canvasAlbums: canvasAlbums,
         );
       }
       if (_reduceMotion || _albumLayout.snapshot == null) {
@@ -875,9 +882,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
 
   late final Future<List<Map<String, dynamic>>> _mockAlbums = widget.albumCache
       .load();
-  late final _mock2AlbumCache = MockAlbumCache(
-    catalogAsset: 'assets/albums/catalog_mock2.json',
-  );
+  late final _mock2AlbumCache = MockAlbumCache(reverseOrder: true);
   late final Future<List<Map<String, dynamic>>> _mock2Albums = _mock2AlbumCache
       .load();
 
@@ -1071,6 +1076,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
         position: _albumLayout.flowPosition,
         tilt: _albumLayout.flowTilt,
         gridOffset: _albumLayout.gridOffset,
+        collapseReplacements: _albumLayout.collapseReplacements,
         progress: _layoutProgress,
         retainLandscapeAlignment: retainedLandscapeViewport != null,
         xerox: _artworkMode.enabled,

@@ -34,11 +34,11 @@ void main() {
     addTearDown(transform.dispose);
     addTearDown(playback.dispose);
     const preparedAlbums = [
-      {'asset': 'assets/albums/0.jpg', 'title': 'Album'},
+      {'asset': 'assets/albums/02_rooms_without_echo.jpg', 'title': 'Album'},
     ];
     Widget app(String source) => MaterialApp(
       home: AlbumCanvasViewport(
-        albums: source == 'assets/albums/0.jpg'
+        albums: source == 'assets/albums/02_rooms_without_echo.jpg'
             ? preparedAlbums
             : [
                 {'asset': source, 'title': 'Album'},
@@ -55,7 +55,7 @@ void main() {
       ),
     );
 
-    await tester.pumpWidget(app('assets/albums/0.jpg'));
+    await tester.pumpWidget(app('assets/albums/02_rooms_without_echo.jpg'));
     final batched = find.byType(AlbumSpriteCanvas);
     for (var i = 0; i < 25 && batched.evaluate().isEmpty; i++) {
       await tester.runAsync(
@@ -66,7 +66,7 @@ void main() {
     expect(batched, findsOneWidget);
 
     layout.selectedAlbum = (0, 0);
-    await tester.pumpWidget(app('assets/albums/0.jpg'));
+    await tester.pumpWidget(app('assets/albums/02_rooms_without_echo.jpg'));
     await tester.pump(const Duration(milliseconds: 220));
     final lifted = tester.widgetList<SelectedAlbum>(find.byType(SelectedAlbum));
     expect(lifted.length, greaterThan(1));
@@ -76,7 +76,7 @@ void main() {
     expect(batched, findsOneWidget);
 
     layout.selectedAlbum = null;
-    await tester.pumpWidget(app('assets/albums/0.jpg'));
+    await tester.pumpWidget(app('assets/albums/02_rooms_without_echo.jpg'));
     await tester.pump(const Duration(milliseconds: 70));
     expect(find.byType(SelectedAlbum), findsWidgets);
     expect(scale.value, greaterThan(1));
