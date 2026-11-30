@@ -1186,5 +1186,285 @@
         "durationSeconds": 329
       }
     ]
+  },
+  {
+    "id": "album_045",
+    "title": "Palm Avenue",
+    "artist": "Ellis Daylen",
+    "coverImage": "45_palm_avenue.jpg",
+    "tracks": [
+      {
+        "id": "track_045_01",
+        "title": "Palm Avenue",
+        "artist": "Ellis Daylen",
+        "durationSeconds": 257
+      },
+      {
+        "id": "track_045_02",
+        "title": "The Seaside Number Nine",
+        "artist": "Ellis Daylen",
+        "durationSeconds": 239
+      },
+      {
+        "id": "track_045_03",
+        "title": "Yellow Jacket Forecast",
+        "artist": "Ellis Daylen",
+        "durationSeconds": 224
+      },
+      {
+        "id": "track_045_04",
+        "title": "One More Stop with You",
+        "artist": "Ellis Daylen",
+        "durationSeconds": 281
+      },
+      {
+        "id": "track_045_05",
+        "title": "Coral Shelter Serenade",
+        "artist": "Ellis Daylen",
+        "durationSeconds": 246
+      },
+      {
+        "id": "track_045_06",
+        "title": "Tennis Courts at Sunset",
+        "artist": "Ellis Daylen",
+        "durationSeconds": 263
+      },
+      {
+        "id": "track_045_07",
+        "title": "The Driver Takes the Scenic Route",
+        "artist": "Ellis Daylen",
+        "durationSeconds": 294
+      },
+      {
+        "id": "track_045_08",
+        "title": "Please Ring Before the Coast",
+        "artist": "Ellis Daylen",
+        "durationSeconds": 316
+      }
+    ]
+  },
+  {
+    "id": "album_050",
+    "title": "Fresh Air Only",
+    "artist": "Civic Honey",
+    "coverImage": "50_fresh_air_only.jpg",
+    "tracks": [
+      {
+        "id": "track_050_01",
+        "title": "Fresh Air Only",
+        "artist": "Civic Honey",
+        "durationSeconds": 342
+      },
+      {
+        "id": "track_050_02",
+        "title": "Open All the Windows",
+        "artist": "Civic Honey",
+        "durationSeconds": 318
+      },
+      {
+        "id": "track_050_03",
+        "title": "Morning Floor",
+        "artist": "Civic Honey",
+        "durationSeconds": 367
+      },
+      {
+        "id": "track_050_04",
+        "title": "Breathe on the Four",
+        "artist": "Civic Honey",
+        "durationSeconds": 304
+      },
+      {
+        "id": "track_050_05",
+        "title": "Sunshine for the Stairwell",
+        "artist": "Civic Honey",
+        "durationSeconds": 389
+      },
+      {
+        "id": "track_050_06",
+        "title": "A Walk with the Bassline",
+        "artist": "Civic Honey",
+        "durationSeconds": 336
+      },
+      {
+        "id": "track_050_07",
+        "title": "No Roof on This Feeling",
+        "artist": "Civic Honey",
+        "durationSeconds": 412
+      },
+      {
+        "id": "track_050_08",
+        "title": "Everybody Gets Home Happy",
+        "artist": "Civic Honey",
+        "durationSeconds": 445
+      }
+    ]
+  },
+  {
+    "id": "album_052",
+    "title": "Pink Noise Holiday",
+    "artist": "Petal Static",
+    "coverImage": "52_pink_noise_holiday.jpg",
+    "tracks": [
+      {
+        "id": "track_052_01",
+        "title": "Pink Noise Holiday",
+        "artist": "Petal Static",
+        "durationSeconds": 274
+      },
+      {
+        "id": "track_052_02",
+        "title": "Flower on Fast Forward",
+        "artist": "Petal Static",
+        "durationSeconds": 241
+      },
+      {
+        "id": "track_052_03",
+        "title": "Sunburnt Daydream Club",
+        "artist": "Petal Static",
+        "durationSeconds": 302
+      },
+      {
+        "id": "track_052_04",
+        "title": "The Blur Between Us",
+        "artist": "Petal Static",
+        "durationSeconds": 288
+      },
+      {
+        "id": "track_052_05",
+        "title": "Another Hour in the Brightness",
+        "artist": "Petal Static",
+        "durationSeconds": 263
+      },
+      {
+        "id": "track_052_06",
+        "title": "Hold Still, Everything Is Moving",
+        "artist": "Petal Static",
+        "durationSeconds": 327
+      },
+      {
+        "id": "track_052_07",
+        "title": "A Postcard Full of Feedback",
+        "artist": "Petal Static",
+        "durationSeconds": 251
+      },
+      {
+        "id": "track_052_08",
+        "title": "Leaving with the Windows Down",
+        "artist": "Petal Static",
+        "durationSeconds": 361
+      }
+    ]
+  },
+  {
+    "id": "album_056",
+    "title": "Coastline FM",
+    "artist": "Juniper Relay",
+    "coverImage": "56_coastline_fm.jpg",
+    "tracks": [
+      {
+        "id": "track_056_01",
+        "title": "Coastline FM",
+        "artist": "Juniper Relay",
+        "durationSeconds": 354
+      },
+      {
+        "id": "track_056_02",
+        "title": "Yellow Boat Broadcast",
+        "artist": "Juniper Relay",
+        "durationSeconds": 328
+      },
+      {
+        "id": "track_056_03",
+        "title": "A Signal from the Shallows",
+        "artist": "Juniper Relay",
+        "durationSeconds": 387
+      },
+      {
+        "id": "track_056_04",
+        "title": "Sun Lounger Frequency",
+        "artist": "Juniper Relay",
+        "durationSeconds": 311
+      },
+      {
+        "id": "track_056_05",
+        "title": "Sea Breeze on Channel Two",
+        "artist": "Juniper Relay",
+        "durationSeconds": 365
+      },
+      {
+        "id": "track_056_06",
+        "title": "Anchor the Afternoon",
+        "artist": "Juniper Relay",
+        "durationSeconds": 402
+      },
+      {
+        "id": "track_056_07",
+        "title": "Beach Club Beyond the Bend",
+        "artist": "Juniper Relay",
+        "durationSeconds": 376
+      },
+      {
+        "id": "track_056_08",
+        "title": "One More Record Before Sundown",
+        "artist": "Juniper Relay",
+        "durationSeconds": 438
+      }
+    ]
+  },
+  {
+    "id": "album_058",
+    "title": "Orange Blossom Club",
+    "artist": "River Solenne",
+    "coverImage": "58_orange_blossom_club.jpg",
+    "tracks": [
+      {
+        "id": "track_058_01",
+        "title": "Orange Blossom Club",
+        "artist": "River Solenne",
+        "durationSeconds": 247
+      },
+      {
+        "id": "track_058_02",
+        "title": "A Table for the Whole Street",
+        "artist": "River Solenne",
+        "durationSeconds": 269
+      },
+      {
+        "id": "track_058_03",
+        "title": "Blue Wall Afternoon",
+        "artist": "River Solenne",
+        "durationSeconds": 224
+      },
+      {
+        "id": "track_058_04",
+        "title": "Shake the Dust from Your Shoes",
+        "artist": "River Solenne",
+        "durationSeconds": 256
+      },
+      {
+        "id": "track_058_05",
+        "title": "The Fruit Seller Sings Along",
+        "artist": "River Solenne",
+        "durationSeconds": 231
+      },
+      {
+        "id": "track_058_06",
+        "title": "Your Smile Sets the Tempo",
+        "artist": "River Solenne",
+        "durationSeconds": 283
+      },
+      {
+        "id": "track_058_07",
+        "title": "Come Dancing After Dinner",
+        "artist": "River Solenne",
+        "durationSeconds": 262
+      },
+      {
+        "id": "track_058_08",
+        "title": "The Patio Stays Open",
+        "artist": "River Solenne",
+        "durationSeconds": 314
+      }
+    ]
   }
 ]
