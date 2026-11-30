@@ -96,10 +96,10 @@ class AlbumHaptics {
   }
 
   /// 两类反馈分别调度、分别处理异常，任何一方都不会锁死另一方。
-  Future<void> tick({required bool movingLeft, double strength = 1}) {
-    if (!_active || _disposed) return Future<void>.value();
+  Future<void> tick({required bool movingLeft, double strength = 1}) async {
+    if (!_active || _disposed) return;
     final level = strength.clamp(0.0, 1.0);
-    return Future.wait([
+    await Future.wait<void>([
       _playSound(level),
       _playHaptic(level, movingLeft),
     ]);
