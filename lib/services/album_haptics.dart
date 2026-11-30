@@ -99,9 +99,10 @@ class AlbumHaptics {
   Future<void> tick({required bool movingLeft, double strength = 1}) {
     if (!_active || _disposed) return Future<void>.value();
     final level = strength.clamp(0.0, 1.0);
-    unawaited(_playSound(level));
-    unawaited(_playHaptic(level, movingLeft));
-    return Future<void>.value();
+    return Future.wait([
+      _playSound(level),
+      _playHaptic(level, movingLeft),
+    ]);
   }
 
   Future<void> _playSound(double level) async {
