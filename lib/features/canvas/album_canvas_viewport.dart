@@ -489,6 +489,10 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
     final album = widget.layout.albumAt(row, col, widget.albums);
     final asset = album['asset'] as String;
     final title = album['title'] as String;
+    final fromFloor = widget.curvedWall?.active.value == true;
+    final lift = fromFloor ? _lifts[_selectedAlbumKey]?.controller : null;
+    final pausedLift = lift?.isAnimating == true ? lift : null;
+    pausedLift?.stop();
     final interaction = widget.interaction;
     interaction.setAlbumPopupOpen(true);
     setState(() => _popupCell = (row, col));
@@ -497,6 +501,10 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
       if (mounted && _popupCell != null) {
         setState(() => _popupCell = null);
         _syncTileMotion();
+        if (pausedLift != null &&
+            identical(_lifts[_selectedAlbumKey]?.controller, pausedLift)) {
+          pausedLift.animateTo(1, curve: Curves.easeOutCubic);
+        }
       }
     }
 
@@ -504,7 +512,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
       await showAlbumCoverPopup(
         source: source,
         onReturned: restoreSource,
-        aboveCoverFloor: widget.curvedWall?.active.value == true,
+        aboveCoverFloor: fromFloor,
         onCoverLongPress: customArtworkMenuAction(
           context,
           asset,

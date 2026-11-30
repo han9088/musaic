@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/painting.dart';
 import 'package:flutter/widgets.dart' show Matrix4;
 
+import '../../../ui/transitions/projected_quad.dart';
 import '../album_grid_snapshot.dart';
 import 'curved_wall_controller.dart';
 
@@ -175,7 +176,12 @@ class CurvedWallProjection {
     if (!bounds.isFinite || bounds.isEmpty || !bounds.overlaps(clip)) {
       return null;
     }
-    return _coverMatrix(face);
+    return projectRectToQuad(const Size.square(albumGridExtent), (
+      face[0],
+      face[1],
+      face[2],
+      face[3],
+    ));
   }
 
   void _raiseTopEdge(AlbumGridCell cell, List<Offset> face, double lift) {
@@ -213,29 +219,6 @@ class CurvedWallProjection {
               ) /
               liftedDepth;
     }
-  }
-
-  // 将方形 Widget 映射到封面四角，让封面、按钮和命中测试共用透视。
-  static Matrix4? _coverMatrix(List<Offset> face) {
-    final [tl, tr, br, bl] = face;
-    final right = tr - br;
-    final bottom = bl - br;
-    final delta = tl - tr + br - bl;
-    final det = right.dx * bottom.dy - bottom.dx * right.dy;
-    if (det.abs() < 1e-8) return null;
-    final gx = (delta.dx * bottom.dy - bottom.dx * delta.dy) / det;
-    final gy = (right.dx * delta.dy - delta.dx * right.dy) / det;
-    final x = (tr * (1 + gx) - tl) / albumGridExtent;
-    final y = (bl * (1 + gy) - tl) / albumGridExtent;
-    return Matrix4.identity()
-      ..setEntry(0, 0, x.dx)
-      ..setEntry(0, 1, y.dx)
-      ..setEntry(0, 3, tl.dx)
-      ..setEntry(1, 0, x.dy)
-      ..setEntry(1, 1, y.dy)
-      ..setEntry(1, 3, tl.dy)
-      ..setEntry(3, 0, gx / albumGridExtent)
-      ..setEntry(3, 1, gy / albumGridExtent);
   }
 
   static Rect boundsOf(List<Offset> corners) {
