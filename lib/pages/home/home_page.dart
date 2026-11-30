@@ -77,8 +77,7 @@ class HomePage extends StatefulWidget {
 }
 
 /// 封装或定义首页page状态相关类型与行为，负责页面状态组织与业务流程协调。
-class _HomePageState extends State<HomePage>
-    with TickerProviderStateMixin, WidgetsBindingObserver {
+class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   final _haptics = AlbumHaptics();
   final _playback = AlbumPlayback();
   DemoMusicProvider? _demoPlayback;
@@ -96,7 +95,6 @@ class _HomePageState extends State<HomePage>
   late final ArtworkModeController _artworkMode;
   _HomeMusicSource _renderedSource = _HomeMusicSource.mock;
   bool _hasOrientation = false;
-  bool _appResumed = true;
   Size? _portraitSize;
   Size? _landscapeFlowViewport;
   final _albumLayout = HomeAlbumLayoutState();
@@ -612,15 +610,7 @@ class _HomePageState extends State<HomePage>
       }
     }
     final animating = _layout.isAnimating;
-    final feedbackActive =
-        _appResumed &&
-        _landscape &&
-        !animating &&
-        !_sourceTransition.preparing &&
-        _sourceTransition.phase == null &&
-        !_artworkMode.preparing &&
-        _artworkMode.phase == null;
-    unawaited(_haptics.setActive(feedbackActive));
+    unawaited(_haptics.setActive(_landscape && !animating));
     if (_landscape ||
         _reduceMotion ||
         animating ||
@@ -657,7 +647,6 @@ class _HomePageState extends State<HomePage>
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
     unawaited(_albumColors.restore());
     if (DesktopShortcuts.isAvailable) {
       _desktopShortcuts = DesktopShortcuts(_playback);
@@ -877,14 +866,7 @@ class _HomePageState extends State<HomePage>
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    _appResumed = state == AppLifecycleState.resumed;
-    _syncMotion();
-  }
-
-  @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
     _curvedWall.dispose();
     unawaited(_desktopShortcuts?.dispose());
     DesktopWallpaper.clearHandlers();
