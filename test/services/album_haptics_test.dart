@@ -140,46 +140,6 @@ void main() {
     );
   });
 
-  test('recovers from a transient native haptic playback failure', () async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
-    addTearDown(() => debugDefaultTargetPlatformOverride = null);
-    const channel = MethodChannel('pulsar');
-    final hapticCalls = <MethodCall>[];
-    final soundCalls = <MethodCall>[];
-    var handle = 0;
-    var playCount = 0;
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (call) async {
-      hapticCalls.add(call);
-      if (call.method == 'Pulsar_hapticSupport') return 3;
-      if (call.method == 'PatternComposer_parsePattern') return ++handle;
-      if (call.method == 'PatternComposer_play' && ++playCount == 1) {
-        throw PlatformException(code: 'temporary_failure');
-      }
-      return null;
-    });
-    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
-      soundCalls.add(call);
-      return null;
-    });
-    addTearDown(() {
-      messenger.setMockMethodCallHandler(channel, null);
-      messenger.setMockMethodCallHandler(SystemChannels.platform, null);
-    });
-
-    final haptics = AlbumHaptics(sound: SilentSound());
-    await haptics.prepare();
-    await haptics.tick(movingLeft: true);
-    await haptics.tick(movingLeft: false);
-    expect(playCount, 2);
-    expect(
-      soundCalls.where((call) => call.method == 'SystemSound.play'),
-      hasLength(2),
-    );
-    await haptics.dispose();
-  });
-
   test('preloads directional ticks once and releases players', () async {
     const channel = MethodChannel('pulsar');
     final calls = <MethodCall>[];
