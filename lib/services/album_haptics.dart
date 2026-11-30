@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:pulsar_haptics/pulsar.dart';
 
 import 'album_tick_sound.dart';
+import 'diagnostics/album_feedback_stall.dart';
+import 'diagnostics/diagnostic_log.dart';
 
 /// 封装或定义专辑触觉反馈相关类型与行为，负责应用级服务、平台适配与辅助能力。
 class AlbumHaptics {
@@ -22,6 +24,7 @@ class AlbumHaptics {
     _supportsHaptics ? 10 : 0,
     (_) => _pulsar.getPatternComposer(),
   );
+  final _playStall = AlbumFeedbackStall(DiagnosticOperation.playAlbumHaptics);
   Future<void>? _preparation;
   bool _ready = false;
   bool _active = true;
@@ -34,8 +37,13 @@ class AlbumHaptics {
   /// 准备并调度后续任务，用于应用级服务、平台适配与辅助能力。
   Future<void> _prepare() async {
     if (_disposed) return;
-    if (!_usesSystemSound) await _sound.prepare();
-    if (!_supportsHaptics) return;
+    await Future.wait([
+      if (!_usesSystemSound) _sound.prepare(),
+      if (_supportsHaptics) _prepareHaptics(),
+    ]);
+  }
+
+  Future<void> _prepareHaptics() async {
     try {
       if (_disposed || !await _pulsar.isHapticsSupported()) return;
       await _pulsar.enableSound(false);
@@ -54,57 +62,94 @@ class AlbumHaptics {
         );
       }
       _ready = !_disposed;
-    } catch (error) {
-      debugPrint('Album haptics unavailable: $error');
+    } catch (error, stack) {
+      diagnosticLog.record(
+        DiagnosticEvent.albumFeedbackFailed,
+        operation: DiagnosticOperation.prepareAlbumHaptics,
+        error: error,
+        stack: stack,
+      );
     }
   }
 
   /// 应用选择并更新对应状态，用于应用级服务、平台适配与辅助能力。
   Future<void> setActive(bool active) async {
+    if (_disposed || active == _active) return;
     _active = active;
-    if (!active && !_usesSystemSound) await _sound.stop();
-    if (!active && _ready) {
-      try {
-        await _pulsar.stopHaptics();
-      } catch (error) {
-        debugPrint('Album haptics stop failed: $error');
-      }
+    if (active) return;
+    await Future.wait([
+      if (_ready) _stopHaptics(),
+      if (!_usesSystemSound) _sound.stop(),
+    ]);
+  }
+
+  Future<void> _stopHaptics() async {
+    try {
+      await _pulsar.stopHaptics();
+    } catch (error, stack) {
+      diagnosticLog.record(
+        DiagnosticEvent.albumFeedbackFailed,
+        operation: DiagnosticOperation.stopAlbumHaptics,
+        error: error,
+        stack: stack,
+      );
     }
   }
 
   /// 执行当前模块中的刻度音操作，用于应用级服务、平台适配与辅助能力。
   Future<void> tick({required bool movingLeft, double strength = 1}) async {
-    if (!_active || _disposed || _playing) return;
+    if (!_active || _disposed) return;
+    final level = strength.clamp(0.0, 1.0);
+    await Future.wait([
+      _playHaptics(movingLeft, level),
+      if (!_usesSystemSound) _sound.play(level),
+    ]);
+  }
+
+  Future<void> _playHaptics(bool movingLeft, double level) async {
+    if (!_ready && !_usesSystemSound) return;
+    if (_playing) {
+      _playStall.check();
+      return;
+    }
     _playing = true;
+    _playStall.start();
     try {
       // 复用已解析的原生播放器，不为错过的滚动刻度累积待播放音效。
-      final level = strength.clamp(0.0, 1.0);
       await Future.wait([
-        if (_usesSystemSound)
-          SystemSound.play(SystemSoundType.tick)
-        else
-          _sound.play(level),
+        if (_usesSystemSound) SystemSound.play(SystemSoundType.tick),
         if (_ready)
           _players[(level * 4).round() * 2 + (movingLeft ? 0 : 1)].play(),
       ]);
-    } catch (error) {
-      _ready = false;
-      debugPrint('Album haptics playback failed: $error');
+    } catch (error, stack) {
+      diagnosticLog.record(
+        DiagnosticEvent.albumFeedbackFailed,
+        operation: DiagnosticOperation.playAlbumHaptics,
+        error: error,
+        stack: stack,
+      );
     } finally {
+      _playStall.finish();
       _playing = false;
     }
   }
 
   /// 释放控制器、订阅、动画及其他持有资源，用于应用级服务、平台适配与辅助能力。
   Future<void> dispose() async {
+    if (_disposed) return;
     _disposed = true;
     await _preparation;
     if (!_usesSystemSound) await _sound.dispose();
     for (final composer in _players) {
       try {
         await composer.dispose();
-      } catch (error) {
-        debugPrint('Album haptics release failed: $error');
+      } catch (error, stack) {
+        diagnosticLog.record(
+          DiagnosticEvent.albumFeedbackFailed,
+          operation: DiagnosticOperation.disposeAlbumHaptics,
+          error: error,
+          stack: stack,
+        );
       }
     }
     _ready = false;

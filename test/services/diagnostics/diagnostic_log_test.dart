@@ -3,12 +3,36 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:musaic/services/diagnostics/album_feedback_stall.dart';
 import 'package:musaic/services/diagnostics/diagnostic_log.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:shared_preferences_platform_interface/types.dart';
 
 void main() {
+  test(
+    'records a feedback stall only once when it blocks later ticks',
+    () async {
+      final stall = AlbumFeedbackStall(DiagnosticOperation.playAlbumTickSound);
+      addTearDown(diagnosticLog.talker.cleanHistory);
+
+      stall.start();
+      stall.check();
+      expect(await diagnosticLog.recentEvents(), isEmpty);
+
+      await Future<void>.delayed(const Duration(seconds: 1));
+      expect(await diagnosticLog.recentEvents(), isEmpty);
+      stall.check();
+      stall.check();
+      stall.finish();
+      expect(await diagnosticLog.recentEvents(), [
+        matches(
+          r'albumFeedbackStalled durationMs=\d+ operation=playAlbumTickSound$',
+        ),
+      ]);
+    },
+  );
+
   test(
     'keeps the latest events on disk and restores them before new events',
     () async {

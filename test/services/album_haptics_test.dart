@@ -23,6 +23,20 @@ class SilentSound extends AlbumTickSound {
   }
 }
 
+class PendingTickSound extends SilentSound {
+  final firstTick = Completer<void>();
+  final stopped = Completer<void>();
+
+  @override
+  Future<void> play(double volume) async {
+    await super.play(volume);
+    if (volumes.length == 1) await firstTick.future;
+  }
+
+  @override
+  Future<void> stop() => stopped.future;
+}
+
 class RecordingHaptics extends AlbumHaptics {
   RecordingHaptics() : super(sound: SilentSound());
   final directions = <bool>[];
@@ -47,6 +61,50 @@ class RecordingHaptics extends AlbumHaptics {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test(
+    'Android haptics stop and resume while an audio request is pending',
+    () async {
+      const channel = MethodChannel('pulsar');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      var handle = 0;
+      var vibrations = 0;
+      var hapticStops = 0;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        switch (call.method) {
+          case 'Pulsar_hapticSupport':
+            return 3;
+          case 'PatternComposer_parsePattern':
+            return ++handle;
+          case 'PatternComposer_play':
+            vibrations++;
+          case 'Pulsar_stopHaptics':
+            hapticStops++;
+        }
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final sound = PendingTickSound();
+      final haptics = AlbumHaptics(sound: sound);
+      await haptics.prepare();
+      final pending = haptics.tick(movingLeft: true);
+      final deactivating = haptics.setActive(false);
+      try {
+        await Future<void>.delayed(Duration.zero);
+        expect(hapticStops, 1);
+        await haptics.setActive(true);
+        await haptics.tick(movingLeft: false);
+        expect(vibrations, 2);
+      } finally {
+        sound.stopped.complete();
+        sound.firstTick.complete();
+        await deactivating;
+        await pending;
+        await haptics.dispose();
+      }
+    },
+  );
 
   test('macOS keeps sound without calling the mobile haptics plugin', () async {
     debugDefaultTargetPlatformOverride = TargetPlatform.macOS;

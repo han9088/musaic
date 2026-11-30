@@ -47,6 +47,8 @@ enum DiagnosticEvent {
   playbackAdvanceFailed,
   coverFlowShown,
   canvasShown,
+  albumFeedbackFailed,
+  albumFeedbackStalled,
   albumPopupOpened,
   albumPopupClosed,
   canvasTiltSheetOpened,
@@ -98,6 +100,14 @@ enum DiagnosticOperation {
   next,
   previous,
   seek,
+  prepareAlbumHaptics,
+  playAlbumHaptics,
+  stopAlbumHaptics,
+  disposeAlbumHaptics,
+  prepareAlbumTickSound,
+  playAlbumTickSound,
+  stopAlbumTickSound,
+  disposeAlbumTickSound,
 }
 
 typedef _ErrorGroup = ({
@@ -259,6 +269,10 @@ class DiagnosticLog {
         last.message == message &&
         now.difference(last.time) < _errorWindow) {
       return false;
+    }
+    if (event == DiagnosticEvent.albumFeedbackFailed ||
+        event == DiagnosticEvent.albumFeedbackStalled) {
+      debugPrintSynchronously('[CoverFlowFeedback] $message');
     }
     final level = error == null ? LogLevel.info : LogLevel.error;
     talker.logCustom(

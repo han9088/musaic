@@ -7,6 +7,8 @@ import 'package:flutter/foundation.dart';
 
 import 'audio/musaic_audio_platform.dart';
 import 'audio/musaic_sound.dart';
+import 'diagnostics/album_feedback_stall.dart';
+import 'diagnostics/diagnostic_log.dart';
 
 /// 封装或定义专辑刻度音音效相关类型与行为，负责应用级服务、平台适配与辅助能力。
 class AlbumTickSound {
@@ -14,6 +16,9 @@ class AlbumTickSound {
   final _sounds = <MusaicSound>[];
   final _available = <MusaicSound>[];
   final _stops = <StopFunction>{};
+  final _startStall = AlbumFeedbackStall(
+    DiagnosticOperation.playAlbumTickSound,
+  );
   Future<StopFunction>? _starting;
   bool _disposed = false;
 
@@ -21,7 +26,8 @@ class AlbumTickSound {
   Future<void> prepare() async {
     if (_disposed) return;
     try {
-      if (usesMusaicAudio) {
+      // Android's SoundPool plays the preloaded sample without a media seek.
+      if (usesMusaicAudio && defaultTargetPlatform != TargetPlatform.android) {
         _sounds.addAll(List.generate(3, (_) => MusaicSound()));
         for (final sound in _sounds) {
           await sound.prepare('assets/sounds/ios_wheel_tick.m4a');
@@ -44,32 +50,48 @@ class AlbumTickSound {
           ),
         ),
       );
-    } catch (error) {
-      debugPrint('Album tick sound unavailable: $error');
+    } catch (error, stack) {
+      diagnosticLog.record(
+        DiagnosticEvent.albumFeedbackFailed,
+        operation: DiagnosticOperation.prepareAlbumTickSound,
+        error: error,
+        stack: stack,
+      );
     }
   }
 
   /// 执行当前模块中的播放操作，用于应用级服务、平台适配与辅助能力。
   Future<void> play(double volume) async {
+    if (_disposed) return;
+    if (_starting != null) {
+      _startStall.check();
+      return;
+    }
+    if (_stops.length >= 3) return;
     final pool = _pool;
-    if (_disposed || _starting != null || _stops.length >= 3) return;
     if (pool == null && _available.isEmpty) return;
-    _starting = pool?.start(volume: volume) ?? _startNative(volume);
+    _startStall.start();
     try {
-      final stop = await _starting!;
+      final start = _starting =
+          pool?.start(volume: volume) ?? _startNative(volume);
+      final stop = await start;
       _stops.add(stop);
       // 低延迟播放模式不会提供完成回调；音效资源本身时长为 65 毫秒。
       unawaited(
         Future<void>.delayed(const Duration(milliseconds: 80), () async {
-          if (_stops.remove(stop)) await stop();
-        }).catchError((Object error) {
-          debugPrint('Album tick sound stop failed: $error');
+          if (_stops.remove(stop)) await _stopPlayback(stop);
         }),
       );
-    } catch (error) {
-      debugPrint('Album tick sound playback failed: $error');
+    } catch (error, stack) {
+      diagnosticLog.record(
+        DiagnosticEvent.albumFeedbackFailed,
+        operation: DiagnosticOperation.playAlbumTickSound,
+        error: error,
+        stack: stack,
+      );
     } finally {
       _starting = null;
+      _startStall.finish();
     }
   }
 
@@ -100,11 +122,20 @@ class AlbumTickSound {
     final stops = _stops.toList();
     _stops.clear();
     for (final stop in stops) {
-      try {
-        await stop();
-      } catch (error) {
-        debugPrint('Album tick sound stop failed: $error');
-      }
+      await _stopPlayback(stop);
+    }
+  }
+
+  Future<void> _stopPlayback(StopFunction stop) async {
+    try {
+      await stop();
+    } catch (error, stack) {
+      diagnosticLog.record(
+        DiagnosticEvent.albumFeedbackFailed,
+        operation: DiagnosticOperation.stopAlbumTickSound,
+        error: error,
+        stack: stack,
+      );
     }
   }
 
@@ -121,8 +152,13 @@ class AlbumTickSound {
         if (pool != null) pool.dispose(),
         for (final sound in _sounds) sound.dispose(),
       ]);
-    } catch (error) {
-      debugPrint('Album tick sound release failed: $error');
+    } catch (error, stack) {
+      diagnosticLog.record(
+        DiagnosticEvent.albumFeedbackFailed,
+        operation: DiagnosticOperation.disposeAlbumTickSound,
+        error: error,
+        stack: stack,
+      );
     }
   }
 }
