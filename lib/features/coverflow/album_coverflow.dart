@@ -219,10 +219,7 @@ class _AlbumCoverFlowState extends State<AlbumCoverFlow>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // 共享实例由 HomePage 统一管理；独立使用时才由本组件管理生命周期。
-    if (widget.haptics == null) {
-      unawaited(_haptics.setActive(state == AppLifecycleState.resumed));
-    }
+    unawaited(_haptics.setActive(state == AppLifecycleState.resumed));
   }
 
   @override
