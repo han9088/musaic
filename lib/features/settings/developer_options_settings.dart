@@ -5,6 +5,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:talker_flutter/talker_flutter.dart';
 
 import '../../l10n/generated/app_localizations.dart';
+import '../../ui/dialogs/app_notification.dart';
 import '../../services/diagnostics/diagnostic_log.dart';
 import '../../storage/settings/usage_guide_preference.dart';
 import '../../ui/theme/app_colors.dart';
@@ -19,14 +20,11 @@ class DeveloperOptionsSettings extends StatefulWidget {
       _DeveloperOptionsSettingsState();
 }
 
-enum _ResetResult { success, failure }
-
 class _DeveloperOptionsSettingsState extends State<DeveloperOptionsSettings> {
   static const _talkerTitle = 'Talker DevTool';
 
   bool _resetting = false;
   bool _previewingScreensaver = false;
-  _ResetResult? _result;
 
   Future<void> _previewScreensaver(bool enabled) async {
     if (!enabled || _previewingScreensaver) return;
@@ -41,18 +39,23 @@ class _DeveloperOptionsSettingsState extends State<DeveloperOptionsSettings> {
   Future<void> _resetDemos() async {
     if (_resetting) return;
     setState(() => _resetting = true);
-    var result = _ResetResult.success;
+    var succeeded = true;
     try {
       await UsageGuidePreference.resetIntros();
     } catch (error) {
       debugPrint('Could not reset usage guide demos: $error');
-      result = _ResetResult.failure;
+      succeeded = false;
     }
     if (!mounted) return;
-    setState(() {
-      _resetting = false;
-      _result = result;
-    });
+    setState(() => _resetting = false);
+    final l10n = AppLocalizations.of(context);
+    showAppNotification(
+      context,
+      message: succeeded
+          ? l10n.developerResetDemosDone
+          : l10n.developerResetDemosFailed,
+      type: succeeded ? AppNotificationType.success : AppNotificationType.error,
+    );
   }
 
   void _openTalker() {
@@ -92,11 +95,6 @@ class _DeveloperOptionsSettingsState extends State<DeveloperOptionsSettings> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final subtitle = switch (_result) {
-      null => l10n.developerResetDemosDescription,
-      _ResetResult.success => l10n.developerResetDemosDone,
-      _ResetResult.failure => l10n.developerResetDemosFailed,
-    };
     return Column(
       children: [
         SwitchListTile(
@@ -112,12 +110,9 @@ class _DeveloperOptionsSettingsState extends State<DeveloperOptionsSettings> {
         ListTile(
           leading: const Icon(PhosphorIcons.arrowCounterClockwise),
           title: Text(l10n.developerResetDemos),
-          subtitle: Semantics(
-            liveRegion: true,
-            child: Text(
-              subtitle,
-              style: const TextStyle(color: Colors.white60),
-            ),
+          subtitle: Text(
+            l10n.developerResetDemosDescription,
+            style: const TextStyle(color: Colors.white60),
           ),
           onTap: _resetting ? null : _resetDemos,
         ),

@@ -1094,11 +1094,6 @@ void main() {
     );
     expect(detailArrows.map((icon) => icon.size), [12, 12, 12]);
 
-    Future<void> closeDialog() async {
-      await tester.tap(find.text('Close'));
-      await tester.pumpAndSettle();
-    }
-
     for (final (status, version, message) in [
       (404, '', 'There are no public releases yet.'),
       (200, '1.0.0+1', 'You’re up to date.'),
@@ -1130,7 +1125,8 @@ void main() {
       if (version == '1.0.0+2') {
         expect(find.text('View on GitHub'), findsOneWidget);
       }
-      await closeDialog();
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
     }
 
     for (final item in ['Privacy policy', 'Terms of Service', 'What’s New']) {

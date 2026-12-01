@@ -124,7 +124,7 @@ final class _AppNotificationController {
   }
 
   void _ensureOverlay() {
-    if (_entry?.mounted ?? false) return;
+    if (_entry != null) return;
     _entry = OverlayEntry(
       builder: (context) => _AppNotificationOverlay(controller: this),
     );

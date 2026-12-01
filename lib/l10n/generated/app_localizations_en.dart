@@ -445,6 +445,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsLanguageNoResults => 'No languages found';
 
   @override
+  String get settingsClearCache => 'Clear cache';
+
+  @override
+  String get settingsCacheCleared => 'Cache cleared';
+
+  @override
+  String get settingsCacheClearFailed =>
+      'Some cache files could not be cleared. Try again.';
+
+  @override
   String get settingsShowLayoutSwitch => 'Show layout switcher';
 
   @override

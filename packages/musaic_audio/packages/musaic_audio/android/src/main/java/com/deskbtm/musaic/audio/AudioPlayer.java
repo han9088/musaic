@@ -816,10 +816,25 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
         return new DefaultDataSource.Factory(context, httpDataSourceFactory);
     }
 
+    static void clearStreamCache(Context context) {
+        final SimpleCache cache;
+        synchronized (AudioPlayer.class) {
+            if (streamCache == null && !streamCacheDirectory(context).isDirectory()) return;
+            cache = getStreamCache(context);
+        }
+        for (String key : cache.getKeys()) {
+            cache.removeResource(key);
+        }
+    }
+
+    private static File streamCacheDirectory(Context context) {
+        return new File(context.getCacheDir(), "musaic_audio_streams");
+    }
+
     private static synchronized SimpleCache getStreamCache(Context context) {
         if (streamCache == null) {
             streamCache = new SimpleCache(
-                    new File(context.getCacheDir(), "musaic_audio_streams"),
+                    streamCacheDirectory(context),
                     new LeastRecentlyUsedCacheEvictor(STREAM_CACHE_BYTES),
                     new StandaloneDatabaseProvider(context));
         }

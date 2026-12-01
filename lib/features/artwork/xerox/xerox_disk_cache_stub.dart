@@ -17,6 +17,12 @@ class _MemoryXeroxDiskCacheStore implements XeroxDiskCacheStore {
   int _bytes = 0;
 
   @override
+  Future<void> clear() async {
+    _entries.clear();
+    _bytes = 0;
+  }
+
+  @override
   Future<ui.Image?> read(String key) async {
     final bytes = _entries.remove(key);
     if (bytes == null) return null;

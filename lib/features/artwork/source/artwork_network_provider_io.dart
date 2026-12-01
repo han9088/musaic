@@ -14,6 +14,9 @@ Future<ImageProvider<Object>> networkArtworkProvider(
   ArtworkVersion? version,
 }) => SynchronousFuture(_CachedNetworkArtwork(url, identity, version));
 
+Future<void> clearNetworkArtworkCache() =>
+    OriginalArtworkCache.instance.emptyCache();
+
 class _CachedNetworkArtwork extends ImageProvider<_CachedNetworkArtwork> {
   _CachedNetworkArtwork(this.url, this.identity, this.version)
     : _cacheKey = OriginalArtworkCache.cacheKeyFor(

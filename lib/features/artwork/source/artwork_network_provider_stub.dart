@@ -4,6 +4,8 @@ import 'package:flutter/widgets.dart';
 
 import '../model/artwork_identity.dart';
 
+Future<void> clearNetworkArtworkCache() async {}
+
 /// Web 等非 IO 平台使用 Flutter NetworkImage；平台自身负责运行时资源缓存。
 Future<ImageProvider<Object>> networkArtworkProvider(
   String url, {

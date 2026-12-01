@@ -12,6 +12,7 @@ import '../../../l10n/generated/app_localizations.dart';
 import '../../../services/audio/musaic_sound.dart';
 import '../../../services/coverflow_photo_library.dart';
 import '../../../services/diagnostics/diagnostic_log.dart';
+import '../../../ui/dialogs/app_notification.dart';
 import 'coverflow_photo.dart';
 import 'coverflow_photo_preview.dart';
 import 'coverflow_photo_viewer.dart';
@@ -61,8 +62,11 @@ class _CoverFlowCameraSceneState extends State<CoverFlowCameraScene>
 
   void _message(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.maybeOf(context)
-        ?.showSnackBar(SnackBar(content: Text(message)));
+    showAppNotification(
+      context,
+      message: message,
+      type: AppNotificationType.error,
+    );
   }
 
   void _toggle() {

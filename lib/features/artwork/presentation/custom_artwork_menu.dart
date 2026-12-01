@@ -10,6 +10,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../../../storage/music/custom_artwork_store.dart';
 import '../../../ui/dialogs/app_alert_dialog.dart';
+import '../../../ui/dialogs/app_notification.dart';
 import '../../../ui/dialogs/app_jelly_transition.dart';
 import '../../../ui/theme/app_colors.dart';
 import '../../../ui/theme/app_radius.dart';
@@ -45,7 +46,6 @@ Future<void> _showMenu(
 ) async {
   if (_editingCover) return;
   final l10n = AppLocalizations.of(context);
-  final messenger = ScaffoldMessenger.maybeOf(context);
   final hasCustomCover = store.revisionOf(key) != null;
   _CoverAction? action;
   _editingCover = true;
@@ -120,11 +120,15 @@ Future<void> _showMenu(
     if (file == null) return;
     await store.save(key, await _coverBytes(file));
   } catch (_) {
-    if (messenger?.mounted == true) {
+    if (context.mounted) {
       final message = action == _CoverAction.restore
           ? l10n.artworkRestoreFailed
           : l10n.artworkSaveFailed;
-      messenger!.showSnackBar(SnackBar(content: Text(message)));
+      showAppNotification(
+        context,
+        message: message,
+        type: AppNotificationType.error,
+      );
     }
   } finally {
     _menuVisible.value = false;

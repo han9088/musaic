@@ -150,7 +150,6 @@ void main() {
       );
 
       await tester.tap(find.text('Show'));
-      await tester.pumpAndSettle();
       await tester.tap(find.text('Show'));
       await tester.pumpAndSettle();
 

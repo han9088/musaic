@@ -879,6 +879,24 @@ abstract class AppLocalizations {
   /// **'未找到匹配的语言'**
   String get settingsLanguageNoResults;
 
+  /// No description provided for @settingsClearCache.
+  ///
+  /// In zh, this message translates to:
+  /// **'清除缓存'**
+  String get settingsClearCache;
+
+  /// No description provided for @settingsCacheCleared.
+  ///
+  /// In zh, this message translates to:
+  /// **'缓存已清除'**
+  String get settingsCacheCleared;
+
+  /// No description provided for @settingsCacheClearFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'部分缓存清除失败，请重试。'**
+  String get settingsCacheClearFailed;
+
   /// No description provided for @settingsShowLayoutSwitch.
   ///
   /// In zh, this message translates to:

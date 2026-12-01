@@ -5,6 +5,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
 import '../../../services/coverflow_photo_library.dart';
+import '../../../ui/dialogs/app_notification.dart';
 import '../../../ui/widgets/app_navigation_back_button.dart';
 import '../../../ui/widgets/glass_icon_button.dart';
 
@@ -33,12 +34,10 @@ class _CoverFlowPhotoViewerState extends State<CoverFlowPhotoViewer> {
       if (mounted && deleted) Navigator.pop(context);
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              AppLocalizations.of(context).coverFlowPhotoDeleteFailed,
-            ),
-          ),
+        showAppNotification(
+          context,
+          message: AppLocalizations.of(context).coverFlowPhotoDeleteFailed,
+          type: AppNotificationType.error,
         );
       }
       debugPrint('Cover Flow photo deletion: $error');

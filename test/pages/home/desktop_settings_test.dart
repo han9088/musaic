@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:musaic/features/settings/desktop_settings_window.dart';
@@ -37,6 +39,8 @@ void main() {
     final sources = MusicSourceController();
     final language = AppLanguagePreference(AppLanguage.system);
     final xeroxEnabled = ValueNotifier(false);
+    final cacheCleared = Completer<void>();
+    var clearRequests = 0;
     addTearDown(window.dispose);
     addTearDown(sources.dispose);
     addTearDown(language.dispose);
@@ -58,6 +62,10 @@ void main() {
             sources: sources,
             language: language,
             xeroxEnabled: xeroxEnabled,
+            onClearCache: () {
+              clearRequests++;
+              return cacheCleared.future;
+            },
             onXeroxChanged: (value) => xeroxEnabled.value = value,
             xeroxPalettePicker: const Text('Test Xerox palette'),
             child: const SizedBox.expand(),
@@ -106,6 +114,19 @@ void main() {
     final languageRow = find.widgetWithText(ListTile, 'Language');
     expect(tester.widget<ListTile>(system).selected, isTrue);
     expect(tester.widget<SettingsPage>(details).title, 'System');
+    final clearCache = find.widgetWithText(ListTile, 'Clear cache');
+    expect(find.descendant(of: details, matching: clearCache), findsOneWidget);
+    await tester.tap(clearCache);
+    await tester.pump();
+    expect(tester.widget<ListTile>(clearCache).enabled, isFalse);
+    expect(clearRequests, 1);
+    cacheCleared.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Cache cleared'), findsOneWidget);
+    expect(tester.widget<ListTile>(clearCache).enabled, isTrue);
+    expect(find.byType(SnackBar), findsNothing);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
     expect(find.widgetWithText(ListTile, 'Appearance & display'), findsNothing);
     expect(find.widgetWithText(ListTile, 'About & help'), findsNothing);
     final systemIcon = find.descendant(of: system, matching: find.byType(Icon));

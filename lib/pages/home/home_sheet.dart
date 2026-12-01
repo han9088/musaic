@@ -66,6 +66,7 @@ class HomeSheet extends StatefulWidget {
     this.prepareAudiusArtwork,
     this.language,
     this.manualRotation,
+    this.onClearCache,
     this.screensaverDelay,
     this.animatedCovers,
     this.curvedWall,
@@ -96,6 +97,7 @@ class HomeSheet extends StatefulWidget {
   final Future<void> Function(List<ProviderAlbum>)? prepareAudiusArtwork;
   final AppLanguagePreference? language;
   final ManualRotationPreference? manualRotation;
+  final Future<void> Function()? onClearCache;
   final ScreensaverDelayPreference? screensaverDelay;
   final AnimatedCoversPreference? animatedCovers;
   final CurvedWallController? curvedWall;
@@ -367,6 +369,7 @@ class _HomeSheetState extends State<HomeSheet> {
         AppearanceSettings(
           icons: widget.icons,
           manualRotation: widget.manualRotation,
+          onClearCache: widget.onClearCache,
         ),
       ),
       SettingsSection.keyboardShortcuts => (
@@ -479,8 +482,9 @@ class _HomeSheetState extends State<HomeSheet> {
   Future<void> _selectSource(Future<void> Function() select) async {
     if (_sourceSelectionPending || _xeroxChangePending) return;
     _sourceSelectionPending = true;
+    final dismissingPicker = _open;
     try {
-      if (_open) {
+      if (dismissingPicker) {
         final dismissed = Completer<void>();
         _sourceSheetDismissed = dismissed;
         DeskBottomSheet.of(context).dismiss();
@@ -493,6 +497,10 @@ class _HomeSheetState extends State<HomeSheet> {
         await select();
       } else {
         await onSourceSelection(select);
+      }
+      final problem = widget.sources?.problem.value;
+      if (mounted && dismissingPicker && problem != null) {
+        showMusicSourceProblem(context, problem);
       }
     } finally {
       _sourceSheetDismissed = null;

@@ -424,6 +424,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsLanguageNoResults => '未找到匹配的语言';
 
   @override
+  String get settingsClearCache => '清除缓存';
+
+  @override
+  String get settingsCacheCleared => '缓存已清除';
+
+  @override
+  String get settingsCacheClearFailed => '部分缓存清除失败，请重试。';
+
+  @override
   String get settingsShowLayoutSwitch => '显示布局切换按钮';
 
   @override

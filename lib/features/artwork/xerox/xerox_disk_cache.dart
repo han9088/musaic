@@ -16,6 +16,9 @@ class XeroxDiskCache implements XeroxDiskCacheStore {
   final XeroxDiskCacheStore _store;
 
   @override
+  Future<void> clear() => _store.clear();
+
+  @override
   Future<ui.Image?> read(String key) => _store.read(key);
 
   @override
@@ -27,6 +30,8 @@ class XeroxDiskCache implements XeroxDiskCacheStore {
 
 /// 封装或定义Xerox磁盘缓存存储相关类型与行为，负责专辑封面来源解析、图片解码、缓存及 Xerox 处理。
 abstract interface class XeroxDiskCacheStore {
+  Future<void> clear();
+
   /// 读取并恢复所需数据或资源，用于专辑封面来源解析、图片解码、缓存及 Xerox 处理。
   Future<ui.Image?> read(String key);
 

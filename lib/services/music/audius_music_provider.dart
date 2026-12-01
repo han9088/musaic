@@ -36,7 +36,7 @@ final class AudiusMusicProvider implements MusicProvider {
   final bool _usesNativeQueue;
   late final MusaicMusicQueue? _nativeQueue = _createNativeQueue();
   final _summaries = <String, ProviderAlbum>{};
-  final _details = <MusicReference, Future<ProviderAlbum>>{};
+  var _details = <MusicReference, Future<ProviderAlbum>>{};
   final _events = StreamController<MusicPlayback>.broadcast();
   final _subscriptions = <StreamSubscription<dynamic>>[];
   Future<void> _pending = Future.value();
@@ -57,6 +57,15 @@ final class AudiusMusicProvider implements MusicProvider {
     isBuffering: false,
     error: null,
   );
+
+  static Future<void> clearAudioCache() async {
+    if (!kIsWeb) await _audioCache.emptyCache();
+  }
+
+  void clearCatalogCache() {
+    _details = {};
+    _summaries.clear();
+  }
 
   @override
   String get id => providerId;
@@ -231,45 +240,47 @@ final class AudiusMusicProvider implements MusicProvider {
     return (await _sdk.users.getUser(id: reference.id)).data;
   }
 
-  Future<ProviderAlbum> _collection(MusicReference reference) =>
-      _details.putIfAbsent(reference, () async {
-        try {
-          final album = _summaries[reference.id];
-          if (reference.kind == MusicKind.album && album != null) {
-            if (album.tracks != null) return album;
-            final tracks = await _sdk.albums.getAlbumTracks(
-              albumId: reference.id,
-            );
-            _ensureOpen();
-            final songs = _mapSongs(tracks.data);
-            return (
-              reference: reference,
-              title: album.title,
-              artist: album.artist,
-              artworkUrl: album.artworkUrl,
-              trackCount: songs.length,
-              tracks: songs,
-            );
-          }
-          final response = await _sdk.playlists.getPlaylist(
-            playlistId: reference.id,
+  Future<ProviderAlbum> _collection(MusicReference reference) {
+    final details = _details;
+    return details.putIfAbsent(reference, () async {
+      try {
+        final album = _summaries[reference.id];
+        if (reference.kind == MusicKind.album && album != null) {
+          if (album.tracks != null) return album;
+          final tracks = await _sdk.albums.getAlbumTracks(
+            albumId: reference.id,
           );
-          final item = response.data;
-          if (item.id != reference.id ||
-              (item.isAlbum == true) != (reference.kind == MusicKind.album)) {
-            throw StateError('Unexpected Audius collection.');
-          }
-          final tracks = _hasFullTrackList(item)
-              ? item.tracks
-              : (await _sdk.playlists.getPlaylistTracks(playlistId: item.id))
-                    .data;
           _ensureOpen();
-          return _mapCollection(item, reference.kind, tracks: tracks);
-        } catch (_) {
-          _details.remove(reference);
-          rethrow;
+          final songs = _mapSongs(tracks.data);
+          return (
+            reference: reference,
+            title: album.title,
+            artist: album.artist,
+            artworkUrl: album.artworkUrl,
+            trackCount: songs.length,
+            tracks: songs,
+          );
         }
-      });
+        final response = await _sdk.playlists.getPlaylist(
+          playlistId: reference.id,
+        );
+        final item = response.data;
+        if (item.id != reference.id ||
+            (item.isAlbum == true) != (reference.kind == MusicKind.album)) {
+          throw StateError('Unexpected Audius collection.');
+        }
+        final tracks = _hasFullTrackList(item)
+            ? item.tracks
+            : (await _sdk.playlists.getPlaylistTracks(playlistId: item.id))
+                  .data;
+        _ensureOpen();
+        return _mapCollection(item, reference.kind, tracks: tracks);
+      } catch (_) {
+        details.remove(reference);
+        rethrow;
+      }
+    });
+  }
 
   ProviderAlbum _mapCollection(
     AudiusPlaylist item,

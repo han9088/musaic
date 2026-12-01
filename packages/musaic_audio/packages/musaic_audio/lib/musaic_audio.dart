@@ -1834,7 +1834,9 @@ class AudioPlayer {
   /// bundle.
   static Future<void> clearAssetCache() async {
     if (kIsWeb) return;
-    await for (var file in (await _getCacheDir()).list()) {
+    final directory = await _getCacheDir();
+    if (!await directory.exists()) return;
+    await for (var file in directory.list()) {
       await file.delete(recursive: true);
     }
   }

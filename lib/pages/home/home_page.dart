@@ -11,6 +11,7 @@ import '../../storage/settings/app_language_preference.dart';
 import '../../storage/settings/manual_rotation_preference.dart';
 import '../../storage/settings/screensaver_delay_preference.dart';
 import '../../services/album_haptics.dart';
+import '../../services/audio/musaic_audio_platform.dart';
 import '../../services/diagnostics/diagnostic_log.dart';
 import '../../services/mock_album_cache.dart';
 import '../../services/music/demo_music_provider.dart';
@@ -36,6 +37,7 @@ import '../../features/artwork/mode/artwork_mode_controller.dart';
 import '../../features/artwork/presentation/custom_artwork_menu.dart';
 import '../../features/artwork/presentation/xerox_palette.dart';
 import '../../features/artwork/presentation/album_color_family.dart';
+import '../../features/artwork/presentation/artwork_accent.dart';
 import '../../features/artwork/presentation/xerox_palette_picker.dart';
 import '../../features/artwork/xerox/xerox_visible_artwork_planner.dart';
 import '../../features/artwork/xerox/xerox_raster_cache.dart';
@@ -48,6 +50,7 @@ import '../../features/layout/album_layout_transition.dart';
 import '../../features/layout/layout_switch_overlay.dart';
 import '../../features/music/playback/screensaver/now_playing_screensaver.dart';
 import '../../ui/bottom_sheet/bottom_sheet.dart';
+import '../../ui/dialogs/app_notification.dart';
 import '../../ui/transitions/source_tile_motion.dart';
 import '../../features/music/transition/home_source_transition.dart';
 import '../../features/music/playback/album_playback.dart';
@@ -108,6 +111,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   );
   List<Map<String, dynamic>>? _catalog;
   bool _catalogLoadFailed = false;
+  Future<List<void>>? _cacheClearOperation;
 
   _HomeMusicSource get _currentSource => _sources.catalog.value == null
       ? _HomeMusicSource.mock
@@ -676,10 +680,10 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     });
     _playback.onError = () {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(AppLocalizations.of(context).musicPlaybackFailed),
-        ),
+      showAppNotification(
+        context,
+        message: AppLocalizations.of(context).musicPlaybackFailed,
+        type: AppNotificationType.error,
       );
     };
     final initialCatalog = _sources.catalog.value;
@@ -859,6 +863,23 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     );
   }
 
+  Future<void> _clearCaches() async {
+    if (_cacheClearOperation == null) ArtworkAccent.clearCache();
+    final operation = _cacheClearOperation ??= Future.wait([
+      ArtworkPipeline.instance.clearCaches(),
+      clearMusaicAudioCaches(),
+      _sources.clearCaches(),
+      _albumColors.clearCache(),
+    ]);
+    try {
+      await operation;
+    } finally {
+      if (identical(_cacheClearOperation, operation)) {
+        _cacheClearOperation = null;
+      }
+    }
+  }
+
   void _locatePlayingAlbum() {
     final catalog = _catalog;
     final viewport = _portraitSize;
@@ -1005,6 +1026,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
           prepareAudiusArtwork: _prepareAudiusArtwork,
           language: widget.language,
           manualRotation: _manualRotation,
+          onClearCache: _clearCaches,
           screensaverDelay: _screensaverDelay,
           animatedCovers: _animatedCovers,
           curvedWall: _curvedWall,

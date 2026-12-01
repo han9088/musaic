@@ -295,6 +295,14 @@ final class MusicIndex {
     ]),
   );
 
+  Future<void> clearAudiusCatalog() async {
+    await database.delete(
+      'settings',
+      where: 'key = ?',
+      whereArgs: [_audiusCatalogKey],
+    );
+  }
+
   Future<List<ProviderAlbum>> readAudiusCatalog() async {
     final value = await _readSetting(_audiusCatalogKey);
     if (value == null) return const [];

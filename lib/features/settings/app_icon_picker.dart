@@ -3,6 +3,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/generated/app_localizations.dart';
+import '../../ui/dialogs/app_notification.dart';
 import '../../services/app_icon_service.dart';
 import '../../services/diagnostics/diagnostic_log.dart';
 import '../../ui/theme/app_theme.dart';
@@ -23,14 +24,10 @@ class AppIconPicker extends StatefulWidget {
 class _AppIconPickerState extends State<AppIconPicker> {
   late Future<AppIconSnapshot> _loading = widget.icons.read();
   bool _changing = false;
-  bool _changeFailed = false;
 
   Future<void> _change(AppIconChoice choice) async {
     if (_changing) return;
-    setState(() {
-      _changing = true;
-      _changeFailed = false;
-    });
+    setState(() => _changing = true);
     try {
       await widget.icons.change(choice);
       diagnosticLog.record(DiagnosticEvent.appIconChanged);
@@ -47,7 +44,13 @@ class _AppIconPickerState extends State<AppIconPicker> {
         stack: stack,
       );
       debugPrint('App icon change failed: $error\n$stack');
-      if (mounted) setState(() => _changeFailed = true);
+      if (mounted) {
+        showAppNotification(
+          context,
+          message: AppLocalizations.of(context).appIconChangeFailed,
+          type: AppNotificationType.error,
+        );
+      }
     } finally {
       if (mounted) setState(() => _changing = false);
     }
@@ -190,17 +193,6 @@ class _AppIconPickerState extends State<AppIconPicker> {
             );
           },
         ),
-        if (_changeFailed)
-          Semantics(
-            liveRegion: true,
-            child: Padding(
-              padding: settingsItemPadding,
-              child: Text(
-                l10n.appIconChangeFailed,
-                style: const TextStyle(color: Colors.redAccent),
-              ),
-            ),
-          ),
       ],
     );
   }

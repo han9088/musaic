@@ -12,6 +12,9 @@ import '../model/artwork_identity.dart';
 import '../model/artwork_request.dart';
 import '../model/artwork_resource.dart';
 import '../source/artwork_resolver.dart';
+import '../source/artwork_network_provider_stub.dart'
+    if (dart.library.io) '../source/artwork_network_provider_io.dart'
+    as network_provider;
 import '../xerox/xerox_raster_cache.dart';
 import '../xerox/xerox_raster_request.dart';
 import 'artwork_lod_manager.dart';
@@ -108,6 +111,18 @@ class ArtworkPipeline {
   final XeroxBackgroundProcessor _backgroundProcessor;
   final Map<String, Future<ArtworkResource?>> _resolving = {};
   final _displayed = <_DisplayKey, _DisplayedArtwork>{};
+
+  Future<void> clearCaches() async {
+    _resolving.clear();
+    _displayed.clear();
+    final images = PaintingBinding.instance.imageCache;
+    images.clear();
+    images.clearLiveImages();
+    await Future.wait([
+      network_provider.clearNetworkArtworkCache(),
+      _rasterCache.clear(),
+    ]);
+  }
 
   _DisplayKey _displayKey(
     ArtworkRequest request,

@@ -19,6 +19,8 @@ class ArtworkAccent extends StatefulWidget {
     required this.child,
   });
 
+  static void clearCache() => _ArtworkAccentState._sampleCache.clear();
+
   final String? sourceKey;
   final ImageProvider<Object>? image;
   final Size? size;

@@ -20,6 +20,9 @@ class _MemoryXeroxDiskCache implements XeroxDiskCacheStore {
   final values = <String, Uint8List>{};
   final _written = <String, Completer<void>>{};
 
+  @override
+  Future<void> clear() async => values.clear();
+
   Future<void> written(String key) {
     if (values.containsKey(key)) return Future.value();
     return _written.putIfAbsent(key, Completer<void>.new).future;
@@ -221,6 +224,34 @@ void main() {
       expect(upgraded.key, target.key);
       expect(upgraded.image, isNot(same(previous.image)));
       upgraded.release();
+    },
+  );
+
+  test(
+    'clear waits for disk writes and releases only unleased images',
+    () async {
+      final disk = _SlowDiskCache();
+      final rasterizer = _FakeRasterizer();
+      final cache = XeroxRasterCache(rasterizer: rasterizer, diskCache: disk);
+      final request = _request('clear-while-rendering');
+      final visible = await cache.acquire(request);
+      await disk.started.future;
+
+      final clearing = cache.clear();
+      expect(cache.cachedEntries, 0);
+      expect(cache.cachedBytes, 0);
+      disk.resume.complete();
+      await clearing;
+      expect(disk.values, isEmpty);
+      visible.image.clone().dispose();
+
+      final next = await cache.acquire(request);
+      expect(rasterizer.calls, 2);
+      visible.release();
+      expect(cache.cachedEntries, 1);
+      expect(cache.cachedBytes, greaterThan(0));
+      await disk.written(request.key.diskCacheKey);
+      next.release();
     },
   );
 

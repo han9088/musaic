@@ -65,6 +65,16 @@ public class MainMethodCallHandler implements MethodCallHandler {
             result.success(new HashMap<String, Object>());
             break;
         }
+        case "clearStreamCache":
+            new Thread(() -> {
+                try {
+                    AudioPlayer.clearStreamCache(applicationContext);
+                    result.success(null);
+                } catch (RuntimeException error) {
+                    result.error("clearStreamCacheFailed", error.getMessage(), null);
+                }
+            }, "musaic-stream-cache-clear").start();
+            break;
         default:
             result.notImplemented();
             break;

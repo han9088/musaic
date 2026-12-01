@@ -9,13 +9,14 @@ import '../../../l10n/generated/app_localizations.dart';
 import '../../../services/music/directory_music_library.dart';
 import '../../../services/music/music_models.dart';
 import '../../../services/music/music_source_controller.dart';
+import '../../../ui/dialogs/app_notification.dart';
 import '../../../ui/theme/app_theme.dart';
 import '../../../ui/theme/app_typography.dart';
 import '../../../ui/widgets/app_selection_dot.dart';
 import '../../../ui/widgets/settings_section_heading.dart';
 
 /// 封装或定义音乐来源选择器相关类型与行为，负责音乐源、媒体库、播放及切换流程。
-class MusicSourcePicker extends StatelessWidget {
+class MusicSourcePicker extends StatefulWidget {
   const MusicSourcePicker({
     super.key,
     required this.sources,
@@ -29,8 +30,60 @@ class MusicSourcePicker extends StatelessWidget {
   final Future<void> Function(Future<void> Function())? onSourceSelection;
   final Future<void> Function(List<ProviderAlbum>)? prepareAudiusArtwork;
 
+  @override
+  State<MusicSourcePicker> createState() => _MusicSourcePickerState();
+}
+
+class _MusicSourcePickerState extends State<MusicSourcePicker> {
+  late void Function() _stopProblemListener;
+
+  MusicSourceController get sources => widget.sources;
+
+  @override
+  void initState() {
+    super.initState();
+    _watchProblems();
+  }
+
+  @override
+  void didUpdateWidget(covariant MusicSourcePicker oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.sources != sources) {
+      _stopProblemListener();
+      _watchProblems();
+    }
+  }
+
+  void _watchProblems() {
+    final source = sources;
+    MusicSourceProblem? previous;
+    _stopProblemListener = effect(() {
+      final folderFailed =
+          source.localSelected.value &&
+          source.directories?.state.value == DirectoryScanState.failed;
+      final problem =
+          source.problem.value ??
+          (folderFailed ? MusicSourceProblem.scanFailed : null);
+      if (problem == previous) return;
+      previous = problem;
+      if (problem == null) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && sources == source && previous == problem) {
+          showMusicSourceProblem(context, problem);
+        }
+      });
+      WidgetsBinding.instance.ensureVisualUpdate();
+    });
+  }
+
+  @override
+  void dispose() {
+    _stopProblemListener();
+    super.dispose();
+  }
+
   Future<void> _select(Future<void> Function() selection) =>
-      onSourceSelection?.call(selection) ?? selection();
+      widget.onSourceSelection?.call(selection) ?? selection();
 
   String _localMusicSummary(AppLocalizations l10n, List<ProviderAlbum> albums) {
     final singles = albums.where((album) => album.trackCount == 1).length;
@@ -63,11 +116,6 @@ class MusicSourcePicker extends StatelessWidget {
         final library = showLocal && localSelected ? sources.directories : null;
         final folderState = library?.state.value;
         final scanningFolders = folderState == DirectoryScanState.scanning;
-        final problem =
-            sources.problem.value ??
-            (folderState == DirectoryScanState.failed
-                ? MusicSourceProblem.scanFailed
-                : null);
         final demoSelected = albums == null;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -146,7 +194,7 @@ class MusicSourcePicker extends StatelessWidget {
               onTap: selectionBlocked || audiusSelected
                   ? null
                   : () => sources.selectAudius(
-                      prepareArtwork: prepareAudiusArtwork,
+                      prepareArtwork: widget.prepareAudiusArtwork,
                       transition: _select,
                     ),
             ),
@@ -255,25 +303,6 @@ class MusicSourcePicker extends StatelessWidget {
                     ),
               ],
             ],
-            if (problem != null)
-              Semantics(
-                liveRegion: true,
-                child: Padding(
-                  padding: settingsItemPadding,
-                  child: Text(switch (problem) {
-                    MusicSourceProblem.denied => l10n.musicSourceDenied,
-                    MusicSourceProblem.restricted => l10n.musicSourceRestricted,
-                    MusicSourceProblem.unavailable =>
-                      l10n.musicSourceUnavailable,
-                    MusicSourceProblem.scanFailed => l10n.musicSourceScanFailed,
-                    MusicSourceProblem.audiusUnavailable =>
-                      l10n.audiusUnavailable,
-                    MusicSourceProblem.audiusRateLimited =>
-                      l10n.audiusRateLimited,
-                    MusicSourceProblem.audiusEmpty => l10n.audiusEmpty,
-                  }, style: const TextStyle(color: Colors.white70)),
-                ),
-              ),
             SettingsSectionHeading(l10n.musicSourceDemoGroup),
             ListTile(
               key: const ValueKey('music-source-mock'),
@@ -291,7 +320,7 @@ class MusicSourcePicker extends StatelessWidget {
         );
       }
 
-      final switching = sourceSwitching;
+      final switching = widget.sourceSwitching;
       return switching == null
           ? buildPicker(false)
           : ValueListenableBuilder<bool>(
@@ -299,6 +328,23 @@ class MusicSourcePicker extends StatelessWidget {
               builder: (context, value, _) =>
                   SignalBuilder(builder: (_) => buildPicker(value)),
             );
+    },
+  );
+}
+
+void showMusicSourceProblem(BuildContext context, MusicSourceProblem problem) {
+  final l10n = AppLocalizations.of(context);
+  showAppNotification(
+    context,
+    type: AppNotificationType.error,
+    message: switch (problem) {
+      MusicSourceProblem.denied => l10n.musicSourceDenied,
+      MusicSourceProblem.restricted => l10n.musicSourceRestricted,
+      MusicSourceProblem.unavailable => l10n.musicSourceUnavailable,
+      MusicSourceProblem.scanFailed => l10n.musicSourceScanFailed,
+      MusicSourceProblem.audiusUnavailable => l10n.audiusUnavailable,
+      MusicSourceProblem.audiusRateLimited => l10n.audiusRateLimited,
+      MusicSourceProblem.audiusEmpty => l10n.audiusEmpty,
     },
   );
 }

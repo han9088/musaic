@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
@@ -5,6 +7,7 @@ import 'package:pub_semver/pub_semver.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../l10n/generated/app_localizations.dart';
+import '../../ui/dialogs/app_notification.dart';
 import '../../services/app_icon_service.dart';
 import '../../services/app_updates.dart';
 import '../../services/diagnostics/diagnostic_log.dart';
@@ -107,6 +110,7 @@ class _AboutSettingsState extends State<AboutSettings> {
     setState(() => _checking = true);
     final l10n = AppLocalizations.of(context);
     var available = false;
+    var type = AppNotificationType.info;
     String message;
     try {
       final latest = await widget.checkLatestRelease();
@@ -132,34 +136,31 @@ class _AboutSettingsState extends State<AboutSettings> {
     } catch (error) {
       diagnosticLog.record(DiagnosticEvent.updateCheckFailed, error: error);
       message = l10n.settingsUpdateFailed;
+      type = AppNotificationType.error;
     } finally {
       if (mounted) setState(() => _checking = false);
     }
     if (!mounted || ModalRoute.of(context)?.isCurrent == false) return;
+    showAppNotification(
+      context,
+      message: message,
+      type: type,
+      actionLabel: available ? l10n.settingsViewRelease : null,
+      onAction: available ? () => unawaited(_openRelease(l10n)) : null,
+    );
+  }
+
+  Future<void> _openRelease(AppLocalizations l10n) async {
+    try {
+      if (await launchUrl(musaicReleasesUrl)) return;
+    } catch (_) {
+      // Keep the release address available if launching fails.
+    }
+    if (!mounted) return;
     await _showAboutDialog(
       context,
-      l10n.settingsCheckUpdate,
-      Text(message),
-      action: available
-          ? Builder(
-              builder: (dialog) => TextButton(
-                onPressed: () async {
-                  try {
-                    if (await launchUrl(musaicReleasesUrl)) return;
-                  } catch (_) {
-                    // Keep the release address available if launching fails.
-                  }
-                  if (!dialog.mounted) return;
-                  await _showAboutDialog(
-                    dialog,
-                    l10n.settingsViewRelease,
-                    SelectableText(musaicReleasesUrl.toString()),
-                  );
-                },
-                child: Text(l10n.settingsViewRelease),
-              ),
-            )
-          : null,
+      l10n.settingsViewRelease,
+      SelectableText(musaicReleasesUrl.toString()),
     );
   }
 

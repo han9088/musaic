@@ -6,24 +6,56 @@ import 'package:signals_flutter/signals_flutter.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../services/app_icon_service.dart';
 import '../../storage/settings/manual_rotation_preference.dart';
+import '../../ui/dialogs/app_notification.dart';
 import 'app_icon_picker.dart';
 import 'fullscreen_control.dart';
 
-class AppearanceSettings extends StatelessWidget {
+class AppearanceSettings extends StatefulWidget {
   const AppearanceSettings({
     super.key,
     required this.icons,
     this.manualRotation,
+    this.onClearCache,
   });
 
   final AppIconService icons;
   final ManualRotationPreference? manualRotation;
+  final Future<void> Function()? onClearCache;
+
+  @override
+  State<AppearanceSettings> createState() => _AppearanceSettingsState();
+}
+
+class _AppearanceSettingsState extends State<AppearanceSettings> {
+  bool _clearingCache = false;
+
+  Future<void> _clearCache() async {
+    if (_clearingCache) return;
+    setState(() => _clearingCache = true);
+    var succeeded = false;
+    try {
+      await widget.onClearCache!();
+      succeeded = true;
+    } catch (error) {
+      debugPrint('Could not clear caches: $error');
+    }
+    if (!mounted) return;
+    setState(() => _clearingCache = false);
+    final l10n = AppLocalizations.of(context);
+    showAppNotification(
+      context,
+      message: succeeded
+          ? l10n.settingsCacheCleared
+          : l10n.settingsCacheClearFailed,
+      type: succeeded ? AppNotificationType.success : AppNotificationType.error,
+    );
+  }
 
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      if (manualRotation case final rotation?)
+      if (widget.manualRotation case final rotation?)
         SignalBuilder(
           builder: (context) => SwitchListTile(
             secondary: const Icon(
@@ -40,7 +72,20 @@ class AppearanceSettings extends StatelessWidget {
           ),
         ),
       if (kIsWeb) const FullscreenControl(),
-      AppIconPicker(icons: icons),
+      AppIconPicker(icons: widget.icons),
+      if (widget.onClearCache != null)
+        ListTile(
+          leading: const Icon(PhosphorIcons.trash),
+          title: Text(AppLocalizations.of(context).settingsClearCache),
+          trailing: _clearingCache
+              ? const SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : null,
+          enabled: !_clearingCache,
+          onTap: _clearingCache ? null : _clearCache,
+        ),
     ],
   );
 }

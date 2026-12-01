@@ -500,6 +500,11 @@ void main() {
       expect(restored.problem.value, isNull);
       await restored.selectMock();
       expect(await index.selectedSource(), MusicIndexSource.none);
+
+      await index.setAudiusSelected();
+      await index.clearAudiusCatalog();
+      expect(await index.readAudiusCatalog(), isEmpty);
+      expect(await index.selectedSource(), MusicIndexSource.audius);
     },
   );
 
@@ -617,6 +622,7 @@ void main() {
   testWidgets(
     'Audius picker shows loading and errors without dismissing on failure',
     (tester) async {
+      addTearDown(tester.pump);
       final failed = _Audius(error: TimeoutException('offline'))
         ..gate = Completer<void>();
       final ready = _Audius(items: [_Audius.sampleAlbum]);
@@ -700,6 +706,15 @@ void main() {
         find.text('Couldn’t load Audius. Check your connection and try again.'),
         findsOneWidget,
       );
+      expect(
+        find.descendant(
+          of: find.byType(MusicSourcePicker),
+          matching: find.text(
+            'Couldn’t load Audius. Check your connection and try again.',
+          ),
+        ),
+        findsNothing,
+      );
       expect(transitions, 0);
       expect(preparedAlbums, isEmpty);
 
@@ -719,6 +734,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.widget<ListTile>(row).selected, isTrue);
       expect(transitions, 1);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );

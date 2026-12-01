@@ -37,6 +37,9 @@ class _NoBackgroundProcessing extends XeroxBackgroundProcessor {
 }
 
 class _NoDisk implements XeroxDiskCacheStore {
+  @override
+  Future<void> clear() async {}
+
   int writes = 0;
 
   @override

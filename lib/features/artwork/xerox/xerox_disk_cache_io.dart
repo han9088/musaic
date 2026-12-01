@@ -21,6 +21,9 @@ class _IoXeroxDiskCacheStore implements XeroxDiskCacheStore {
   );
 
   @override
+  Future<void> clear() => _manager.emptyCache();
+
+  @override
   Future<ui.Image?> read(String key) async {
     final info = await _manager.getFileFromCache(key);
     if (info == null) return null;

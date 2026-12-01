@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../l10n/generated/app_localizations.dart';
+import '../../ui/dialogs/app_notification.dart';
 import '../../services/browser/fullscreen.dart';
 
 /// 封装或定义全屏control相关类型与行为，负责设置项展示与系统能力控制。
@@ -18,18 +19,20 @@ class FullscreenControl extends StatefulWidget {
 class _FullscreenControlState extends State<FullscreenControl> {
   final _fullscreen = BrowserFullscreen();
   bool _pending = false;
-  bool _failed = false;
 
   Future<void> _toggle() async {
     if (_pending) return;
-    setState(() {
-      _pending = true;
-      _failed = false;
-    });
+    setState(() => _pending = true);
     try {
       await _fullscreen.toggle();
     } catch (_) {
-      if (mounted) setState(() => _failed = true);
+      if (mounted) {
+        showAppNotification(
+          context,
+          message: AppLocalizations.of(context).fullscreenFailed,
+          type: AppNotificationType.error,
+        );
+      }
     } finally {
       if (mounted) setState(() => _pending = false);
     }
@@ -55,7 +58,6 @@ class _FullscreenControlState extends State<FullscreenControl> {
         title: Text(
           _fullscreen.active ? l10n.exitFullscreen : l10n.enterFullscreen,
         ),
-        subtitle: _failed ? Text(l10n.fullscreenFailed) : null,
       ),
     );
   }

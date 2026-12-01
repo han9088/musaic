@@ -107,7 +107,10 @@ class XeroxRasterCache {
   final Map<XeroxRasterKey, _PendingRaster> _pending = {};
   final List<_PendingRaster> _queue = [];
   final Set<XeroxRasterKey> _diskWriteQueue = {};
+  Future<void>? _diskWriter;
+  Future<void>? _clearing;
   bool _writingToDisk = false;
+  int _cacheGeneration = 0;
   int _nextSequence = 0;
 
   int _bytes = 0;
@@ -118,6 +121,24 @@ class XeroxRasterCache {
 
   /// 管理缓存写入、命中或失效过程，用于专辑封面来源解析、图片解码、缓存及 Xerox 处理。
   int get cachedEntries => _entries.length;
+
+  Future<void> clear() => _clearing ??= _clear().whenComplete(() {
+    _clearing = null;
+    _pump();
+  });
+
+  Future<void> _clear() async {
+    _cacheGeneration++;
+    _diskWriteQueue.clear();
+    for (final entry in _entries.values) {
+      if (entry.references == 0) entry.image.dispose();
+    }
+    _entries.clear();
+    _bytes = 0;
+
+    await _diskWriter;
+    await _diskCache.clear();
+  }
 
   bool refreshIfCached(XeroxRasterKey key) {
     final entry = _entries[key];
@@ -286,6 +307,11 @@ class XeroxRasterCache {
   /// 管理资源的获取、持有与释放，用于专辑封面来源解析、图片解码、缓存及 Xerox 处理。
   void _release(XeroxRasterKey key, _RasterEntry entry) {
     if (entry.references > 0) entry.references--;
+    if (!identical(_entries[key], entry)) {
+      // A cleared entry stays alive only for its outstanding display leases.
+      if (entry.references == 0) entry.image.dispose();
+      return;
+    }
     _touch(key, entry);
     _evict();
   }
@@ -318,6 +344,7 @@ class XeroxRasterCache {
 
   /// 启动队列中的高优先级任务，并维持 GPU Raster 并发上限。
   void _pump() {
+    if (_clearing != null) return;
     while (_activeJobs < maxConcurrentJobs && _queue.isNotEmpty) {
       final pending = _queue.removeAt(0);
       if (pending.waiters.isEmpty) {
@@ -360,7 +387,10 @@ class XeroxRasterCache {
     if (_diskWriteQueue.length > maxQueuedJobs) {
       _diskWriteQueue.remove(_diskWriteQueue.first);
     }
-    if (!_writingToDisk) unawaited(_writeToDisk());
+    if (!_writingToDisk) {
+      final writer = _diskWriter = _writeToDisk();
+      unawaited(writer);
+    }
   }
 
   Future<void> _writeToDisk() async {
@@ -414,6 +444,7 @@ class XeroxRasterCache {
   /// 执行当前模块中的rasterize操作，用于专辑封面来源解析、图片解码、缓存及 Xerox 处理。
   Future<void> _rasterize(_PendingRaster pending) async {
     final key = pending.request.key;
+    final generation = _cacheGeneration;
     try {
       final (image, needsWrite) = await _loadOrRasterize(pending.request);
       final activeWaiters = pending.waiters
@@ -428,8 +459,11 @@ class XeroxRasterCache {
       // 在完成任何等待者之前先统一预留资源租约。缓存占用可能暂时超过
       // 预算，但仍被租约固定的图片不能被释放。
       final entry = _RasterEntry(image)..references = activeWaiters.length;
-      _entries[key] = entry;
-      _bytes += entry.bytes;
+      final shouldCache = generation == _cacheGeneration;
+      if (shouldCache) {
+        _entries[key] = entry;
+        _bytes += entry.bytes;
+      }
 
       for (final waiter in activeWaiters) {
         waiter.completed = true;
@@ -438,7 +472,7 @@ class XeroxRasterCache {
         );
       }
       pending.waiters.clear();
-      if (needsWrite) _queueDiskWrite(key);
+      if (shouldCache && needsWrite) _queueDiskWrite(key);
     } catch (error, stack) {
       for (final waiter in pending.waiters.toList()) {
         if (waiter.cancelled) continue;
