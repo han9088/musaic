@@ -82,3 +82,13 @@ typedef MusicPlayback = ({
   bool isBuffering,
   Object? error,
 });
+
+typedef PlaybackCheckpoint = ({
+  String provider,
+  List<MusicReference> queue,
+  int index,
+  MusicReference track,
+  Duration position,
+  bool playing,
+  ProviderAlbum? collection,
+});

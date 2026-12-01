@@ -14,13 +14,10 @@ import 'music_provider.dart';
 import 'musaic_music_queue.dart';
 
 /// 封装或定义本地音乐提供器相关类型与行为，负责音乐源、媒体库、播放及切换流程。
-final class LocalMusicProvider implements MusicProvider {
-  LocalMusicProvider({
-    LocalMusicLibrary? library,
-    DirectoryMusicLibrary? directories,
-  }) : _systemLibrary = library ?? LocalMusicLibrary(),
-       _directories = directories,
-       _initialized = false;
+final class LocalMusicProvider implements RestorableMusicQueue {
+  LocalMusicProvider({LocalMusicLibrary? library, this._directories})
+    : _systemLibrary = library ?? LocalMusicLibrary(),
+      _initialized = false;
 
   LocalMusicProvider.folderOnly(DirectoryMusicLibrary directories)
     : _systemLibrary = null,
@@ -416,7 +413,7 @@ final class LocalMusicProvider implements MusicProvider {
   }
 
   /// 控制流程的开始、暂停、取消或结束，用于音乐源、媒体库、播放及切换流程。
-  Future<void> _start() async {
+  Future<void> _start({bool autoplay = true}) async {
     final player = _getPlayer();
     final cancelled = _loadingCancelled = Completer<void>();
     _generation++;
@@ -471,13 +468,19 @@ final class LocalMusicProvider implements MusicProvider {
       )) {
         return;
       }
-      if (_seekOnStart case final position?) {
+      final position = _seekOnStart;
+      if (position != null && position > Duration.zero) {
         if (!await step(player.seek(position))) return;
-        _seekOnStart = null;
       }
-      if (!await step(player.resume())) return;
+      _seekOnStart = null;
+      if (autoplay && !await step(player.resume())) return;
       _needsSource = false;
-      _emit(status: MusicPlaybackStatus.playing);
+      _emit(
+        status: autoplay
+            ? MusicPlaybackStatus.playing
+            : MusicPlaybackStatus.paused,
+        position: position,
+      );
     } catch (_) {
       try {
         await _releaseScopedAudio(player);
@@ -495,7 +498,29 @@ final class LocalMusicProvider implements MusicProvider {
   }
 
   @override
-  Future<void> play(List<MusicReference> items, {int startIndex = 0}) {
+  List<MusicReference> get sessionQueue => _nativeQueue?.sessionQueue ?? _queue;
+
+  @override
+  int get sessionIndex => _nativeQueue?.sessionIndex ?? _index;
+
+  @override
+  Future<void> restoreQueue(
+    List<MusicReference> songs, {
+    required int index,
+    required Duration position,
+    required bool autoplay,
+  }) => _play(songs, index, position: position, autoplay: autoplay);
+
+  @override
+  Future<void> play(List<MusicReference> items, {int startIndex = 0}) =>
+      _play(items, startIndex);
+
+  Future<void> _play(
+    List<MusicReference> items,
+    int startIndex, {
+    Duration? position,
+    bool autoplay = true,
+  }) {
     final snapshot = List<MusicReference>.of(items);
     return _command(() async {
       RangeError.checkValidIndex(startIndex, snapshot, 'startIndex');
@@ -510,13 +535,22 @@ final class LocalMusicProvider implements MusicProvider {
       }
       if (songs.isEmpty) throw ArgumentError('Empty local queue');
       if (_nativeQueue case final queue?) {
-        await queue.play(songs, first);
+        if (position == null) {
+          await queue.play(songs, first);
+        } else {
+          await queue.restore(
+            songs,
+            first,
+            position: position,
+            autoplay: autoplay,
+          );
+        }
         return;
       }
-      _seekOnStart = null;
-      _queue = songs;
+      _seekOnStart = position;
+      _queue = List.unmodifiable(songs);
       _index = first;
-      await _start();
+      await _start(autoplay: autoplay);
     }, interrupt: true);
   }
 

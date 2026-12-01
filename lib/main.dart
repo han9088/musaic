@@ -12,6 +12,7 @@ import 'app/app.dart';
 import 'features/settings/desktop_settings_window.dart';
 import 'services/diagnostics/diagnostic_log.dart';
 import 'storage/settings/app_language_preference.dart';
+import 'storage/session/app_session_store.dart';
 
 Future<void> main() async {
   DesktopSettingsWindow.enable();
@@ -44,6 +45,14 @@ Future<void> main() async {
     return onUnhandledError?.call(error, stack) ?? false;
   };
   GoogleFonts.config.allowRuntimeFetching = false;
-  final language = await AppLanguagePreference.load();
-  runApp(MusaicApp(initialLanguage: language));
+  final sessionStore = LocalAppSessionStore();
+  final language = AppLanguagePreference.load();
+  final session = sessionStore.read();
+  runApp(
+    MusaicApp(
+      initialLanguage: await language,
+      sessionStore: sessionStore,
+      initialSession: await session,
+    ),
+  );
 }

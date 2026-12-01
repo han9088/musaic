@@ -67,6 +67,8 @@ final class MusaicMusicQueue {
 
   bool get hasNext => _index + 1 < _items.length;
   bool get hasPrevious => _index > 0;
+  List<MusicReference> get sessionQueue => _items;
+  int get sessionIndex => _index;
 
   Future<void> _run(Future<void> Function() action) {
     final task = _pending.then((_) async {
@@ -315,6 +317,23 @@ final class MusaicMusicQueue {
     }
     _items = List.unmodifiable(items);
     await _load(index);
+  });
+
+  Future<void> restore(
+    List<MusicReference> items,
+    int index, {
+    required Duration position,
+    required bool autoplay,
+  }) => _run(() async {
+    RangeError.checkValidIndex(index, items);
+    _items = List.unmodifiable(items);
+    if (autoplay) {
+      await _load(index, position: position);
+    } else {
+      await _unload(releaseFocus: true);
+      _index = index;
+      _publish(MusicPlaybackStatus.paused, position: position);
+    }
   });
 
   Future<void> _load(int index, {Duration position = Duration.zero}) async {

@@ -10,6 +10,9 @@ import 'package:musaic/features/music/catalog/album_catalog_mapper.dart';
 import 'package:musaic/features/music/playback/album_playback.dart';
 import 'package:musaic/services/music/audius_music_provider.dart';
 import 'package:musaic/services/music/music_provider.dart';
+import 'package:musaic/storage/session/app_session_store.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 const _album = {
   'id': 'album-id',
@@ -83,6 +86,70 @@ final class _Player extends Fake implements AudioPlayer {
 }
 
 void main() {
+  for (final autoplay in [false, true]) {
+    test('restores a saved Audius queue with autoplay=$autoplay', () async {
+      final preferences = SharedPreferencesAsyncPlatform.instance;
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.empty();
+      addTearDown(() => SharedPreferencesAsyncPlatform.instance = preferences);
+      final client = MockClient((request) async {
+        switch (request.url.path) {
+          case '/v1/users/listener/library/tracks':
+            return _json([
+              for (final track in _tracks) {'item': track},
+            ]);
+          case '/v1/tracks/two/stream':
+            return _json('https://audio.example/two.mp3');
+          default:
+            fail('Unexpected URL: ${request.url}');
+        }
+      });
+      addTearDown(client.close);
+      AudiusMusicProvider create(_Player player) => AudiusMusicProvider(
+        sdk: AudiusSdk(httpClient: client),
+        createPlayer: () => player,
+      );
+      final first = create(_Player());
+      final original = AlbumPlayback()..bind(first, const []);
+      final favorites = await first.favoriteTracks('listener');
+      await original.playAudiusFavorites(favorites.items, 1, 'Favorites');
+      await first.seek(const Duration(seconds: 7));
+      if (!autoplay) await first.pause();
+      await Future<void>.delayed(Duration.zero);
+      await LocalAppSessionStore().write((
+        canvas: null,
+        playback: original.checkpoint!,
+      ));
+      original.dispose();
+      await first.dispose();
+
+      final player = _Player();
+      final next = create(player);
+      final restored = AlbumPlayback()..bind(next, const []);
+      addTearDown(next.dispose);
+      addTearDown(restored.dispose);
+      final snapshot = (await LocalAppSessionStore().read())!.playback!;
+      await restored.restore(snapshot);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(restored.currentTitle, 'Two');
+      expect(restored.title, 'Favorites');
+      expect(restored.currentPosition, const Duration(seconds: 7));
+      expect(restored.playing, autoplay);
+      expect(next.sessionIndex, 1);
+      expect(next.sessionQueue, [
+        _ref('one', MusicKind.song),
+        _ref('two', MusicKind.song),
+      ]);
+      expect(player.actions, [
+        'context',
+        'stop',
+        'seek:7',
+        if (autoplay) 'resume',
+      ]);
+    });
+  }
+
   test(
     'a favorites queue survives swapping back to the trending canvas',
     () async {

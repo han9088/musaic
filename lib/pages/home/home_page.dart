@@ -10,6 +10,7 @@ import 'package:signals_flutter/signals_flutter.dart';
 import '../../storage/settings/app_language_preference.dart';
 import '../../storage/settings/manual_rotation_preference.dart';
 import '../../storage/settings/screensaver_delay_preference.dart';
+import '../../storage/session/app_session_store.dart';
 import '../../services/album_haptics.dart';
 import '../../services/audio/musaic_audio_platform.dart';
 import '../../services/diagnostics/diagnostic_log.dart';
@@ -55,6 +56,7 @@ import '../../ui/transitions/source_tile_motion.dart';
 import '../../features/music/transition/home_source_transition.dart';
 import '../../features/music/playback/album_playback.dart';
 import '../../features/music/catalog/album_catalog_mapper.dart';
+import '../../features/session/session_checkpoint.dart';
 
 /// 封装或定义首页音乐来源相关类型与行为，负责页面状态组织与业务流程协调。
 enum _HomeMusicSource { mock, local, audius }
@@ -67,11 +69,15 @@ class HomePage extends StatefulWidget {
     this.sources,
     this.language,
     this.settingsWindow,
+    this.sessionStore,
+    this.initialSession,
   });
 
   final MusicSourceController? sources;
   final AppLanguagePreference? language;
   final DesktopSettingsWindow? settingsWindow;
+  final AppSessionStore? sessionStore;
+  final AppSession? initialSession;
 
   final MockAlbumCache albumCache;
 
@@ -83,6 +89,8 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   final _haptics = AlbumHaptics();
   final _playback = AlbumPlayback();
+  SessionCheckpoint? _session;
+  String? _initialFocusedAlbum;
   DemoMusicProvider? _demoPlayback;
   DesktopShortcuts? _desktopShortcuts;
   final _manualRotation = ManualRotationPreference();
@@ -143,6 +151,9 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     _HomeMusicSource source, {
     VoidCallback? retainColors,
   }) {
+    final focused = _landscape && source == _renderedSource
+        ? _focusedFlowAlbum
+        : null;
     if (retainColors == null) {
       _albumColors.retainAlbums(albums);
     } else {
@@ -154,6 +165,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     _renderedSource = source;
     _curvedWall.returnToFlat();
     _albumLayout.clear();
+    _restoreFlowFocus(albums, previous: focused);
   }
 
   void _bindPlayback(
@@ -167,6 +179,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
         : null;
     _demoPlayback = demo;
     _playback.bind(demo ?? provider, demo?.albums ?? sourceAlbums);
+    _session?.restorePlayback((demo ?? provider)?.id);
     unawaited(previous?.dispose());
   }
 
@@ -179,11 +192,16 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     }
     final sourceXeroxLeases = <XeroxRasterLease>[];
     _curvedWall.returnToFlat();
+    final previousProvider = _sources.provider;
     final previousCatalog = _sources.catalog.value;
     _sourceTransition.switching.value = true;
     try {
       await select();
       if (!mounted) return;
+      if (!identical(previousProvider, _sources.provider)) {
+        _session?.clearPlayback();
+        _initialFocusedAlbum = null;
+      }
       final source = _currentSource;
       final sourceAlbums = _sources.catalog.value;
       final target = await _readCatalog(sourceAlbums);
@@ -641,9 +659,63 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
           defaultTargetPlatform == TargetPlatform.iOS) &&
       MediaQuery.orientationOf(context) == Orientation.landscape;
 
+  CanvasCheckpoint _readCanvasCheckpoint() {
+    final matrix = _transform.value;
+    return (
+      scale: matrix.getColumn(0).length,
+      x: matrix.entry(0, 3),
+      y: matrix.entry(1, 3),
+      coverFlow: _manualLayout,
+      focusedAlbum: _landscape
+          ? _initialFocusedAlbum ?? _focusedFlowAlbum
+          : null,
+    );
+  }
+
+  String? _albumSessionId(Map<String, dynamic>? album) =>
+      (album?['id'] ?? album?['asset']) as String?;
+
+  String? get _focusedFlowAlbum {
+    final albums = _albumLayout.flowAlbums ?? _catalog;
+    if (albums == null || albums.isEmpty) return null;
+    return _albumSessionId(
+      albums[_albumLayout.flowPosition.round() % albums.length],
+    );
+  }
+
+  void _restoreFlowFocus(
+    List<Map<String, dynamic>>? albums, {
+    String? previous,
+  }) {
+    final saved = _initialFocusedAlbum ?? previous;
+    if (saved == null || albums == null || albums.isEmpty) return;
+    _initialFocusedAlbum = null;
+    final index = albums.indexWhere((album) => _albumSessionId(album) == saved);
+    if (index >= 0) _albumLayout.flowPosition = index.toDouble();
+  }
+
   @override
   void initState() {
     super.initState();
+    if (widget.initialSession?.canvas case final canvas?) {
+      final scale = canvas.scale.clamp(
+        AlbumCanvasViewport.minScale,
+        AlbumCanvasViewport.maxScale,
+      );
+      _transform.value = Matrix4.diagonal3Values(scale, scale, 1)
+        ..setEntry(0, 3, canvas.x)
+        ..setEntry(1, 3, canvas.y);
+      _manualLayout = canvas.coverFlow;
+      _initialFocusedAlbum = canvas.focusedAlbum;
+    }
+    if (widget.sessionStore case final store?) {
+      _session = SessionCheckpoint(
+        store: store,
+        initial: widget.initialSession,
+        playback: _playback,
+        readCanvas: _readCanvasCheckpoint,
+      );
+    }
     unawaited(_albumColors.restore());
     if (DesktopShortcuts.isAvailable) {
       _desktopShortcuts = DesktopShortcuts(_playback);
@@ -692,6 +764,8 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
         ? null
         : mapProviderAlbums(initialCatalog);
     _playback.bind(_sources.provider, initialCatalog);
+    _session?.restorePlayback(_sources.provider?.id);
+    _restoreFlowFocus(_catalog);
     List<ProviderAlbum>? lastCatalog = initialCatalog;
     _stopSourceListener = _sources.catalog.subscribe((albums) {
       if (!mounted || identical(albums, lastCatalog)) return;
@@ -926,6 +1000,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
 
   @override
   void dispose() {
+    _session?.dispose();
     _curvedWall.dispose();
     unawaited(_desktopShortcuts?.dispose());
     DesktopWallpaper.clearHandlers();
@@ -973,6 +1048,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
           _bindPlayback(albums, null);
           _catalog = albums;
           _renderedSource = source;
+          _restoreFlowFocus(albums);
         });
       }
     } catch (_) {
@@ -1058,6 +1134,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
             _manualLayout = !_landscape;
             _updateLayout(_manualLayout!);
           });
+          _session?.captureCanvas();
         },
         builder: (button, visible) => homeSheet(
           button == null ? null : (button: button, visible: visible),
@@ -1169,8 +1246,11 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
           initialTilt: _albumLayout.flowTilt,
           retainedLandscapeViewport: retainedLandscapeViewport,
           onMotionChanged: (position, tilt) {
+            final focusChanged =
+                _albumLayout.flowPosition.round() != position.round();
             _albumLayout.flowPosition = position;
             _albumLayout.flowTilt = tilt;
+            if (focusChanged) _session?.scheduleCanvasCapture();
           },
         ),
       );
@@ -1195,6 +1275,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
           _artworkMode.preparing ||
           _artworkMode.phase != null,
       onViewportSizeChanged: (size) => _portraitSize = size,
+      onViewportSettled: _session?.scheduleCanvasCapture,
       onTileSelected: (row, column) => setState(() {
         _albumLayout.selectedAlbum = (row, column);
         _interaction.pauseForSelection();

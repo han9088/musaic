@@ -14,6 +14,7 @@ import '../config/env.dart';
 import '../storage/music/audius_secure_session_store.dart';
 import '../storage/music/music_index.dart';
 import '../storage/music/custom_artwork_store.dart';
+import '../storage/session/app_session_store.dart';
 import '../storage/settings/app_language_preference.dart';
 import '../services/music/directory_music_library.dart';
 import '../services/music/audius_account.dart';
@@ -38,9 +39,16 @@ import 'bottom_sheet_host.dart';
 
 /// 封装musaic应用相关的类型与行为，负责应用装配、全局依赖与页面宿主。
 class MusaicApp extends StatefulWidget {
-  const MusaicApp({super.key, this.initialLanguage = AppLanguage.system});
+  const MusaicApp({
+    super.key,
+    this.initialLanguage = AppLanguage.system,
+    this.sessionStore,
+    this.initialSession,
+  });
 
   final AppLanguage initialLanguage;
+  final AppSessionStore? sessionStore;
+  final AppSession? initialSession;
 
   @override
   State<MusaicApp> createState() => _MusaicAppState();
@@ -203,6 +211,8 @@ class _MusaicAppState extends State<MusaicApp> {
             sources: _sources,
             language: _language,
             settingsWindow: settingsWindow,
+            sessionStore: widget.sessionStore,
+            initialSession: widget.initialSession,
           ),
         ),
       );

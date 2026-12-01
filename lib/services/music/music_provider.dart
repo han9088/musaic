@@ -4,6 +4,20 @@ import 'music_models.dart';
 
 export 'music_models.dart';
 
+/// A provider that can restore its resolved song queue at a saved position.
+abstract interface class RestorableMusicQueue implements MusicProvider {
+  /// An immutable view of the current resolved song queue.
+  List<MusicReference> get sessionQueue;
+  int get sessionIndex;
+
+  Future<void> restoreQueue(
+    List<MusicReference> songs, {
+    required int index,
+    required Duration position,
+    required bool autoplay,
+  });
+}
+
 /// 封装或定义音乐提供器相关类型与行为，负责音乐源、媒体库、播放及切换流程。
 abstract interface class MusicProvider {
   /// 执行当前模块中的id操作，用于音乐源、媒体库、播放及切换流程。

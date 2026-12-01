@@ -19,6 +19,7 @@ class AlbumPlayback extends ChangeNotifier {
   String? title;
   bool playing = false;
   VoidCallback? onError;
+  VoidCallback? onCheckpointChanged;
   MusicProvider? _provider;
   StreamSubscription<MusicPlayback>? _subscription;
   Map<String, ProviderAlbum> _albums = {};
@@ -77,6 +78,91 @@ class AlbumPlayback extends ChangeNotifier {
   Duration? get currentPosition {
     final state = _playbackState;
     return state?.currentItem == null ? null : state?.position;
+  }
+
+  bool get queueEnded =>
+      _playbackState?.status == MusicPlaybackStatus.completed;
+
+  PlaybackCheckpoint? get checkpoint {
+    final provider = _provider;
+    final state = _playbackState;
+    final track = state?.currentItem;
+    if (provider == null ||
+        provider is! RestorableMusicQueue ||
+        state == null ||
+        track == null ||
+        (!state.isPlaying && state.status != MusicPlaybackStatus.paused)) {
+      return null;
+    }
+    final queue = provider.sessionQueue;
+    final index = provider.sessionIndex;
+    if (index < 0 || index >= queue.length || queue[index] != track) {
+      return null;
+    }
+    return (
+      provider: provider.id,
+      queue: queue,
+      index: index,
+      track: track,
+      position: state.position,
+      playing: state.isPlaying,
+      collection: _playingAudiusAlbum,
+    );
+  }
+
+  Future<void> restore(PlaybackCheckpoint saved) async {
+    final provider = _provider;
+    if (provider == null ||
+        provider is! RestorableMusicQueue ||
+        saved.provider != provider.id ||
+        currentTrack != null ||
+        _busy) {
+      return;
+    }
+    final queue = provider is AudiusMusicProvider
+        ? saved.queue
+        : saved.queue.where(_tracks.containsKey).toList();
+    final index = provider is AudiusMusicProvider
+        ? saved.index
+        : saved.queue.take(saved.index).where(_tracks.containsKey).length;
+    if (index < 0 || index >= queue.length || queue[index] != saved.track) {
+      return;
+    }
+    final generation = _generation;
+    _busy = true;
+    try {
+      if (provider is AudiusMusicProvider && saved.collection != null) {
+        var collection = saved.collection!;
+        for (final album in _albums.values) {
+          if (album.reference == collection.reference) {
+            collection = (
+              reference: collection.reference,
+              title: album.title,
+              artist: album.artist,
+              artworkUrl: album.artworkUrl,
+              trackCount: collection.trackCount,
+              tracks: collection.tracks,
+            );
+            break;
+          }
+        }
+        _playAudiusAlbum(collection);
+      }
+      await provider.restoreQueue(
+        queue,
+        index: index,
+        position: saved.position,
+        autoplay: saved.playing,
+      );
+    } catch (error, stack) {
+      diagnosticLog.record(
+        DiagnosticEvent.playbackCommandFailed,
+        error: error,
+        stack: stack,
+      );
+    } finally {
+      if (generation == _generation) _busy = false;
+    }
   }
 
   String? get currentArtist {
@@ -160,8 +246,8 @@ class AlbumPlayback extends ChangeNotifier {
         for (final song in album.tracks ?? <ProviderSong>[])
           song.reference: (album: album, song: song),
     };
-    // A catalog change within Audius does not replace the active queue.
-    if (provider is AudiusMusicProvider && identical(provider, _provider)) {
+    // A catalog refresh does not replace a provider's active queue.
+    if (provider != null && identical(provider, _provider)) {
       return;
     }
     _generation++;
@@ -185,8 +271,20 @@ class AlbumPlayback extends ChangeNotifier {
         final trackChanged = currentTrack != state.currentItem;
         final bufferingChanged = buffering != state.isBuffering;
         final wasLoading = isLoading;
+        final previous = _playbackState;
         // Keep the seek position current without rebuilding on position ticks.
         _playbackState = state;
+        if (trackChanged ||
+            previous?.isPlaying != state.isPlaying ||
+            (previous?.status != state.status && queueEnded) ||
+            (state.status == MusicPlaybackStatus.paused &&
+                (previous?.status != state.status ||
+                    previous?.position != state.position)) ||
+            (previous != null &&
+                (previous.position - state.position).abs() >=
+                    const Duration(seconds: 3))) {
+          onCheckpointChanged?.call();
+        }
         final loading = isLoading;
         if (loading != wasLoading) {
           if (loading) {

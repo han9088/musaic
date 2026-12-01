@@ -1,16 +1,98 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:musaic/main.dart' as app;
+import 'package:musaic/app/app.dart';
+import 'package:musaic/storage/session/app_session_store.dart';
+import 'package:musaic/services/music/music_models.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:musaic/features/coverflow/album_coverflow.dart';
 import 'package:musaic/features/canvas/album_canvas.dart';
+import 'package:musaic/features/canvas/album_canvas_viewport.dart';
 import 'package:musaic/features/canvas/album_grid_snapshot.dart';
 import 'package:musaic/features/canvas/portrait_tilt.dart';
 import 'package:musaic/features/music/playback/album_play_button.dart';
 import 'package:musaic/features/music/playback/screensaver/now_playing_screensaver.dart';
 
 void main() {
+  testWidgets('restores the canvas and a paused demo track after reopening', (
+    tester,
+  ) async {
+    addTearDown(tester.pump);
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final preferences = SharedPreferencesAsyncPlatform.instance;
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+    addTearDown(() => SharedPreferencesAsyncPlatform.instance = preferences);
+    const directories = MethodChannel('com.deskbtm.muasic.query/directories');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(directories, (_) async => false);
+    addTearDown(() => messenger.setMockMethodCallHandler(directories, null));
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final store = LocalAppSessionStore();
+
+    TransformationController transform() => tester
+        .widget<InteractiveViewer>(find.byType(InteractiveViewer))
+        .transformationController!;
+    Future<void> open(AppSession? initial) async {
+      await tester.pumpWidget(
+        MusaicApp(sessionStore: store, initialSession: initial),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+    }
+
+    await open(null);
+    final lastView = Matrix4.diagonal3Values(1.65, 1.65, 1)
+      ..setEntry(0, 3, -168)
+      ..setEntry(1, 3, 73);
+    transform().value = lastView;
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    final saved = (await store.read())!;
+    expect(saved.canvas?.scale, closeTo(1.65, 0.0001));
+    const MusicReference track = (
+      provider: 'demo',
+      id: 'track_002_02',
+      kind: MusicKind.song,
+      source: MusicSource.catalog,
+      storefront: null,
+    );
+    await store.write((
+      canvas: saved.canvas,
+      playback: (
+        provider: 'demo',
+        queue: [track],
+        index: 0,
+        track: track,
+        position: const Duration(seconds: 17),
+        playing: false,
+        collection: null,
+      ),
+    ));
+    await open(await store.read());
+    expect(transform().value, lastView);
+    final viewport = tester.widget<AlbumCanvasViewport>(
+      find.byType(AlbumCanvasViewport),
+    );
+    expect(viewport.playback.currentTrack, track);
+    expect(viewport.playback.currentPosition, const Duration(seconds: 17));
+    expect(viewport.playback.playing, isFalse);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('Musaic starts with its own app title', (tester) async {
     addTearDown(tester.pump);
     const directories = MethodChannel('com.deskbtm.muasic.query/directories');

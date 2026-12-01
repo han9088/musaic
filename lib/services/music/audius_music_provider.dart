@@ -10,7 +10,7 @@ import '../audio/musaic_audio_platform.dart';
 import 'music_provider.dart';
 import 'musaic_music_queue.dart';
 
-final class AudiusMusicProvider implements MusicProvider {
+final class AudiusMusicProvider implements RestorableMusicQueue {
   AudiusMusicProvider({
     required this._sdk,
     AudioPlayer Function()? createPlayer,
@@ -531,7 +531,10 @@ final class AudiusMusicProvider implements MusicProvider {
     return player;
   }
 
-  Future<void> _start() async {
+  Future<void> _start({
+    Duration position = Duration.zero,
+    bool autoplay = true,
+  }) async {
     _revision++;
     _emit(status: MusicPlaybackStatus.loading, reset: true);
     try {
@@ -558,8 +561,14 @@ final class AudiusMusicProvider implements MusicProvider {
       _emit(status: MusicPlaybackStatus.buffering);
       await player.setSource(UrlSource(uri.toString()));
       _ensureOpen();
-      await player.resume();
-      _emit(status: MusicPlaybackStatus.playing);
+      if (position > Duration.zero) await player.seek(position);
+      if (autoplay) await player.resume();
+      _emit(
+        status: autoplay
+            ? MusicPlaybackStatus.playing
+            : MusicPlaybackStatus.paused,
+        position: position,
+      );
     } catch (error) {
       _emit(status: MusicPlaybackStatus.error, error: error);
       rethrow;
@@ -567,7 +576,29 @@ final class AudiusMusicProvider implements MusicProvider {
   }
 
   @override
-  Future<void> play(List<MusicReference> items, {int startIndex = 0}) {
+  List<MusicReference> get sessionQueue => _nativeQueue?.sessionQueue ?? _queue;
+
+  @override
+  int get sessionIndex => _nativeQueue?.sessionIndex ?? _index;
+
+  @override
+  Future<void> restoreQueue(
+    List<MusicReference> songs, {
+    required int index,
+    required Duration position,
+    required bool autoplay,
+  }) => _play(songs, index, position: position, autoplay: autoplay);
+
+  @override
+  Future<void> play(List<MusicReference> items, {int startIndex = 0}) =>
+      _play(items, startIndex);
+
+  Future<void> _play(
+    List<MusicReference> items,
+    int startIndex, {
+    Duration? position,
+    bool autoplay = true,
+  }) {
     final snapshot = List<MusicReference>.of(items);
     return _command(() async {
       RangeError.checkValidIndex(startIndex, snapshot, 'startIndex');
@@ -591,12 +622,21 @@ final class AudiusMusicProvider implements MusicProvider {
       }
       _ensureOpen();
       if (_nativeQueue case final player?) {
-        await player.play(queue, index);
+        if (position == null) {
+          await player.play(queue, index);
+        } else {
+          await player.restore(
+            queue,
+            index,
+            position: position,
+            autoplay: autoplay,
+          );
+        }
         return;
       }
-      _queue = queue;
+      _queue = List.unmodifiable(queue);
       _index = index;
-      await _start();
+      await _start(position: position ?? Duration.zero, autoplay: autoplay);
     }, interrupt: true);
   }
 

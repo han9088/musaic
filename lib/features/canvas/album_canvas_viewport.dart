@@ -55,9 +55,12 @@ class AlbumCanvasViewport extends StatefulWidget {
     this.artworkFamilyOf,
     this.tileMotionEnabled = false,
     this.curvedWall,
+    this.onViewportSettled,
   });
 
   static bool useWidgetGridForBenchmark = false;
+  static const minScale = 0.4;
+  static const maxScale = 2.5;
 
   final List<Map<String, dynamic>> albums;
   final HomeAlbumLayoutState layout;
@@ -69,6 +72,7 @@ class AlbumCanvasViewport extends StatefulWidget {
   final bool tileMotionEnabled;
   final CurvedWallController? curvedWall;
   final ValueChanged<Size> onViewportSizeChanged;
+  final VoidCallback? onViewportSettled;
   final void Function(int row, int column) onTileSelected;
   final Widget Function(int row, int column, Widget child) animateSourceTile;
   final void Function(Map<String, dynamic> album, Color accent)?
@@ -770,9 +774,10 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
                 onInteractionEnd: (details) {
                   interaction.interactionEnd(details);
                   _syncTileMotion();
+                  widget.onViewportSettled?.call();
                 },
-                minScale: 0.4,
-                maxScale: 2.5,
+                minScale: AlbumCanvasViewport.minScale,
+                maxScale: AlbumCanvasViewport.maxScale,
                 boundaryMargin: const EdgeInsets.all(double.infinity),
                 // Pan and zoom update the tile window without a layout callback.
                 child: batch != null && _lifts.isEmpty

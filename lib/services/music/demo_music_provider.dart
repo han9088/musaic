@@ -2,7 +2,7 @@ import 'music_provider.dart';
 import 'musaic_music_queue.dart';
 
 /// Both demo catalogs play the same bundled recording for each track.
-final class DemoMusicProvider implements MusicProvider {
+final class DemoMusicProvider implements RestorableMusicQueue {
   DemoMusicProvider(List<Map<String, dynamic>> catalog)
     : albums = [
         for (final item in catalog)
@@ -91,6 +91,20 @@ final class DemoMusicProvider implements MusicProvider {
 
   @override
   Stream<MusicPlayback> get playback => _queue.playback;
+
+  @override
+  List<MusicReference> get sessionQueue => _queue.sessionQueue;
+
+  @override
+  int get sessionIndex => _queue.sessionIndex;
+
+  @override
+  Future<void> restoreQueue(
+    List<MusicReference> songs, {
+    required int index,
+    required Duration position,
+    required bool autoplay,
+  }) => _queue.restore(songs, index, position: position, autoplay: autoplay);
 
   @override
   Future<void> play(List<MusicReference> items, {int startIndex = 0}) async {
