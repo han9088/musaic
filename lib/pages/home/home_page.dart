@@ -868,8 +868,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     final operation = _cacheClearOperation ??= Future.wait([
       ArtworkPipeline.instance.clearCaches(),
       clearMusaicAudioCaches(),
-      _sources.clearCaches(),
-      _albumColors.clearCache(),
+      _sources.clearMediaCaches(),
     ]);
     try {
       await operation;

@@ -5,8 +5,10 @@ import 'package:signals_flutter/signals_flutter.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../../services/app_icon_service.dart';
+import '../../services/cache_size.dart';
 import '../../storage/settings/manual_rotation_preference.dart';
 import '../../ui/dialogs/app_notification.dart';
+import '../../ui/formatters/format_byte_size.dart';
 import 'app_icon_picker.dart';
 import 'fullscreen_control.dart';
 
@@ -16,11 +18,13 @@ class AppearanceSettings extends StatefulWidget {
     required this.icons,
     this.manualRotation,
     this.onClearCache,
+    this.loadCacheSize = readCacheSize,
   });
 
   final AppIconService icons;
   final ManualRotationPreference? manualRotation;
   final Future<void> Function()? onClearCache;
+  final Future<int?> Function() loadCacheSize;
 
   @override
   State<AppearanceSettings> createState() => _AppearanceSettingsState();
@@ -28,6 +32,7 @@ class AppearanceSettings extends StatefulWidget {
 
 class _AppearanceSettingsState extends State<AppearanceSettings> {
   bool _clearingCache = false;
+  late Future<int?> _cacheSize = widget.loadCacheSize();
 
   Future<void> _clearCache() async {
     if (_clearingCache) return;
@@ -40,7 +45,10 @@ class _AppearanceSettingsState extends State<AppearanceSettings> {
       debugPrint('Could not clear caches: $error');
     }
     if (!mounted) return;
-    setState(() => _clearingCache = false);
+    setState(() {
+      _clearingCache = false;
+      _cacheSize = widget.loadCacheSize();
+    });
     final l10n = AppLocalizations.of(context);
     showAppNotification(
       context,
@@ -82,7 +90,16 @@ class _AppearanceSettingsState extends State<AppearanceSettings> {
                   dimension: 18,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : null,
+              : FutureBuilder<int?>(
+                  future: _cacheSize,
+                  builder: (context, snapshot) => Text(
+                    snapshot.connectionState == ConnectionState.done &&
+                            snapshot.data != null
+                        ? formatByteSize(snapshot.data!)
+                        : '—',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
           enabled: !_clearingCache,
           onTap: _clearingCache ? null : _clearCache,
         ),

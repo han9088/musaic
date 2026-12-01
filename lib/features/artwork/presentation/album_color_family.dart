@@ -28,7 +28,6 @@ class AlbumColorFamilyIndex extends ChangeNotifier {
   List<AlbumColorFamily> _families = const [];
   Map<String, AlbumColorFamily> _albumFamilies = const {};
   bool _restored = false;
-  int _cacheGeneration = 0;
   bool _rebuildScheduled = false;
   bool _writeScheduled = false;
 
@@ -37,10 +36,9 @@ class AlbumColorFamilyIndex extends ChangeNotifier {
   Future<void> restore() async {
     if (_restored) return;
     _restored = true;
-    final generation = _cacheGeneration;
     try {
       final raw = await SharedPreferencesAsync().getString(_storageKey);
-      if (raw == null || generation != _cacheGeneration) return;
+      if (raw == null) return;
       final decoded = jsonDecode(raw);
       if (decoded is! Map<String, dynamic>) return;
       for (final entry in decoded.entries) {
@@ -57,18 +55,6 @@ class AlbumColorFamilyIndex extends ChangeNotifier {
     } catch (error) {
       debugPrint('Could not restore album color index: $error');
     }
-  }
-
-  Future<void> clearCache() async {
-    _cacheGeneration++;
-    _restored = true;
-    _features.clear();
-    _scheduleRebuild();
-    final clear = _pendingWrite.then(
-      (_) => SharedPreferencesAsync().remove(_storageKey),
-    );
-    _pendingWrite = clear.then<void>((_) {}, onError: (Object _) {});
-    await clear;
   }
 
   void register(Map<String, dynamic> album, Color accent) {

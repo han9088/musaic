@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:musaic/features/settings/appearance_settings.dart';
 import 'package:musaic/features/settings/desktop_settings_window.dart';
 import 'package:musaic/l10n/generated/app_localizations.dart';
 import 'package:musaic/pages/home/home_sheet.dart';
@@ -28,6 +29,40 @@ void main() {
       buildNumber: '1',
       buildSignature: '',
     );
+  });
+
+  testWidgets('system settings refreshes the cache size after clearing', (
+    tester,
+  ) async {
+    var bytes = 27_400_000;
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: AppearanceSettings(
+            icons: const _Icons(),
+            loadCacheSize: () async => bytes,
+            onClearCache: () async => bytes = 0,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final row = find.widgetWithText(ListTile, 'Clear cache');
+    expect(
+      find.descendant(of: row, matching: find.text('27.4 MB')),
+      findsOneWidget,
+    );
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: row, matching: find.text('0 B')),
+      findsOneWidget,
+    );
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('desktop settings open directly in split navigation', (

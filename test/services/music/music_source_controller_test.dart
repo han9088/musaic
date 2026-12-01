@@ -1,6 +1,9 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:audius_sdk/audius_sdk.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:musaic/features/canvas/album_canvas_viewport.dart';
@@ -11,6 +14,7 @@ import 'package:musaic/services/mock_album_cache.dart';
 import 'package:musaic/services/music/directory_music_library.dart';
 import 'package:musaic/services/music/music_provider.dart';
 import 'package:musaic/services/music/music_source_controller.dart';
+import 'package:musaic/storage/music/audius_secure_session_store.dart';
 import 'package:musaic/storage/music/music_index.dart';
 import 'package:musaic/ui/theme/app_theme.dart';
 import 'package:musaic_query/musaic_query.dart';
@@ -469,6 +473,24 @@ void main() {
     () async {
       TestWidgetsFlutterBinding.ensureInitialized();
       sqfliteFfiInit();
+      final cache = await Directory.systemTemp.createTemp(
+        'musaic-media-cache-',
+      );
+      addTearDown(() => cache.delete(recursive: true));
+      const channel = MethodChannel('plugins.flutter.io/path_provider');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (_) async => cache.path);
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final oldFactory = databaseFactoryOrNull;
+      databaseFactory = databaseFactoryFfi;
+      await databaseFactory.setDatabasesPath(cache.path);
+      addTearDown(() => databaseFactory = oldFactory);
+      FlutterSecureStorage.setMockInitialValues({});
+      const session = AudiusSecureSessionStore();
+      await session.write('test-session');
+      addTearDown(session.clear);
+
       final index = await MusicIndex.open(
         factory: databaseFactoryFfi,
         path: inMemoryDatabasePath,
@@ -491,6 +513,10 @@ void main() {
       await first.selectAudius();
       expect(await index.selectedSource(), MusicIndexSource.audius);
       expect(await index.readAudiusCatalog(), [_Audius.sampleAlbum]);
+      await first.clearMediaCaches();
+      expect(await session.read(), 'test-session');
+      expect(await index.selectedSource(), MusicIndexSource.audius);
+      expect(await index.readAudiusCatalog(), [_Audius.sampleAlbum]);
       await first.dispose();
 
       await restored.attachDirectories(library);
@@ -500,11 +526,6 @@ void main() {
       expect(restored.problem.value, isNull);
       await restored.selectMock();
       expect(await index.selectedSource(), MusicIndexSource.none);
-
-      await index.setAudiusSelected();
-      await index.clearAudiusCatalog();
-      expect(await index.readAudiusCatalog(), isEmpty);
-      expect(await index.selectedSource(), MusicIndexSource.audius);
     },
   );
 
