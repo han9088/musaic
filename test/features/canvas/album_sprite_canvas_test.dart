@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:musaic/features/canvas/album_artwork_atlas.dart';
 import 'package:musaic/features/canvas/album_canvas_viewport.dart';
+import 'package:musaic/features/canvas/album_cover_entrance.dart';
 import 'package:musaic/features/canvas/album_grid_snapshot.dart';
 import 'package:musaic/features/canvas/album_sprite_canvas.dart';
 import 'package:musaic/features/canvas/canvas_drift.dart';
@@ -61,7 +62,7 @@ void main() {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 40)),
       );
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
     }
     expect(batched, findsOneWidget);
 
@@ -89,6 +90,102 @@ void main() {
     expect(batched, findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  testWidgets('a decoded cover grows from its center once', (tester) async {
+    final changes = <bool>[];
+    Future<void> show({required bool ready, bool animate = true}) =>
+        tester.pumpWidget(
+          Center(
+            child: AlbumCoverEntrance(
+              ready: ready,
+              animate: animate,
+              onMotionChanged: changes.add,
+              child: const SizedBox.square(
+                key: ValueKey('cover'),
+                dimension: albumGridExtent,
+              ),
+            ),
+          ),
+        );
+    final cover = find.byKey(const ValueKey('cover'));
+    final transform = find.byType(Transform);
+    double scale() => tester.widget<Transform>(transform).transform.entry(0, 0);
+
+    await show(ready: false);
+    expect(transform, findsNothing);
+    final center = tester.getCenter(cover);
+    await show(ready: true);
+    expect(scale(), 0.72);
+    expect(tester.getCenter(cover), center);
+    expect(changes, [true]);
+    await tester.pump(const Duration(milliseconds: 90));
+    final growing = scale();
+    expect(growing, inExclusiveRange(0.72, 1));
+    expect(tester.getCenter(cover), center);
+    await tester.pump(const Duration(milliseconds: 90));
+    expect(scale(), inExclusiveRange(growing, 1));
+    expect(tester.getCenter(cover), center);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(transform, findsNothing);
+    expect(changes, [true, false]);
+    await show(ready: true);
+    expect(transform, findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await show(ready: true, animate: false);
+    expect(transform, findsNothing);
+    expect(changes, [true, false]);
+  });
+
+  testWidgets('only late covers reveal independently after a source flip', (
+    tester,
+  ) async {
+    final motion = <(String, bool)>[];
+    final ready = <String>{};
+    var flipping = true;
+    Future<void> show() => tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Row(
+          children: [
+            for (final name in ['early', 'first', 'second'])
+              AlbumCoverEntrance(
+                key: ValueKey(name),
+                ready: ready.contains(name),
+                animate: !flipping,
+                onMotionChanged: (moving) => motion.add((name, moving)),
+                child: const SizedBox.square(dimension: albumGridExtent),
+              ),
+          ],
+        ),
+      ),
+    );
+
+    await show();
+    ready.add('early');
+    await show();
+    expect(motion, isEmpty);
+    flipping = false;
+    await show();
+    expect(motion, isEmpty);
+
+    ready.add('first');
+    await show();
+    expect(motion, [('first', true)]);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(motion, [('first', true), ('first', false)]);
+
+    ready.add('second');
+    await show();
+    expect(motion.last, ('second', true));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(motion, [
+      ('first', true),
+      ('first', false),
+      ('second', true),
+      ('second', false),
+    ]);
+  });
 
   testWidgets(
     'batched covers retain gestures, selected hit targets and semantics',

@@ -22,6 +22,7 @@ import '../music/catalog/album_track_list.dart';
 import '../music/playback/album_playback.dart';
 import 'album_artwork_atlas.dart';
 import 'album_canvas.dart';
+import 'album_cover_entrance.dart';
 import 'album_sprite_canvas.dart';
 import 'album_cover_popup.dart';
 import 'album_grid_snapshot.dart';
@@ -86,6 +87,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
   List<Object?>? _atlasInput;
   final _atlasGeneration = ValueNotifier(0);
   bool _atlasRequested = false;
+  int _risingCovers = 0;
   CanvasArtworkAtlas? _motionAtlas;
   Matrix4? _tiltProjection;
   Size _motionViewport = Size.zero;
@@ -460,7 +462,9 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
           return;
         }
         _readyAtlas = atlas;
-        _publishReadyAtlas();
+        // Give decoded widget covers a frame to start their entrances first.
+        await WidgetsBinding.instance.endOfFrame;
+        if (isCurrent()) _publishReadyAtlas();
       } catch (error) {
         // Keep the ordinary artwork pipeline in charge of unavailable covers.
         debugPrint('Album atlas could not be prepared: $error');
@@ -472,11 +476,19 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
     final ready = _readyAtlas;
     if (!mounted ||
         ready == null ||
+        _risingCovers != 0 ||
         widget.interaction.pressedPointers.isNotEmpty) {
       return;
     }
     _readyAtlas = null;
     setState(() => _atlas = ready);
+  }
+
+  void _coverMotionChanged(bool rising) {
+    _risingCovers += rising ? 1 : -1;
+    if (_risingCovers == 0 && _readyAtlas != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _publishReadyAtlas());
+    }
   }
 
   ArtworkIdentity? _artworkIdentityFor(Map<String, dynamic> album) {
@@ -565,6 +577,16 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
             xerox: widget.xerox,
             fixedResolution: albumCanvasArtworkResolution,
             semanticLabel: title,
+            originalFrameBuilder: (context, child, frame, synchronous) =>
+                AlbumCoverEntrance(
+                  ready: frame != null,
+                  animate:
+                      !widget.interactionBlocked &&
+                      !synchronous &&
+                      !MediaQuery.disableAnimationsOf(context),
+                  onMotionChanged: _coverMotionChanged,
+                  child: child,
+                ),
             placeholder:
                 asset.startsWith('media-store:') || asset.startsWith('local:')
                 ? const ArtworkPlaceholder.canvasTile()

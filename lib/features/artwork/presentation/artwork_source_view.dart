@@ -31,6 +31,7 @@ class ArtworkSourceView extends StatefulWidget {
     this.scale = 1,
     this.pipeline,
     this.accentBuilder,
+    this.originalFrameBuilder,
     this.prepareXerox = true,
   });
 
@@ -46,6 +47,7 @@ class ArtworkSourceView extends StatefulWidget {
   final double scale;
   final ArtworkPipeline? pipeline;
   final ArtworkAccentBuilder? accentBuilder;
+  final ImageFrameBuilder? originalFrameBuilder;
   final bool prepareXerox;
 
   @override
@@ -148,6 +150,7 @@ class _ArtworkSourceViewState extends State<ArtworkSourceView> {
       xerox: widget.xerox,
       placeholder: widget.placeholder,
       processedImage: processedImage,
+      originalFrameBuilder: widget.originalFrameBuilder,
     );
     return _compose(artwork, image: artwork);
   }

@@ -26,6 +26,7 @@ class ArtworkRenderer extends StatelessWidget {
     required this.xerox,
     required this.placeholder,
     this.processedImage,
+    this.originalFrameBuilder,
   });
 
   final ArtworkResource resource;
@@ -39,6 +40,7 @@ class ArtworkRenderer extends StatelessWidget {
   final bool xerox;
   final Widget placeholder;
   final ui.Image? processedImage;
+  final ImageFrameBuilder? originalFrameBuilder;
 
   ImageProvider<Object> get originalImageProvider =>
       _resize(plan.originalDecodeResolution);
@@ -65,10 +67,15 @@ class ArtworkRenderer extends StatelessWidget {
 
     return _originalImage(
       originalImageProvider,
-      frameBuilder: (context, child, frame, _) {
-        if (frame != null) return child;
-        final cached = _cachedOriginal(context);
-        return cached == null ? child : _originalImage(cached);
+      frameBuilder: (context, child, frame, synchronous) {
+        final cached = frame == null ? _cachedOriginal(context) : null;
+        if (cached != null) {
+          final fallback = _originalImage(cached);
+          return originalFrameBuilder?.call(context, fallback, 0, true) ??
+              fallback;
+        }
+        return originalFrameBuilder?.call(context, child, frame, synchronous) ??
+            child;
       },
     );
   }

@@ -28,6 +28,7 @@ Widget albumArtwork(
   ArtworkVersion? artworkVersion,
   Widget? placeholder,
   ArtworkAccentBuilder? accentBuilder,
+  ImageFrameBuilder? originalFrameBuilder,
   bool prepareXerox = true,
 }) {
   final fallback = previewResolution != null
@@ -60,6 +61,7 @@ Widget albumArtwork(
     xerox: xerox,
     scale: scale,
     accentBuilder: accentBuilder,
+    originalFrameBuilder: originalFrameBuilder,
     prepareXerox: prepareXerox,
   );
 
