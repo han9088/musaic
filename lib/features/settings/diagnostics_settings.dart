@@ -1,14 +1,17 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../../services/diagnostics/diagnostic_log.dart';
 import '../../services/diagnostics/diagnostic_report.dart';
+import '../../ui/dialogs/app_alert_dialog.dart';
 import '../../ui/dialogs/app_notification.dart';
-import '../../ui/theme/app_colors.dart';
+import '../../ui/theme/app_radius.dart';
 import '../../ui/theme/app_spacing.dart';
 import '../../ui/theme/app_theme.dart';
 import '../../ui/widgets/settings_section_heading.dart';
+import 'settings_bottom_action.dart';
 
 class DiagnosticsSettings extends StatefulWidget {
   const DiagnosticsSettings({super.key});
@@ -25,6 +28,29 @@ class _DiagnosticsSettingsState extends State<DiagnosticsSettings> {
   void dispose() {
     _description.dispose();
     super.dispose();
+  }
+
+  Future<void> _showReportContents() async {
+    final l10n = AppLocalizations.of(context);
+    FocusScope.of(context).unfocus();
+    await showAppDialog<void>(
+      context: context,
+      builder: (dialog) => AppAlertDialog(
+        title: Text(l10n.diagnosticsReportContents),
+        content: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(dialog).height * 0.5,
+          ),
+          child: SingleChildScrollView(child: Text(l10n.diagnosticsPrivacy)),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialog).pop(),
+            child: Text(MaterialLocalizations.of(dialog).closeButtonLabel),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _openReport({BuildContext? mailOrigin}) async {
@@ -87,15 +113,32 @@ class _DiagnosticsSettingsState extends State<DiagnosticsSettings> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    const descriptionBorder = OutlineInputBorder(
+      borderRadius: BorderRadius.all(Radius.circular(AppRadius.medium)),
+      borderSide: BorderSide(color: Colors.white24),
+    );
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: settingsItemPadding.add(const EdgeInsets.only(top: 16)),
+          padding: settingsItemPadding.copyWith(top: AppSpacing.sm),
           child: Text(
-            l10n.diagnosticsPrivacy,
-            style: const TextStyle(color: Colors.white70, height: 1.5),
+            l10n.diagnosticsReportIntro,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: Colors.white70,
+              height: 1.5,
+            ),
           ),
+        ),
+        ListTile(
+          title: Text(l10n.diagnosticsReportContents),
+          trailing: const Icon(
+            PhosphorIcons.caretRight,
+            size: settingsItemArrowSize,
+          ),
+          minTileHeight: 48,
+          onTap: _busy ? null : _showReportContents,
         ),
         SettingsSectionHeading(l10n.diagnosticsDescription),
         Padding(
@@ -107,7 +150,15 @@ class _DiagnosticsSettingsState extends State<DiagnosticsSettings> {
             textCapitalization: TextCapitalization.sentences,
             decoration: InputDecoration(
               hintText: l10n.diagnosticsDescriptionHint,
-              border: const OutlineInputBorder(),
+              hintMaxLines: 3,
+              hintStyle: const TextStyle(color: Colors.white60),
+              filled: true,
+              fillColor: Colors.white.withValues(alpha: 0.06),
+              contentPadding: const EdgeInsets.all(AppSpacing.sm),
+              enabledBorder: descriptionBorder,
+              focusedBorder: descriptionBorder.copyWith(
+                borderSide: const BorderSide(color: Colors.white70),
+              ),
             ),
           ),
         ),
@@ -122,55 +173,14 @@ class _DiagnosticsSettingsState extends State<DiagnosticsSettings> {
     return SliverMainAxisGroup(
       slivers: [
         SliverToBoxAdapter(child: content),
-        SliverFillRemaining(
-          hasScrollBody: false,
-          child: Align(
-            alignment: Alignment.bottomCenter,
-            child: Padding(
-              padding: settingsItemPadding.copyWith(
-                top: AppSpacing.sm,
-                bottom: AppSpacing.md,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    l10n.diagnosticsEmailSubtitle,
-                    style: const TextStyle(color: Colors.white60),
-                  ),
-                  const SizedBox(height: 12),
-                  Builder(
-                    builder: (origin) => FilledButton(
-                      onPressed: _busy
-                          ? null
-                          : () => _openReport(mailOrigin: origin),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: AppColors.settingsAccent,
-                        foregroundColor: Colors.white,
-                        disabledBackgroundColor: AppColors.settingsAccent
-                            .withValues(alpha: 0.45),
-                        disabledForegroundColor: Colors.white70,
-                        minimumSize: const Size.fromHeight(56),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 14,
-                        ),
-                        shape: const StadiumBorder(),
-                        textStyle: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      child: Text(
-                        l10n.diagnosticsEmail,
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+        SettingsBottomAction(
+          description: kIsWeb
+              ? l10n.diagnosticsShareSubtitle
+              : l10n.diagnosticsEmailSubtitle,
+          onPressed: _busy ? null : (origin) => _openReport(mailOrigin: origin),
+          child: Text(
+            kIsWeb ? l10n.diagnosticsShare : l10n.diagnosticsEmail,
+            textAlign: TextAlign.center,
           ),
         ),
       ],

@@ -1,1 +1,1 @@
-Future<int?> readCacheSize() async => null;
+Future<({int music, int artwork})?> readCacheSizes() async => null;

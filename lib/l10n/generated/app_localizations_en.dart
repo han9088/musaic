@@ -258,7 +258,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get usageGuideLayout =>
-      'In Appearance & display, turn on Show layout switcher. Tap the switcher to move between the album canvas and Cover Flow.';
+      'In Settings, open Music and turn on Show layout switcher. Tap the switcher to move between the album canvas and Cover Flow.';
 
   @override
   String get usageGuideCameraTitle => 'Camera background';
@@ -308,15 +308,22 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsDiagnostics => 'Troubleshooting';
 
   @override
-  String get diagnosticsPrivacy =>
-      'Musaic creates this report on your device. It includes recent app activity, your device model, and OS and app versions. It leaves out account details, device IDs, music data, photos, and local file paths. You can save and review it before sending.';
+  String get diagnosticsReportIntro =>
+      'The report is created on your device to help troubleshoot. It leaves out account details, music data, and local file paths.';
 
   @override
-  String get diagnosticsDescription => 'What happened? (optional)';
+  String get diagnosticsReportContents => 'What’s in the report?';
+
+  @override
+  String get diagnosticsPrivacy =>
+      'It includes recent app and playback events, plus your device model, system version, and Musaic version when available. It leaves out account details, device IDs, music data, photos, and local file paths.';
+
+  @override
+  String get diagnosticsDescription => 'Describe the issue (optional)';
 
   @override
   String get diagnosticsDescriptionHint =>
-      'Describe what happened and how to reproduce it.';
+      'What happened? If you can reproduce it, tell us how.';
 
   @override
   String get diagnosticsAttachment => 'Diagnostic log (.txt)';
@@ -335,7 +342,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get diagnosticsEmailSubtitle =>
-      'We’ll attach the log and add your description to the email.';
+      'You can export and review the report before sending it from your email app.';
+
+  @override
+  String get diagnosticsShare => 'Agree and share report';
+
+  @override
+  String get diagnosticsShareSubtitle =>
+      'You can export and review the report before deciding whether to share it.';
 
   @override
   String get diagnosticsEmailSubject => 'Musaic feedback';
@@ -446,7 +460,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsMusic => 'Music';
 
   @override
+  String get settingsAlbums => 'Albums';
+
+  @override
+  String get settingsOrganizeAlbumsByColor => 'Organize albums by color';
+
+  @override
   String get settingsAnimatedCovers => 'Animated Covers';
+
+  @override
+  String get settingsScreensaver => 'Screensaver';
 
   @override
   String get settingsScreensaverEnabled => 'Enable screensaver';
@@ -473,6 +496,21 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsLanguageNoResults => 'No languages found';
+
+  @override
+  String get settingsCacheManagement => 'Cache management';
+
+  @override
+  String get settingsCacheTotal => 'Total cache';
+
+  @override
+  String get settingsMusicCache => 'Music cache';
+
+  @override
+  String get settingsArtworkCache => 'Image cache';
+
+  @override
+  String get settingsClearAllCaches => 'Clear all caches';
 
   @override
   String get settingsClearCache => 'Clear cache';

@@ -8,7 +8,6 @@ import '../../services/app_icon_service.dart';
 import '../../services/diagnostics/diagnostic_log.dart';
 import '../../ui/theme/app_theme.dart';
 import '../../ui/widgets/app_selection_dot.dart';
-import '../../ui/widgets/settings_section_heading.dart';
 
 /// 封装或定义应用图标选择器相关类型与行为，负责设置项展示与系统能力控制。
 class AppIconPicker extends StatefulWidget {
@@ -59,141 +58,127 @@ class _AppIconPickerState extends State<AppIconPicker> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SettingsSectionHeading(l10n.appIcon),
-        FutureBuilder<AppIconSnapshot>(
-          future: _loading,
-          builder: (context, snapshot) {
-            if (snapshot.connectionState != ConnectionState.done) {
-              return const Center(
-                child: CircularProgressIndicator(color: Colors.white),
-              );
-            }
-            if (snapshot.hasError) {
-              return Column(
-                children: [
-                  Padding(
-                    padding: settingsItemPadding,
-                    child: Text(
-                      l10n.appIconLoadFailed,
-                      style: const TextStyle(color: Colors.white70),
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () {
-                      final loading = widget.icons.read();
-                      setState(() {
-                        _loading = loading;
-                      });
-                    },
-                    child: Text(
-                      l10n.retry,
-                      style: const TextStyle(color: Colors.white),
-                    ),
-                  ),
-                ],
-              );
-            }
-            final state = snapshot.requireData;
-            if (!state.supported) {
-              return Padding(
+    return FutureBuilder<AppIconSnapshot>(
+      future: _loading,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Center(
+            child: CircularProgressIndicator(color: Colors.white),
+          );
+        }
+        if (snapshot.hasError) {
+          return Column(
+            children: [
+              Padding(
                 padding: settingsItemPadding,
                 child: Text(
-                  l10n.appIconUnsupported,
+                  l10n.appIconLoadFailed,
                   style: const TextStyle(color: Colors.white70),
                 ),
-              );
-            }
-            return Column(
-              children: [
-                Padding(
-                  padding: settingsItemPadding.copyWith(top: 8),
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      const spacing = 8.0;
-                      const minTileWidth = 100.0;
-                      const line = BorderSide(
-                        color: Color(0x33FFFFFF),
-                        width: 0.5,
-                      );
-                      final width = constraints.maxWidth;
-                      final columns =
-                          ((width + spacing) / (minTileWidth + spacing))
-                              .floor()
-                              .clamp(1, AppIconChoice.values.length);
-                      final tileWidth =
-                          (width - (columns - 1) * spacing) / columns;
-                      final tiles = [
-                        for (final choice in widget.icons.choices)
-                          _AppIconTile(
-                            key: ValueKey('app-icon-${choice.name}'),
-                            choice: choice,
-                            selected: choice == state.current,
-                            onTap: _changing || choice == state.current
-                                ? null
-                                : () => _change(choice),
-                          ),
-                      ];
-                      final edgeWidth = FixedColumnWidth(
-                        tileWidth + spacing / 2,
-                      );
-                      return Table(
-                        defaultVerticalAlignment:
-                            TableCellVerticalAlignment.middle,
-                        border: const TableBorder(
-                          top: line,
-                          right: line,
-                          bottom: line,
-                          left: line,
-                          horizontalInside: line,
-                          verticalInside: line,
-                        ),
-                        columnWidths: {
-                          if (columns > 1) ...{
-                            0: edgeWidth,
-                            columns - 1: edgeWidth,
-                          },
-                        },
-                        children: [
-                          for (
-                            var first = 0;
-                            first < tiles.length;
-                            first += columns
-                          )
-                            TableRow(
-                              children: [
-                                for (var column = 0; column < columns; column++)
-                                  if (first + column < tiles.length)
-                                    Padding(
-                                      padding: EdgeInsets.only(
-                                        left: column == 0 ? 0 : spacing / 2,
-                                        right: column == columns - 1
-                                            ? 0
-                                            : spacing / 2,
-                                      ),
-                                      child: tiles[first + column],
-                                    )
-                                  else
-                                    const SizedBox.shrink(),
-                              ],
-                            ),
-                        ],
-                      );
-                    },
-                  ),
+              ),
+              TextButton(
+                onPressed: () {
+                  final loading = widget.icons.read();
+                  setState(() {
+                    _loading = loading;
+                  });
+                },
+                child: Text(
+                  l10n.retry,
+                  style: const TextStyle(color: Colors.white),
                 ),
-                if (_changing)
-                  const Padding(
-                    padding: settingsItemPadding,
-                    child: LinearProgressIndicator(color: Colors.white),
-                  ),
-              ],
-            );
-          },
-        ),
-      ],
+              ),
+            ],
+          );
+        }
+        final state = snapshot.requireData;
+        if (!state.supported) {
+          return Padding(
+            padding: settingsItemPadding,
+            child: Text(
+              l10n.appIconUnsupported,
+              style: const TextStyle(color: Colors.white70),
+            ),
+          );
+        }
+        return Column(
+          children: [
+            Padding(
+              padding: settingsItemPadding.copyWith(top: 8),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  const spacing = 8.0;
+                  const minTileWidth = 100.0;
+                  const line = BorderSide(color: Color(0x33FFFFFF), width: 0.5);
+                  final width = constraints.maxWidth;
+                  final columns = ((width + spacing) / (minTileWidth + spacing))
+                      .floor()
+                      .clamp(1, AppIconChoice.values.length);
+                  final tileWidth = (width - (columns - 1) * spacing) / columns;
+                  final tiles = [
+                    for (final choice in widget.icons.choices)
+                      _AppIconTile(
+                        key: ValueKey('app-icon-${choice.name}'),
+                        choice: choice,
+                        selected: choice == state.current,
+                        onTap: _changing || choice == state.current
+                            ? null
+                            : () => _change(choice),
+                      ),
+                  ];
+                  final edgeWidth = FixedColumnWidth(tileWidth + spacing / 2);
+                  return Table(
+                    defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+                    border: const TableBorder(
+                      top: line,
+                      right: line,
+                      bottom: line,
+                      left: line,
+                      horizontalInside: line,
+                      verticalInside: line,
+                    ),
+                    columnWidths: {
+                      if (columns > 1) ...{
+                        0: edgeWidth,
+                        columns - 1: edgeWidth,
+                      },
+                    },
+                    children: [
+                      for (
+                        var first = 0;
+                        first < tiles.length;
+                        first += columns
+                      )
+                        TableRow(
+                          children: [
+                            for (var column = 0; column < columns; column++)
+                              if (first + column < tiles.length)
+                                Padding(
+                                  padding: EdgeInsets.only(
+                                    left: column == 0 ? 0 : spacing / 2,
+                                    right: column == columns - 1
+                                        ? 0
+                                        : spacing / 2,
+                                  ),
+                                  child: tiles[first + column],
+                                )
+                              else
+                                const SizedBox.shrink(),
+                          ],
+                        ),
+                    ],
+                  );
+                },
+              ),
+            ),
+            if (_changing)
+              const Padding(
+                padding: settingsItemPadding,
+                child: LinearProgressIndicator(color: Colors.white),
+              ),
+          ],
+        );
+      },
     );
   }
 }

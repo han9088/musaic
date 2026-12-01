@@ -2,15 +2,17 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:musaic/features/settings/appearance_settings.dart';
+import 'package:musaic/features/settings/cache_management_settings.dart';
 import 'package:musaic/features/settings/desktop_settings_window.dart';
 import 'package:musaic/l10n/generated/app_localizations.dart';
 import 'package:musaic/pages/home/home_sheet.dart';
 import 'package:musaic/pages/settings/settings_page.dart';
 import 'package:musaic/services/app_icon_service.dart';
+import 'package:musaic/services/cache_size.dart';
 import 'package:musaic/services/music/music_source_controller.dart';
 import 'package:musaic/storage/settings/app_language_preference.dart';
 import 'package:musaic/ui/dialogs/app_alert_dialog.dart';
+import 'package:musaic/ui/theme/app_theme.dart';
 import 'package:musaic/ui/widgets/app_navigation_back_button.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
@@ -31,36 +33,69 @@ void main() {
     );
   });
 
-  testWidgets('system settings refreshes the cache size after clearing', (
+  testWidgets('cache management shows and refreshes the cache size', (
     tester,
   ) async {
-    var bytes = 27_400_000;
+    var music = 27_400_000;
+    var artwork = 12_000_000;
+    final requests = <Set<CacheKind>>[];
     await tester.pumpWidget(
       MaterialApp(
         locale: const Locale('en'),
+        theme: buildSettingsContentTheme(ThemeData.light()),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(
-          body: AppearanceSettings(
-            icons: const _Icons(),
-            loadCacheSize: () async => bytes,
-            onClearCache: () async => bytes = 0,
+          body: CustomScrollView(
+            slivers: [
+              CacheManagementSettings(
+                loadCacheSizes: () async => (music: music, artwork: artwork),
+                onClearCache: (kinds) async {
+                  requests.add(kinds);
+                  if (kinds.contains(CacheKind.music)) music = 0;
+                  if (kinds.contains(CacheKind.artwork)) artwork = 0;
+                },
+              ),
+            ],
           ),
         ),
       ),
     );
     await tester.pumpAndSettle();
-    final row = find.widgetWithText(ListTile, 'Clear cache');
-    expect(
-      find.descendant(of: row, matching: find.text('27.4 MB')),
-      findsOneWidget,
-    );
-    await tester.tap(row);
+    final row = find.widgetWithText(CheckboxListTile, 'Music cache');
+    final artworkRow = find.widgetWithText(CheckboxListTile, 'Image cache');
+    final size = find.descendant(of: row, matching: find.text('27.4 MB'));
+    expect(size, findsOneWidget);
+    final text = find.descendant(of: size, matching: find.byType(RichText));
+    expect(tester.widget<RichText>(text).text.style?.color, Colors.white);
+    expect(find.text('39.4 MB'), findsOneWidget);
+    expect(find.byType(FilledButton), findsOneWidget);
+
+    await tester.tap(artworkRow);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Clear cache'));
     await tester.pumpAndSettle();
     expect(
       find.descendant(of: row, matching: find.text('0 B')),
       findsOneWidget,
     );
+    expect(find.text('12 MB'), findsNWidgets(2));
+    expect(requests, [
+      {CacheKind.music},
+    ]);
+
+    await tester.tap(row);
+    await tester.tap(artworkRow);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Clear cache'));
+    await tester.pumpAndSettle();
+    expect(requests.last, {CacheKind.artwork});
+
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Clear all caches'));
+    await tester.pumpAndSettle();
+    expect(requests.last, {CacheKind.music, CacheKind.artwork});
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
   });
@@ -97,7 +132,7 @@ void main() {
             sources: sources,
             language: language,
             xeroxEnabled: xeroxEnabled,
-            onClearCache: () {
+            onClearCache: (_) {
               clearRequests++;
               return cacheCleared.future;
             },
@@ -144,41 +179,66 @@ void main() {
     final appearance = find.text('Appearance & display');
     final aboutAndHelp = find.text('About & help');
     final xerox = find.byKey(const ValueKey('xerox-toggle'));
-    final system = find.widgetWithText(ListTile, 'System');
+    final system = find.text('System');
+    final appIcon = find.widgetWithText(ListTile, 'App icon');
     final details = find.byType(SettingsPage);
     final languageRow = find.widgetWithText(ListTile, 'Language');
-    expect(tester.widget<ListTile>(system).selected, isTrue);
-    expect(tester.widget<SettingsPage>(details).title, 'System');
-    final clearCache = find.widgetWithText(ListTile, 'Clear cache');
+    expect(tester.widget<ListTile>(appIcon).selected, isTrue);
+    expect(tester.widget<SettingsPage>(details).title, 'App icon');
+    expect(
+      find.descendant(of: details, matching: find.text('App icon')),
+      findsOneWidget,
+    );
+    final cacheManagement = find.widgetWithText(ListTile, 'Cache management');
+    final clearCache = find.widgetWithText(FilledButton, 'Clear all caches');
+    expect(clearCache, findsNothing);
+    expect(
+      find.descendant(of: sidebar, matching: cacheManagement),
+      findsOneWidget,
+    );
+    expect(
+      tester.getTopLeft(system).dy,
+      lessThan(tester.getTopLeft(cacheManagement).dy),
+    );
+    await tester.tap(cacheManagement);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SettingsPage>(details).title, 'Cache management');
     expect(find.descendant(of: details, matching: clearCache), findsOneWidget);
     await tester.tap(clearCache);
     await tester.pump();
-    expect(tester.widget<ListTile>(clearCache).enabled, isFalse);
+    expect(
+      tester.widget<FilledButton>(find.byType(FilledButton)).enabled,
+      isFalse,
+    );
     expect(clearRequests, 1);
     cacheCleared.complete();
     await tester.pumpAndSettle();
     expect(find.text('Cache cleared'), findsOneWidget);
-    expect(tester.widget<ListTile>(clearCache).enabled, isTrue);
+    expect(tester.widget<FilledButton>(clearCache).enabled, isTrue);
     expect(find.byType(SnackBar), findsNothing);
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
     expect(find.widgetWithText(ListTile, 'Appearance & display'), findsNothing);
     expect(find.widgetWithText(ListTile, 'About & help'), findsNothing);
-    final systemIcon = find.descendant(of: system, matching: find.byType(Icon));
-    final iconLeft = tester.getTopLeft(systemIcon).dx;
+    final sidebarIcon = find.descendant(
+      of: appIcon,
+      matching: find.byType(Icon),
+    );
+    final iconLeft = tester.getTopLeft(sidebarIcon).dx;
     final xeroxLabel = find.descendant(of: xerox, matching: find.text('Xerox'));
     expect(tester.getTopLeft(appearance).dx, iconLeft);
+    expect(tester.getTopLeft(system).dx, iconLeft);
     expect(tester.getTopLeft(aboutAndHelp).dx, iconLeft);
     expect(tester.getTopLeft(xeroxLabel).dx, iconLeft);
     expect(find.descendant(of: sidebar, matching: languageRow), findsOneWidget);
     expect(find.descendant(of: details, matching: languageRow), findsNothing);
     expect(
       tester.getTopLeft(languageRow).dy,
-      greaterThan(tester.getTopLeft(system).dy),
+      greaterThan(tester.getTopLeft(appIcon).dy),
     );
     expect(
       tester.getTopLeft(languageRow).dy,
-      lessThan(tester.getTopLeft(aboutAndHelp).dy),
+      lessThan(tester.getTopLeft(system).dy),
     );
     await tester.tap(languageRow);
     await tester.pumpAndSettle();
@@ -198,7 +258,7 @@ void main() {
       find.descendant(of: sidebar, matching: find.text('Test Xerox palette')),
       findsOneWidget,
     );
-    expect(tester.widget<SettingsPage>(details).title, 'System');
+    expect(tester.widget<SettingsPage>(details).title, 'Cache management');
 
     final source = find.widgetWithText(ListTile, 'Music source');
     await tester.tap(source);

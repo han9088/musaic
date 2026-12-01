@@ -296,9 +296,9 @@ void main() {
         await tester.pump(const Duration(seconds: 1));
         expect(sheet.isPresented, isTrue);
         expect(find.byType(TabBar), findsNothing);
-        final system = find.widgetWithText(ListTile, 'System');
-        await tester.ensureVisible(system);
-        await tester.tap(system);
+        final music = find.widgetWithText(ListTile, 'Music');
+        await tester.ensureVisible(music);
+        await tester.tap(music);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 450));
         final tile = find.widgetWithText(
@@ -310,6 +310,7 @@ void main() {
           findsOneWidget,
         );
         expect(tester.widget<SwitchListTile>(tile).value, !enabled);
+        expect(tester.widget<SwitchListTile>(tile).secondary, isNull);
         await tester.tap(tile);
         await tester.pump();
         expect(tester.widget<SwitchListTile>(tile).value, enabled);

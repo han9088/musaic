@@ -9,6 +9,7 @@ import '../../../storage/settings/animated_covers_preference.dart';
 import '../../../storage/settings/screensaver_delay_preference.dart';
 import '../../../ui/theme/app_theme.dart';
 import '../../../ui/widgets/horizontal_selection_wheel.dart';
+import '../../../ui/widgets/settings_section_heading.dart';
 
 class AnimatedCoversSetting extends StatelessWidget {
   const AnimatedCoversSetting({super.key, required this.preference});
@@ -25,8 +26,8 @@ class AnimatedCoversSetting extends StatelessWidget {
   );
 }
 
-class MusicSettings extends StatelessWidget {
-  const MusicSettings({super.key, required this.screensaverDelay});
+class ScreensaverSettings extends StatelessWidget {
+  const ScreensaverSettings({super.key, required this.screensaverDelay});
 
   final ScreensaverDelayPreference screensaverDelay;
 
@@ -42,7 +43,9 @@ class MusicSettings extends StatelessWidget {
       builder: (context) {
         final enabled = screensaverDelay.enabled.value;
         return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            SettingsSectionHeading(l10n.settingsScreensaver),
             SwitchListTile(
               title: Text(l10n.settingsScreensaverEnabled),
               value: enabled,

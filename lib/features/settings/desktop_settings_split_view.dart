@@ -26,7 +26,7 @@ class _DesktopSettingsSplitViewState extends State<_DesktopSettingsSplitView>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _selectSection(SettingsSection.system);
+      if (mounted) _selectSection(SettingsSection.appIcon);
     });
   }
 
@@ -45,7 +45,7 @@ class _DesktopSettingsSplitViewState extends State<_DesktopSettingsSplitView>
     unawaited(
       route.popped.then((_) {
         if (mounted && identical(_selection?.route, route)) {
-          _selectSection(SettingsSection.system);
+          _selectSection(SettingsSection.appIcon);
         }
       }),
     );

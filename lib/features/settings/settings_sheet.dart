@@ -12,6 +12,7 @@ import '../../ui/theme/app_colors.dart';
 import '../../ui/theme/app_theme.dart';
 import '../../ui/widgets/app_selection_dot.dart';
 import '../../ui/widgets/settings_section_heading.dart';
+import 'fullscreen_control.dart';
 import 'settings_language_picker.dart';
 import 'settings_support_section.dart';
 
@@ -23,7 +24,8 @@ enum SettingsSection {
   pro,
   musicSource,
   music,
-  system,
+  appIcon,
+  cacheManagement,
   keyboardShortcuts,
   usageGuide,
   diagnostics,
@@ -45,6 +47,7 @@ class SettingsSheet extends StatelessWidget {
     this.xeroxPalettePicker,
     this.language,
     this.musicAccount,
+    this.cacheManagementVisible = false,
   });
 
   final bool musicSourceVisible;
@@ -58,6 +61,7 @@ class SettingsSheet extends StatelessWidget {
   final Widget? xeroxPalettePicker;
   final AppLanguagePreference? language;
   final ({Widget icon, Widget page})? musicAccount;
+  final bool cacheManagementVisible;
 
   Widget _section(IconData icon, String title, SettingsSection section) =>
       Builder(
@@ -136,9 +140,9 @@ class SettingsSheet extends StatelessWidget {
       SettingsSection.music,
     ),
     buildSection(
-      PhosphorIcons.monitor,
-      l10n.settingsSystem,
-      SettingsSection.system,
+      PhosphorIcons.squaresFour,
+      l10n.appIcon,
+      SettingsSection.appIcon,
     ),
     if (keyboardShortcutsVisible)
       buildSection(
@@ -161,6 +165,19 @@ class SettingsSheet extends StatelessWidget {
             showSelectedLabel: false,
           ),
         ),
+    if (cacheManagementVisible || kIsWeb) ...[
+      SettingsSectionHeading(
+        l10n.settingsSystem,
+        horizontalPadding: sidebarInset ?? settingsContentInset,
+      ),
+      if (cacheManagementVisible)
+        buildSection(
+          PhosphorIcons.hardDrive,
+          l10n.settingsCacheManagement,
+          SettingsSection.cacheManagement,
+        ),
+      if (kIsWeb) const FullscreenControl(),
+    ],
     SettingsSectionHeading(
       l10n.settingsAboutAndHelp,
       horizontalPadding: sidebarInset ?? settingsContentInset,

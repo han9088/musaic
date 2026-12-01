@@ -11,6 +11,7 @@ import 'package:musaic/features/music/presentation/music_source_picker.dart';
 import 'package:musaic/l10n/generated/app_localizations.dart';
 import 'package:musaic/pages/home/home_page.dart';
 import 'package:musaic/services/mock_album_cache.dart';
+import 'package:musaic/services/music/audius_music_provider.dart';
 import 'package:musaic/services/music/directory_music_library.dart';
 import 'package:musaic/services/music/music_provider.dart';
 import 'package:musaic/services/music/music_source_controller.dart';
@@ -513,7 +514,8 @@ void main() {
       await first.selectAudius();
       expect(await index.selectedSource(), MusicIndexSource.audius);
       expect(await index.readAudiusCatalog(), [_Audius.sampleAlbum]);
-      await first.clearMediaCaches();
+      await AudiusMusicProvider.clearAudioCache();
+      await first.clearArtworkCache();
       expect(await session.read(), 'test-session');
       expect(await index.selectedSource(), MusicIndexSource.audius);
       expect(await index.readAudiusCatalog(), [_Audius.sampleAlbum]);

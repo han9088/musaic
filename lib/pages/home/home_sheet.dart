@@ -10,6 +10,7 @@ import 'package:signals_flutter/signals_flutter.dart';
 
 import '../../features/desktop_shortcuts/desktop_shortcuts.dart';
 import '../../features/desktop_shortcuts/desktop_shortcuts_settings.dart';
+import '../../features/layout/layout_switch_setting.dart';
 import '../../features/music/playback/album_playback.dart';
 import '../../features/music/playback/now_playing_controls.dart';
 import '../../features/music/playback/playback_gesture_intro.dart';
@@ -21,7 +22,8 @@ import '../../features/canvas/curved_wall/curved_wall_controller.dart';
 import '../../features/music/presentation/music_source_picker.dart';
 import '../../features/pro/pro_settings.dart';
 import '../../features/settings/about_settings.dart';
-import '../../features/settings/appearance_settings.dart';
+import '../../features/settings/app_icon_picker.dart';
+import '../../features/settings/cache_management_settings.dart';
 import '../../features/settings/developer_options_settings.dart';
 import '../../features/settings/desktop_settings_window.dart';
 import '../../features/settings/diagnostics_settings.dart';
@@ -30,6 +32,7 @@ import '../../features/settings/usage_guide_settings.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../services/app_icon_service.dart';
 import '../../services/app_updates.dart';
+import '../../services/cache_size.dart';
 import '../../services/music/apple_music_provider.dart';
 import '../../services/music/audius_music_provider.dart';
 import '../../services/music/music_models.dart';
@@ -45,6 +48,7 @@ import '../../ui/theme/app_colors.dart';
 import '../../ui/theme/app_spacing.dart';
 import '../../ui/transitions/directional_push_route.dart';
 import '../../ui/widgets/frosted_control_surface.dart';
+import '../../ui/widgets/settings_section_heading.dart';
 import '../settings/settings_page.dart';
 
 /// 封装或定义首页弹层相关类型与行为，负责页面状态组织与业务流程协调。
@@ -98,7 +102,7 @@ class HomeSheet extends StatefulWidget {
   final Future<void> Function(List<ProviderAlbum>)? prepareAudiusArtwork;
   final AppLanguagePreference? language;
   final ManualRotationPreference? manualRotation;
-  final Future<void> Function()? onClearCache;
+  final Future<void> Function(Set<CacheKind>)? onClearCache;
   final ScreensaverDelayPreference? screensaverDelay;
   final AnimatedCoversPreference? animatedCovers;
   final CurvedWallController? curvedWall;
@@ -247,6 +251,7 @@ class _HomeSheetState extends State<HomeSheet> {
         usageGuideVisible: _usageGuide.visible,
         developerOptionsEnabled: _developerOptions.enabled,
         keyboardShortcutsVisible: widget.desktopShortcuts != null,
+        cacheManagementVisible: widget.onClearCache != null,
         xeroxEnabled: widget.xeroxEnabled,
         onXeroxChanged: widget.onXeroxChanged == null
             ? null
@@ -336,10 +341,16 @@ class _HomeSheetState extends State<HomeSheet> {
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (widget.animatedCovers != null ||
+                widget.manualRotation != null ||
+                (widget.colorIndex != null &&
+                    widget.colorOrganizeEnabled != null &&
+                    widget.onColorOrganizeChanged != null))
+              SettingsSectionHeading(
+                AppLocalizations.of(source).settingsAlbums,
+              ),
             if (widget.animatedCovers case final preference?)
               AnimatedCoversSetting(preference: preference),
-            if (widget.screensaverDelay case final delay?)
-              MusicSettings(screensaverDelay: delay),
             if ((
                   widget.colorIndex,
                   widget.colorOrganizeEnabled,
@@ -353,17 +364,22 @@ class _HomeSheetState extends State<HomeSheet> {
                 selectedFamily: widget.selectedColorFamily,
                 onFamilySelected: widget.onColorFamilySelected,
               ),
+            if (widget.manualRotation case final rotation?)
+              LayoutSwitchSetting(preference: rotation),
+            if (widget.screensaverDelay case final delay?)
+              ScreensaverSettings(screensaverDelay: delay),
           ],
         ),
       ),
-      SettingsSection.system => (
-        '/settings/system',
-        (AppLocalizations l10n) => l10n.settingsSystem,
-        AppearanceSettings(
-          icons: widget.icons,
-          manualRotation: widget.manualRotation,
-          onClearCache: widget.onClearCache,
-        ),
+      SettingsSection.appIcon => (
+        '/settings/app-icon',
+        (AppLocalizations l10n) => l10n.appIcon,
+        AppIconPicker(icons: widget.icons),
+      ),
+      SettingsSection.cacheManagement => (
+        '/settings/cache-management',
+        (AppLocalizations l10n) => l10n.settingsCacheManagement,
+        CacheManagementSettings(onClearCache: widget.onClearCache!),
       ),
       SettingsSection.keyboardShortcuts => (
         '/settings/keyboard-shortcuts',
@@ -405,7 +421,9 @@ class _HomeSheetState extends State<HomeSheet> {
       body: body,
       desktop: desktop,
       allowForwardPop: section == SettingsSection.musicSource,
-      bodyIsSliver: section == SettingsSection.diagnostics,
+      bodyIsSliver:
+          section == SettingsSection.diagnostics ||
+          section == SettingsSection.cacheManagement,
       footer: section == SettingsSection.about
           ? const AboutCopyrightFooter()
           : null,

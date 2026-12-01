@@ -13,6 +13,8 @@ import '../../storage/settings/screensaver_delay_preference.dart';
 import '../../storage/session/app_session_store.dart';
 import '../../services/album_haptics.dart';
 import '../../services/audio/musaic_audio_platform.dart';
+import '../../services/cache_size.dart';
+import '../../services/music/audius_music_provider.dart';
 import '../../services/diagnostics/diagnostic_log.dart';
 import '../../services/mock_album_cache.dart';
 import '../../services/music/demo_music_provider.dart';
@@ -119,7 +121,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   );
   List<Map<String, dynamic>>? _catalog;
   bool _catalogLoadFailed = false;
-  Future<List<void>>? _cacheClearOperation;
+  final _cacheClearOperations = <CacheKind, Future<void>>{};
 
   _HomeMusicSource get _currentSource => _sources.catalog.value == null
       ? _HomeMusicSource.mock
@@ -966,19 +968,28 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     );
   }
 
-  Future<void> _clearCaches() async {
-    if (_cacheClearOperation == null) ArtworkAccent.clearCache();
-    final operation = _cacheClearOperation ??= Future.wait([
-      ArtworkPipeline.instance.clearCaches(),
-      clearMusaicAudioCaches(),
-      _sources.clearMediaCaches(),
+  Future<void> _clearCaches(Set<CacheKind> kinds) async {
+    await Future.wait([
+      for (final kind in kinds)
+        _cacheClearOperations[kind] ??= _clearCache(kind).whenComplete(() {
+          _cacheClearOperations.remove(kind);
+        }),
     ]);
-    try {
-      await operation;
-    } finally {
-      if (identical(_cacheClearOperation, operation)) {
-        _cacheClearOperation = null;
-      }
+  }
+
+  Future<void> _clearCache(CacheKind kind) async {
+    switch (kind) {
+      case CacheKind.music:
+        await Future.wait([
+          clearMusaicAudioCaches(),
+          AudiusMusicProvider.clearAudioCache(),
+        ]);
+      case CacheKind.artwork:
+        ArtworkAccent.clearCache();
+        await Future.wait([
+          ArtworkPipeline.instance.clearCaches(),
+          _sources.clearArtworkCache(),
+        ]);
     }
   }
 

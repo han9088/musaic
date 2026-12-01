@@ -249,7 +249,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get usageGuideLayout =>
-      '在「外观与显示」里开启「显示布局切换按钮」，就能用这个按钮在专辑画布和 Cover Flow 之间切换。';
+      '在设置的「音乐」里开启「显示布局切换按钮」，就能用这个按钮在专辑画布和 Cover Flow 之间切换。';
 
   @override
   String get usageGuideCameraTitle => '相机背景';
@@ -295,14 +295,20 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsDiagnostics => '问题诊断';
 
   @override
+  String get diagnosticsReportIntro => '报告在本机生成，用于排查问题。报告不含账号、曲目信息或本地文件路径。';
+
+  @override
+  String get diagnosticsReportContents => '报告包含什么？';
+
+  @override
   String get diagnosticsPrivacy =>
-      '诊断报告由 Musaic 在本机生成，用于排查问题。报告包含近期运行日志、设备型号、系统和应用版本，不包含账号、设备 ID、歌曲信息、照片或本地文件路径。你可以先导出查看，再决定是否发送。';
+      '包含应用近期的运行和播放事件，以及可获取的设备型号、系统版本和 Musaic 版本。不包含账号、设备 ID、歌曲信息、照片或本地文件路径。';
 
   @override
-  String get diagnosticsDescription => '问题描述（选填）';
+  String get diagnosticsDescription => '补充问题描述（选填）';
 
   @override
-  String get diagnosticsDescriptionHint => '请描述遇到的问题。如果方便，也可以写下复现步骤。';
+  String get diagnosticsDescriptionHint => '发生了什么？如果问题可以复现，请简要写下操作步骤。';
 
   @override
   String get diagnosticsAttachment => '日志附件（.txt）';
@@ -320,7 +326,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get diagnosticsEmail => '同意并通过邮件发送';
 
   @override
-  String get diagnosticsEmailSubtitle => '日志会附在邮件中，补充描述会填入正文。';
+  String get diagnosticsEmailSubtitle => '你可以先导出查看报告，再到邮件应用确认发送。';
+
+  @override
+  String get diagnosticsShare => '同意并分享报告';
+
+  @override
+  String get diagnosticsShareSubtitle => '你可以先导出查看报告，再决定是否分享。';
 
   @override
   String get diagnosticsEmailSubject => 'Musaic 问题反馈';
@@ -425,13 +437,22 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsMusic => '音乐';
 
   @override
+  String get settingsAlbums => '专辑';
+
+  @override
+  String get settingsOrganizeAlbumsByColor => '按色系整理专辑';
+
+  @override
   String get settingsAnimatedCovers => '动态封面';
 
   @override
-  String get settingsScreensaverEnabled => '开启熄屏显示';
+  String get settingsScreensaver => '息屏显示';
 
   @override
-  String get settingsScreensaverDelay => '熄屏显示时间';
+  String get settingsScreensaverEnabled => '开启息屏显示';
+
+  @override
+  String get settingsScreensaverDelay => '息屏显示时间';
 
   @override
   String get settingsScreensaverSecondsUnit => '秒';
@@ -452,6 +473,21 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsLanguageNoResults => '未找到匹配的语言';
+
+  @override
+  String get settingsCacheManagement => '缓存管理';
+
+  @override
+  String get settingsCacheTotal => '缓存总量';
+
+  @override
+  String get settingsMusicCache => '音乐缓存';
+
+  @override
+  String get settingsArtworkCache => '图片缓存';
+
+  @override
+  String get settingsClearAllCaches => '清除全部缓存';
 
   @override
   String get settingsClearCache => '清除缓存';

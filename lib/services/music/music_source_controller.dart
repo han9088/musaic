@@ -241,12 +241,8 @@ final class MusicSourceController {
     });
   }
 
-  Future<void> clearMediaCaches() async {
-    final library = directories;
-    await Future.wait([
-      AudiusMusicProvider.clearAudioCache(),
-      if (library != null) library.clearArtworkCache(),
-    ]);
+  Future<void> clearArtworkCache() async {
+    await directories?.clearArtworkCache();
   }
 
   void finishStartupCheck() {

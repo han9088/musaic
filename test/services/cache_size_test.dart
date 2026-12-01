@@ -26,9 +26,9 @@ void main() {
       await file.writeAsBytes(List.filled(bytes, 0));
     }
 
-    expect(await readCacheSize(), 620);
+    expect(await readCacheSizes(), (music: 500, artwork: 120));
     await Directory('${root.path}/musaic_query_artwork')
         .delete(recursive: true);
-    expect(await readCacheSize(), 500);
+    expect(await readCacheSizes(), (music: 500, artwork: 0));
   });
 }

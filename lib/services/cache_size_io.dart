@@ -3,24 +3,33 @@ import 'dart:io';
 import 'package:audioplayers/audioplayers.dart' show AudioCache;
 import 'package:path_provider/path_provider.dart';
 
-Future<int?> readCacheSize() async {
+Future<({int music, int artwork})?> readCacheSizes() async {
   final temporary = await getTemporaryDirectory();
   final cache = await getApplicationCacheDirectory();
-  final directories = {
+  final musicDirectories = {
     for (final name in [
-      'musaic_original_artwork_v2',
-      'musaic_xerox_rasters_v2',
       'musaic_audius_audio_v1',
       'musaic_audio_cache',
       'musaic_audio_streams',
-      'musaic_query_artwork',
-      if (AudioCache.instance.cacheId case final id?) id,
+      ?AudioCache.instance.cacheId,
     ])
       '${temporary.path}/$name',
+    '${cache.path}/musaic_audio_streams',
+  };
+  final artworkDirectories = {
+    '${temporary.path}/musaic_original_artwork_v2',
+    '${temporary.path}/musaic_xerox_rasters_v2',
+    '${temporary.path}/musaic_query_artwork',
     '${cache.path}/musaic_query_artwork',
     '${cache.path}/musaic_query_desktop',
   };
+  return (
+    music: await _directorySize(musicDirectories),
+    artwork: await _directorySize(artworkDirectories),
+  );
+}
 
+Future<int> _directorySize(Set<String> directories) async {
   var bytes = 0;
   for (final path in directories) {
     final directory = Directory(path);

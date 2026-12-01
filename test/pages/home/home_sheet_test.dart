@@ -407,8 +407,15 @@ void main() {
     await tester.pumpAndSettle();
 
     final wheel = find.byType(HorizontalSelectionWheel);
-    final title = find.text('熄屏显示时间');
-    final row = find.widgetWithText(ListTile, '熄屏显示时间');
+    final section = find.text('息屏显示');
+    final toggle = find.widgetWithText(SwitchListTile, '开启息屏显示');
+    final title = find.text('息屏显示时间');
+    final row = find.widgetWithText(ListTile, '息屏显示时间');
+    expect(
+      tester.getTopLeft(section).dy,
+      lessThan(tester.getTopLeft(toggle).dy),
+    );
+    expect(tester.getTopLeft(toggle).dy, lessThan(tester.getTopLeft(row).dy));
     expect(find.descendant(of: row, matching: wheel), findsOneWidget);
     expect(find.byType(SettingsPage), findsOneWidget);
     expect(find.text('秒'), findsOneWidget);
@@ -502,6 +509,11 @@ void main() {
       addTearDown(preference.dispose);
       await tester.binding.setSurfaceSize(const Size(390, 844));
       addTearDown(() => tester.binding.setSurfaceSize(null));
+      const bottomInset = 34.0;
+      tester.view.padding = FakeViewPadding(
+        bottom: bottomInset * tester.view.devicePixelRatio,
+      );
+      addTearDown(tester.view.resetPadding);
       await tester.pumpWidget(
         MaterialApp(
           locale: const Locale('en'),
@@ -511,6 +523,7 @@ void main() {
             child: HomeSheet(
               icons: const _Icons(),
               language: preference,
+              onClearCache: (_) async {},
               child: const SizedBox.expand(),
             ),
           ),
@@ -525,20 +538,48 @@ void main() {
       final language = find.widgetWithText(ListTile, 'Language');
       expect(find.text('Appearance & display'), findsOneWidget);
       expect(language.hitTestable(), findsOneWidget);
-      final system = find.widgetWithText(ListTile, 'System');
+      final appIcon = find.widgetWithText(ListTile, 'App icon');
+      final system = find.text('System');
+      final cacheManagement = find.widgetWithText(ListTile, 'Cache management');
+      final clearCache = find.widgetWithText(FilledButton, 'Clear all caches');
+      expect(clearCache, findsNothing);
       expect(
         tester.getTopLeft(language).dy,
-        greaterThan(tester.getTopLeft(system).dy),
+        greaterThan(tester.getTopLeft(appIcon).dy),
       );
       expect(
         tester.getTopLeft(language).dy,
-        lessThan(tester.getTopLeft(find.text('About & help')).dy),
+        lessThan(tester.getTopLeft(system).dy),
       );
-      await tester.tap(system);
+      expect(
+        tester.getTopLeft(system).dy,
+        lessThan(tester.getTopLeft(cacheManagement).dy),
+      );
+      await tester.tap(appIcon);
       await tester.pumpAndSettle();
       final page = find.byType(SettingsPage);
-      expect(tester.widget<SettingsPage>(page).title, 'System');
+      expect(tester.widget<SettingsPage>(page).title, 'App icon');
       expect(find.descendant(of: page, matching: language), findsNothing);
+      expect(find.descendant(of: page, matching: clearCache), findsNothing);
+      expect(
+        find.descendant(of: page, matching: find.text('App icon')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(cacheManagement);
+      await tester.tap(cacheManagement);
+      await tester.pumpAndSettle();
+      expect(tester.widget<SettingsPage>(page).title, 'Cache management');
+      expect(find.descendant(of: page, matching: clearCache), findsOneWidget);
+      final buttonRect = tester.getRect(clearCache);
+      final pageRect = tester.getRect(page);
+      expect(buttonRect.height, greaterThanOrEqualTo(56));
+      expect(buttonRect.width, greaterThan(pageRect.width * 0.8));
+      expect(
+        pageRect.bottom - buttonRect.bottom,
+        closeTo(bottomInset + 24, 0.5),
+      );
     },
     variant: TargetPlatformVariant({
       TargetPlatform.android,
@@ -915,7 +956,7 @@ void main() {
     final page = find.byType(SettingsPage);
     expect(page, findsOneWidget);
     final l10n = AppLocalizations.of(tester.element(page));
-    expect(find.text(l10n.diagnosticsPrivacy), findsOneWidget);
+    expect(find.text(l10n.diagnosticsReportIntro), findsOneWidget);
 
     final mail = find.widgetWithText(FilledButton, l10n.diagnosticsEmail);
     final export = find.widgetWithText(ListTile, l10n.diagnosticsExport);
@@ -936,6 +977,19 @@ void main() {
       matching: find.byType(CustomScrollView),
     );
     expect(tester.getRect(scrollView).bottom, pageRect.bottom - bottomInset);
+    final reportContents = find.widgetWithText(
+      ListTile,
+      l10n.diagnosticsReportContents,
+    );
+    await tester.ensureVisible(reportContents);
+    await tester.tap(reportContents);
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.diagnosticsPrivacy), findsOneWidget);
+    final dialog = tester.element(find.text(l10n.diagnosticsPrivacy));
+    await tester.tap(
+      find.text(MaterialLocalizations.of(dialog).closeButtonLabel),
+    );
+    await tester.pumpAndSettle();
     await tester.ensureVisible(mail);
     await tester.tap(mail);
     await tester.pumpAndSettle();
@@ -1433,16 +1487,16 @@ void main() {
     final toggle = find.byKey(const ValueKey('xerox-toggle'));
     expect(toggle, findsOneWidget);
     final appearance = find.text('Appearance & display');
-    final system = find.widgetWithText(ListTile, 'System');
+    final appIcon = find.widgetWithText(ListTile, 'App icon');
     expect(
       tester.getTopLeft(toggle).dy,
       lessThan(tester.getTopLeft(appearance).dy),
     );
-    final feedback = Theme.of(tester.element(system));
+    final feedback = Theme.of(tester.element(appIcon));
     expect(feedback.splashFactory, InkRipple.splashFactory);
     expect(feedback.splashColor, Colors.white.withValues(alpha: 0.10));
     expect(feedback.highlightColor, Colors.white.withValues(alpha: 0.10));
-    await tester.tap(system);
+    await tester.tap(appIcon);
     expect(sheetPosition.value, originalTop);
     await tester.pump();
     expect(
@@ -1465,7 +1519,10 @@ void main() {
     expect(tester.getRect(page), Offset.zero & size);
 
     expect(find.descendant(of: page, matching: toggle), findsNothing);
-    expect(find.text('App icon'), findsOneWidget);
+    expect(
+      find.descendant(of: page, matching: find.text('App icon')),
+      findsOneWidget,
+    );
 
     await tester.tap(find.byTooltip('Back'));
     await tester.pump();
@@ -1604,9 +1661,9 @@ void main() {
         tester.element(find.byType(SettingsSheet)),
       ).animatedPosition;
       final originalTop = sheetPosition.value;
-      final system = find.widgetWithText(ListTile, 'System');
-      await tester.ensureVisible(system);
-      await tester.tap(system);
+      final appIcon = find.widgetWithText(ListTile, 'App icon');
+      await tester.ensureVisible(appIcon);
+      await tester.tap(appIcon);
       await tester.pumpAndSettle();
       final coveredSheetTop = sheetPosition.value;
 
@@ -1683,7 +1740,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(page, findsNothing);
       expect(sheetPosition.value, originalTop);
-      expect(system, findsOneWidget);
+      expect(appIcon, findsOneWidget);
       expect(sheet.isPresented, isTrue);
       await tester.pumpWidget(const SizedBox.shrink());
     },
@@ -1762,6 +1819,9 @@ void main() {
       tester.widget<SettingsPage>(find.byType(SettingsPage)).title,
       'Music',
     );
+    expect(find.text('Albums'), findsOneWidget);
+    expect(find.text('Organize albums by color'), findsOneWidget);
+    expect(tester.widget<SwitchListTile>(colorToggle).secondary, isNull);
     await tester.tap(colorToggle);
     await tester.pumpAndSettle();
     expect(colorEnabled.value, isTrue);

@@ -560,7 +560,7 @@ abstract class AppLocalizations {
   /// No description provided for @usageGuideLayout.
   ///
   /// In zh, this message translates to:
-  /// **'在「外观与显示」里开启「显示布局切换按钮」，就能用这个按钮在专辑画布和 Cover Flow 之间切换。'**
+  /// **'在设置的「音乐」里开启「显示布局切换按钮」，就能用这个按钮在专辑画布和 Cover Flow 之间切换。'**
   String get usageGuideLayout;
 
   /// No description provided for @usageGuideCameraTitle.
@@ -647,22 +647,34 @@ abstract class AppLocalizations {
   /// **'问题诊断'**
   String get settingsDiagnostics;
 
+  /// No description provided for @diagnosticsReportIntro.
+  ///
+  /// In zh, this message translates to:
+  /// **'报告在本机生成，用于排查问题。报告不含账号、曲目信息或本地文件路径。'**
+  String get diagnosticsReportIntro;
+
+  /// No description provided for @diagnosticsReportContents.
+  ///
+  /// In zh, this message translates to:
+  /// **'报告包含什么？'**
+  String get diagnosticsReportContents;
+
   /// No description provided for @diagnosticsPrivacy.
   ///
   /// In zh, this message translates to:
-  /// **'诊断报告由 Musaic 在本机生成，用于排查问题。报告包含近期运行日志、设备型号、系统和应用版本，不包含账号、设备 ID、歌曲信息、照片或本地文件路径。你可以先导出查看，再决定是否发送。'**
+  /// **'包含应用近期的运行和播放事件，以及可获取的设备型号、系统版本和 Musaic 版本。不包含账号、设备 ID、歌曲信息、照片或本地文件路径。'**
   String get diagnosticsPrivacy;
 
   /// No description provided for @diagnosticsDescription.
   ///
   /// In zh, this message translates to:
-  /// **'问题描述（选填）'**
+  /// **'补充问题描述（选填）'**
   String get diagnosticsDescription;
 
   /// No description provided for @diagnosticsDescriptionHint.
   ///
   /// In zh, this message translates to:
-  /// **'请描述遇到的问题。如果方便，也可以写下复现步骤。'**
+  /// **'发生了什么？如果问题可以复现，请简要写下操作步骤。'**
   String get diagnosticsDescriptionHint;
 
   /// No description provided for @diagnosticsAttachment.
@@ -698,8 +710,20 @@ abstract class AppLocalizations {
   /// No description provided for @diagnosticsEmailSubtitle.
   ///
   /// In zh, this message translates to:
-  /// **'日志会附在邮件中，补充描述会填入正文。'**
+  /// **'你可以先导出查看报告，再到邮件应用确认发送。'**
   String get diagnosticsEmailSubtitle;
+
+  /// No description provided for @diagnosticsShare.
+  ///
+  /// In zh, this message translates to:
+  /// **'同意并分享报告'**
+  String get diagnosticsShare;
+
+  /// No description provided for @diagnosticsShareSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'你可以先导出查看报告，再决定是否分享。'**
+  String get diagnosticsShareSubtitle;
 
   /// No description provided for @diagnosticsEmailSubject.
   ///
@@ -885,22 +909,40 @@ abstract class AppLocalizations {
   /// **'音乐'**
   String get settingsMusic;
 
+  /// No description provided for @settingsAlbums.
+  ///
+  /// In zh, this message translates to:
+  /// **'专辑'**
+  String get settingsAlbums;
+
+  /// No description provided for @settingsOrganizeAlbumsByColor.
+  ///
+  /// In zh, this message translates to:
+  /// **'按色系整理专辑'**
+  String get settingsOrganizeAlbumsByColor;
+
   /// No description provided for @settingsAnimatedCovers.
   ///
   /// In zh, this message translates to:
   /// **'动态封面'**
   String get settingsAnimatedCovers;
 
+  /// No description provided for @settingsScreensaver.
+  ///
+  /// In zh, this message translates to:
+  /// **'息屏显示'**
+  String get settingsScreensaver;
+
   /// No description provided for @settingsScreensaverEnabled.
   ///
   /// In zh, this message translates to:
-  /// **'开启熄屏显示'**
+  /// **'开启息屏显示'**
   String get settingsScreensaverEnabled;
 
   /// No description provided for @settingsScreensaverDelay.
   ///
   /// In zh, this message translates to:
-  /// **'熄屏显示时间'**
+  /// **'息屏显示时间'**
   String get settingsScreensaverDelay;
 
   /// No description provided for @settingsScreensaverSecondsUnit.
@@ -938,6 +980,36 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'未找到匹配的语言'**
   String get settingsLanguageNoResults;
+
+  /// No description provided for @settingsCacheManagement.
+  ///
+  /// In zh, this message translates to:
+  /// **'缓存管理'**
+  String get settingsCacheManagement;
+
+  /// No description provided for @settingsCacheTotal.
+  ///
+  /// In zh, this message translates to:
+  /// **'缓存总量'**
+  String get settingsCacheTotal;
+
+  /// No description provided for @settingsMusicCache.
+  ///
+  /// In zh, this message translates to:
+  /// **'音乐缓存'**
+  String get settingsMusicCache;
+
+  /// No description provided for @settingsArtworkCache.
+  ///
+  /// In zh, this message translates to:
+  /// **'图片缓存'**
+  String get settingsArtworkCache;
+
+  /// No description provided for @settingsClearAllCaches.
+  ///
+  /// In zh, this message translates to:
+  /// **'清除全部缓存'**
+  String get settingsClearAllCaches;
 
   /// No description provided for @settingsClearCache.
   ///
