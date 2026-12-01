@@ -20,6 +20,7 @@ PageRoute<void> pushSettingsPage({
   Widget? footer,
   Widget? fixedFooter,
   bool desktop = false,
+  bool allowForwardPop = false,
 }) {
   if (desktop) {
     final route = PageRouteBuilder<void>(
@@ -46,6 +47,7 @@ PageRoute<void> pushSettingsPage({
     opaque: false,
     settings: RouteSettings(name: path),
     animate: !MediaQuery.disableAnimationsOf(source),
+    allowForwardPop: allowForwardPop,
     builder: (context) => SettingsPage(
       title: title(AppLocalizations.of(context)),
       body: body,

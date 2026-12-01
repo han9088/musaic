@@ -126,14 +126,18 @@ class BottomSheetEngine extends ChangeNotifier {
   }
 
   /// 执行当前模块中的dismiss操作，用于底部弹层的状态、布局、手势与动画引擎。
-  void dismiss([String? sheetId]) {
+  void dismiss([String? sheetId, bool animated = true]) {
     if (sheets.isEmpty) return;
     final top = sheets.last;
     if (sheetId != null && sheetId != top.id) {
       // 为与 React Native 版本保持一致，只允许关闭最顶层的弹层。
       return;
     }
-    dismissHandlers[top.id]?.call();
+    if (animated) {
+      dismissHandlers[top.id]?.call();
+    } else {
+      handleDismissComplete(top.id);
+    }
   }
 
   /// 执行当前模块中的dismisstop操作，用于底部弹层的状态、布局、手势与动画引擎。

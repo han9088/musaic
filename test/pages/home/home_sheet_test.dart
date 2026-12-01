@@ -1708,6 +1708,8 @@ void main() {
       }, Colors.red);
     final colorEnabled = ValueNotifier(false);
     final selectedFamily = ValueNotifier<AlbumColorFamily?>(null);
+    const homeKey = ValueKey('source-switch-home');
+    var sourceSelectionStarted = false;
     addTearDown(sources.dispose);
     addTearDown(colors.dispose);
     addTearDown(colorEnabled.dispose);
@@ -1729,9 +1731,11 @@ void main() {
             onSourceSelection: (select) async {
               final context = tester.element(find.byType(HomeSheet));
               expect(DeskBottomSheet.of(context).isPresented, isFalse);
+              expect(find.byType(SettingsPage), findsNothing);
+              sourceSelectionStarted = true;
               await select();
             },
-            child: const SizedBox.expand(),
+            child: const SizedBox.expand(key: homeKey),
           ),
         ),
       ),
@@ -1871,6 +1875,25 @@ void main() {
     expect(tester.widget<ListTile>(mock).selected, isFalse);
     await tester.ensureVisible(mock);
     await tester.tap(mock);
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 210));
+    final home = find.byKey(homeKey);
+    expect(tester.getTopLeft(page).dy, lessThan(0));
+    expect(tester.getTopLeft(home).dy, greaterThan(0));
+    expect(
+      tester.getBottomLeft(page).dy,
+      closeTo(tester.getTopLeft(home).dy, 1),
+    );
+    expect(find.byType(SettingsSheet), findsNothing);
+    expect(sourceSelectionStarted, isFalse);
+    await tester.pumpAndSettle(const Duration(milliseconds: 10));
+    expect(tester.getTopLeft(home).dy, 0);
+    expect(sourceSelectionStarted, isFalse);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(sourceSelectionStarted, isFalse);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(sourceSelectionStarted, isTrue);
     await tester.pumpAndSettle();
     expect(sources.catalog.value, isNull);
     expect(sources.localSelected.value, isFalse);

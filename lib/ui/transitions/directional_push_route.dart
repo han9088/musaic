@@ -12,6 +12,7 @@ class DirectionalPushRoute<T> extends PageRouteBuilder<T> {
     super.opaque,
     bool animate = true,
     this.swipeToDismiss = false,
+    this.allowForwardPop = false,
   }) : super(
          pageBuilder: (context, _, _) => builder(context),
          transitionDuration: animate ? _duration : Duration.zero,
@@ -22,6 +23,7 @@ class DirectionalPushRoute<T> extends PageRouteBuilder<T> {
 
   /// Lets touch drags opposite [direction] dismiss the route.
   final bool swipeToDismiss;
+  final bool allowForwardPop;
 
   static const _duration = Duration(milliseconds: 420);
   static const _curve = Curves.easeInOutCubic;
@@ -36,8 +38,19 @@ class DirectionalPushRoute<T> extends PageRouteBuilder<T> {
     AxisDirection.down => const Offset(0, 1),
     AxisDirection.left => const Offset(-1, 0),
   };
-  late final _enter = Tween(begin: -_shift, end: Offset.zero).chain(_ease);
-  late final _leave = Tween(begin: Offset.zero, end: _shift).chain(_ease);
+  late final _enter = Tween(begin: -_shift, end: Offset.zero);
+  late final _leave = Tween(
+    begin: Offset.zero,
+    end: allowForwardPop ? Offset.zero : _shift,
+  );
+
+  /// Continue in the push direction, bringing the previous page in behind us.
+  void popForward() {
+    assert(allowForwardPop && isCurrent);
+    _enter.begin = _shift;
+    _leave.end = -_shift;
+    navigator!.pop();
+  }
 
   /// Use the controller because an offstage modal route masks its animation.
   Animation<double> get pushProgress => controller!.view.drive(_ease);
@@ -122,7 +135,7 @@ class DirectionalPushRoute<T> extends PageRouteBuilder<T> {
 
   @override
   bool canTransitionFrom(TransitionRoute<dynamic> previousRoute) =>
-      previousRoute is DirectionalPushRoute<dynamic>;
+      allowForwardPop || previousRoute is DirectionalPushRoute<dynamic>;
 
   @override
   bool canTransitionTo(TransitionRoute<dynamic> nextRoute) =>
@@ -137,7 +150,10 @@ class DirectionalPushRoute<T> extends PageRouteBuilder<T> {
     Animation<double> secondary,
     bool allowSnapshotting,
     Widget? child,
-  ) => SlideTransition(position: secondary.drive(_leave), child: child);
+  ) => SlideTransition(
+    position: secondary.drive(_leave.chain(_ease)),
+    child: child,
+  );
 
   @override
   Widget buildTransitions(
@@ -148,7 +164,10 @@ class DirectionalPushRoute<T> extends PageRouteBuilder<T> {
   ) {
     final transition = AnimatedBuilder(
       animation: animation,
-      child: SlideTransition(position: animation.drive(_enter), child: child),
+      child: SlideTransition(
+        position: animation.drive(_enter.chain(_ease)),
+        child: child,
+      ),
       builder: (_, child) =>
           IgnorePointer(ignoring: !animation.isCompleted, child: child),
     );

@@ -43,6 +43,7 @@ import '../../storage/settings/usage_guide_preference.dart';
 import '../../ui/bottom_sheet/bottom_sheet.dart';
 import '../../ui/theme/app_colors.dart';
 import '../../ui/theme/app_spacing.dart';
+import '../../ui/transitions/directional_push_route.dart';
 import '../../ui/widgets/frosted_control_surface.dart';
 import '../settings/settings_page.dart';
 
@@ -118,6 +119,7 @@ class HomeSheet extends StatefulWidget {
 /// 封装或定义首页弹层状态相关类型与行为，负责页面状态组织与业务流程协调。
 class _HomeSheetState extends State<HomeSheet> {
   static const _firstSheetDetent = BottomSheetDetentFraction(0.38);
+  static const _sourceMotionDelay = Duration(milliseconds: 350);
 
   final _usageGuide = UsageGuidePreference();
   final _developerOptions = DeveloperOptionsPreference();
@@ -126,7 +128,6 @@ class _HomeSheetState extends State<HomeSheet> {
   bool _xeroxChangePending = false;
   bool _sourceSelectionPending = false;
   Completer<bool>? _xeroxSheetCollapse;
-  Completer<void>? _sourceSheetDismissed;
   Timer? _hideTimer;
   bool _visible = true;
 
@@ -201,8 +202,6 @@ class _HomeSheetState extends State<HomeSheet> {
     _usageGuide.dispose();
     _developerOptions.dispose();
     _finishXeroxCollapse(false);
-    final dismissed = _sourceSheetDismissed;
-    if (dismissed != null && !dismissed.isCompleted) dismissed.complete();
     super.dispose();
   }
 
@@ -289,10 +288,6 @@ class _HomeSheetState extends State<HomeSheet> {
         onDismiss: () {
           _sheetExpanded = false;
           _finishXeroxCollapse(false);
-          final dismissed = _sourceSheetDismissed;
-          if (dismissed != null && !dismissed.isCompleted) {
-            dismissed.complete();
-          }
           if (mounted) {
             setState(() => _sheetId = null);
             _reveal();
@@ -329,12 +324,10 @@ class _HomeSheetState extends State<HomeSheet> {
           prepareAudiusArtwork: widget.prepareAudiusArtwork,
           onSourceSelection: desktop
               ? _selectSource
-              : (select) async {
-                  if (!route.isCurrent) return;
-                  navigator.pop();
-                  await route.completed;
-                  if (mounted) await _selectSource(select);
-                },
+              : (select) => _selectSource(
+                  select,
+                  pickerRoute: route as DirectionalPushRoute<void>,
+                ),
         ),
       ),
       SettingsSection.music => (
@@ -411,6 +404,7 @@ class _HomeSheetState extends State<HomeSheet> {
       title: title,
       body: body,
       desktop: desktop,
+      allowForwardPop: section == SettingsSection.musicSource,
       bodyIsSliver: section == SettingsSection.diagnostics,
       footer: section == SettingsSection.about
           ? const AboutCopyrightFooter()
@@ -479,17 +473,27 @@ class _HomeSheetState extends State<HomeSheet> {
     }
   }
 
-  Future<void> _selectSource(Future<void> Function() select) async {
+  Future<void> _selectSource(
+    Future<void> Function() select, {
+    DirectionalPushRoute<void>? pickerRoute,
+  }) async {
     if (_sourceSelectionPending || _xeroxChangePending) return;
+    if (pickerRoute != null && !pickerRoute.isCurrent) return;
     _sourceSelectionPending = true;
-    final dismissingPicker = _open;
     try {
-      if (dismissingPicker) {
-        final dismissed = Completer<void>();
-        _sourceSheetDismissed = dismissed;
-        DeskBottomSheet.of(context).dismiss();
-        await dismissed.future;
-        _sourceSheetDismissed = null;
+      if (pickerRoute != null) {
+        if (_sheetId case final sheetId?) {
+          DeskBottomSheet.of(context).dismissImmediately(sheetId);
+          // Unmount the sheet and its route listener while the picker covers it.
+          await WidgetsBinding.instance.endOfFrame;
+          if (!mounted || !pickerRoute.isCurrent) return;
+        }
+        pickerRoute.popForward();
+        await pickerRoute.completed;
+        if (!mounted) return;
+        if (!MediaQuery.disableAnimationsOf(context)) {
+          await Future<void>.delayed(_sourceMotionDelay);
+        }
       }
       if (!mounted) return;
       final onSourceSelection = widget.onSourceSelection;
@@ -499,11 +503,10 @@ class _HomeSheetState extends State<HomeSheet> {
         await onSourceSelection(select);
       }
       final problem = widget.sources?.problem.value;
-      if (mounted && dismissingPicker && problem != null) {
+      if (mounted && pickerRoute != null && problem != null) {
         showMusicSourceProblem(context, problem);
       }
     } finally {
-      _sourceSheetDismissed = null;
       _sourceSelectionPending = false;
     }
   }

@@ -55,6 +55,9 @@ class DeskBottomSheet {
   /// 执行当前模块中的dismiss操作，用于底部弹层的状态、布局、手势与动画引擎。
   void dismiss([String? sheetId]) => _engine.dismiss(sheetId);
 
+  /// Remove a covered sheet before its host becomes visible again.
+  void dismissImmediately(String sheetId) => _engine.dismiss(sheetId, false);
+
   /// 执行当前模块中的dismissall操作，用于底部弹层的状态、布局、手势与动画引擎。
   Future<void> dismissAll() => _engine.dismissAll();
 
