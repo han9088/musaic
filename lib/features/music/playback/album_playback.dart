@@ -213,7 +213,7 @@ class AlbumPlayback extends ChangeNotifier {
   ) async {
     if (album.tracks != null) return album;
     final generation = _generation;
-    final detail = await provider.album(album.reference);
+    final detail = await provider.catalogCollection(album);
     if (generation != _generation) {
       throw StateError('Music source changed while loading tracks.');
     }
@@ -376,17 +376,26 @@ class AlbumPlayback extends ChangeNotifier {
         } else {
           final album = _albums[asset];
           if (album == null) throw StateError('Unknown album');
+          List<ProviderSong>? artistTracks;
           if (provider is AudiusMusicProvider) {
             final detail = await _loadAudiusAlbum(provider, album);
             if (!detail.tracks!.any((track) => track.playable)) {
               throw StateError('Audius album has no playable tracks.');
             }
             _playAudiusAlbum(detail);
+            if (album.reference.kind == MusicKind.artist) {
+              artistTracks = detail.tracks;
+            }
           }
           // Use the visible tracks after merging and deduplicating local music.
-          final items = album.reference.provider == directoryMusicProviderId
+          final tracks =
+              artistTracks ??
+              (album.reference.provider == directoryMusicProviderId
+                  ? album.tracks
+                  : null);
+          final items = tracks != null
               ? [
-                  for (final track in album.tracks!)
+                  for (final track in tracks)
                     if (track.playable) track.reference,
                 ]
               : [album.reference];
@@ -414,7 +423,7 @@ class AlbumPlayback extends ChangeNotifier {
         ? album
         : album.reference.kind == MusicKind.playlist
         ? await provider.playlist(album.reference)
-        : await provider.album(album.reference);
+        : await provider.catalogCollection(album);
     if (!identical(provider, _provider)) return;
     final tracks = detail.tracks!;
     final playable = [

@@ -1,9 +1,49 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:musaic/features/music/transition/home_source_transition.dart';
 import 'package:musaic/ui/transitions/source_tile_motion.dart';
 
 void main() {
+  testWidgets('cold artwork leaves the full entrance after exit', (
+    tester,
+  ) async {
+    const viewport = Size(300, 600);
+    const cells = [(row: 0, column: 0, rect: Rect.fromLTWH(0, 0, 100, 100))];
+    final coldArtwork = Completer<void>();
+    var ready = false;
+    unawaited(coldArtwork.future.then((_) => ready = true));
+    final transition = HomeSourceTransition(
+      vsync: tester,
+      isMounted: () => true,
+      notifyChanged: () {},
+      onMotionChanged: () {},
+    );
+    addTearDown(transition.dispose);
+    final completed = transition.start(
+      targetAlbums: const [],
+      exit: SourceTileMotion.exit(cells, viewport),
+      enter: SourceTileMotion.enter(cells),
+      onHandoff: (_) => expect(ready, isTrue),
+      entranceReady: coldArtwork.future,
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(transition.phase, SourceTransitionPhase.handoff);
+
+    coldArtwork.complete();
+    await tester.pump();
+    expect(transition.phase, SourceTransitionPhase.enter);
+    expect(transition.timeline.value, 0);
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(transition.timeline.value, allOf(greaterThan(0), lessThan(1)));
+    await tester.pump(const Duration(seconds: 1));
+    await completed;
+  });
+
   testWidgets('a long exit frame leaves time to render the full entrance', (
     tester,
   ) async {

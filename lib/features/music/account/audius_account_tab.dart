@@ -13,6 +13,7 @@ import '../../../ui/bottom_sheet/bottom_sheet.dart';
 import '../../../ui/theme/app_theme.dart';
 import '../../../ui/widgets/settings_section_heading.dart';
 import '../playback/album_playback.dart';
+import 'audius_catalog.dart';
 
 class AudiusAccountTab extends StatelessWidget {
   const AudiusAccountTab({super.key, required this.sources, this.playback});
@@ -25,54 +26,70 @@ class AudiusAccountTab extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final account = sources.audiusAccount;
     final provider = sources.provider;
-    if (account == null || provider is! AudiusMusicProvider) {
+    if (provider is! AudiusMusicProvider) {
       return ListTile(title: Text(l10n.audiusAccountUnavailable));
     }
     return BottomSheetScrollView(
       child: SettingsInteractionTheme(
-        child: ListenableBuilder(
-          listenable: account,
-          builder: (context, _) {
-            final user = account.user;
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                ListTile(
-                  leading: const Icon(PhosphorIcons.userCircle),
-                  title: Text(
-                    user == null
-                        ? l10n.audiusConnect
-                        : user.handle == null
-                        ? user.id
-                        : '@${user.handle}',
-                  ),
-                  onTap: user == null && !account.busy ? account.connect : null,
-                  trailing: account.busy
-                      ? const SizedBox.square(
-                          dimension: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : user == null
-                      ? const Icon(PhosphorIcons.arrowUpRight)
-                      : TextButton(
-                          onPressed: account.disconnect,
-                          child: Text(l10n.audiusDisconnect),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (account != null)
+              ListenableBuilder(
+                listenable: account,
+                builder: (context, _) {
+                  final user = account.user;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ListTile(
+                        leading: const Icon(PhosphorIcons.userCircle),
+                        title: Text(
+                          user == null
+                              ? l10n.audiusConnect
+                              : user.handle == null
+                              ? user.id
+                              : '@${user.handle}',
                         ),
-                ),
-                if (account.error != null)
-                  ListTile(title: Text(l10n.audiusAccountFailed)),
-                if (user != null)
-                  _AudiusLibrary(
-                    key: ValueKey(user.id),
-                    userId: user.id,
-                    account: account,
-                    sources: sources,
-                    provider: provider,
-                    playback: playback,
-                  ),
-              ],
-            );
-          },
+                        onTap: user == null && !account.busy
+                            ? account.connect
+                            : null,
+                        trailing: account.busy
+                            ? const SizedBox.square(
+                                dimension: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : user == null
+                            ? const Icon(PhosphorIcons.arrowUpRight)
+                            : TextButton(
+                                onPressed: account.disconnect,
+                                child: Text(l10n.audiusDisconnect),
+                              ),
+                      ),
+                      if (account.error != null)
+                        ListTile(title: Text(l10n.audiusAccountFailed)),
+                      if (user != null)
+                        _AudiusLibrary(
+                          key: ValueKey(user.id),
+                          userId: user.id,
+                          account: account,
+                          sources: sources,
+                          provider: provider,
+                          playback: playback,
+                        ),
+                    ],
+                  );
+                },
+              ),
+            AudiusCatalog(
+              key: ObjectKey(provider),
+              provider: provider,
+              sources: sources,
+              playback: playback,
+            ),
+          ],
         ),
       ),
     );

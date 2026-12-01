@@ -164,8 +164,68 @@ abstract class AppLocalizations {
   /// No description provided for @audiusTrendingCanvas.
   ///
   /// In zh, this message translates to:
-  /// **'在画布显示热门专辑'**
+  /// **'显示默认 Audius 画布'**
   String get audiusTrendingCanvas;
+
+  /// No description provided for @audiusCatalog.
+  ///
+  /// In zh, this message translates to:
+  /// **'Audius 目录'**
+  String get audiusCatalog;
+
+  /// No description provided for @audiusCatalogSearch.
+  ///
+  /// In zh, this message translates to:
+  /// **'搜索 Audius'**
+  String get audiusCatalogSearch;
+
+  /// No description provided for @audiusCatalogAlbums.
+  ///
+  /// In zh, this message translates to:
+  /// **'专辑'**
+  String get audiusCatalogAlbums;
+
+  /// No description provided for @audiusCatalogTracks.
+  ///
+  /// In zh, this message translates to:
+  /// **'单曲'**
+  String get audiusCatalogTracks;
+
+  /// No description provided for @audiusCatalogArtists.
+  ///
+  /// In zh, this message translates to:
+  /// **'歌手'**
+  String get audiusCatalogArtists;
+
+  /// No description provided for @audiusCanvasFavorites.
+  ///
+  /// In zh, this message translates to:
+  /// **'画布收藏'**
+  String get audiusCanvasFavorites;
+
+  /// No description provided for @audiusCanvasAdd.
+  ///
+  /// In zh, this message translates to:
+  /// **'收藏到画布'**
+  String get audiusCanvasAdd;
+
+  /// No description provided for @audiusCanvasRemove.
+  ///
+  /// In zh, this message translates to:
+  /// **'移出画布收藏'**
+  String get audiusCanvasRemove;
+
+  /// No description provided for @audiusPreviousPage.
+  ///
+  /// In zh, this message translates to:
+  /// **'上一页'**
+  String get audiusPreviousPage;
+
+  /// No description provided for @audiusNextPage.
+  ///
+  /// In zh, this message translates to:
+  /// **'下一页'**
+  String get audiusNextPage;
 
   /// No description provided for @audiusNowPlaying.
   ///

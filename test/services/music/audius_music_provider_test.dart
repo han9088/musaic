@@ -86,6 +86,40 @@ final class _Player extends Fake implements AudioPlayer {
 }
 
 void main() {
+  test('a favorite artist canvas tile plays the artist’s tracks', () async {
+    final player = _Player();
+    final client = MockClient(
+      (request) async => switch (request.url.path) {
+        '/v1/users/search' => _json([
+          {'id': 'artist-id', 'name': 'Artist'},
+        ]),
+        '/v1/users/artist-id/tracks' => _json(_tracks),
+        '/v1/tracks/one/stream' => _json('https://audio.example/one.mp3'),
+        _ => fail('Unexpected URL: ${request.url}'),
+      },
+    );
+    final provider = AudiusMusicProvider(
+      sdk: AudiusSdk(httpClient: client),
+      createPlayer: () => player,
+    );
+    final playback = AlbumPlayback();
+    addTearDown(client.close);
+    addTearDown(provider.dispose);
+    addTearDown(playback.dispose);
+    final page = await provider.catalogPage(
+      kind: MusicKind.artist,
+      query: 'Artist',
+    );
+    final artist = page.items.single;
+    playback.bind(provider, [artist]);
+    final started = provider.playback.firstWhere((state) => state.isPlaying);
+    playback.toggle(albumArtworkSource(artist), artist.title);
+    await started;
+    expect(playback.currentTitle, 'One');
+    expect(playback.currentCanvasAlbumId, albumCatalogId(artist));
+    expect(playback.playing, isTrue);
+  });
+
   for (final autoplay in [false, true]) {
     test('restores a saved Audius queue with autoplay=$autoplay', () async {
       final preferences = SharedPreferencesAsyncPlatform.instance;

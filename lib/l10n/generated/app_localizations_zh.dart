@@ -43,7 +43,37 @@ class AppLocalizationsZh extends AppLocalizations {
   String get audiusFavoriteCanvas => '在画布显示收藏专辑';
 
   @override
-  String get audiusTrendingCanvas => '在画布显示热门专辑';
+  String get audiusTrendingCanvas => '显示默认 Audius 画布';
+
+  @override
+  String get audiusCatalog => 'Audius 目录';
+
+  @override
+  String get audiusCatalogSearch => '搜索 Audius';
+
+  @override
+  String get audiusCatalogAlbums => '专辑';
+
+  @override
+  String get audiusCatalogTracks => '单曲';
+
+  @override
+  String get audiusCatalogArtists => '歌手';
+
+  @override
+  String get audiusCanvasFavorites => '画布收藏';
+
+  @override
+  String get audiusCanvasAdd => '收藏到画布';
+
+  @override
+  String get audiusCanvasRemove => '移出画布收藏';
+
+  @override
+  String get audiusPreviousPage => '上一页';
+
+  @override
+  String get audiusNextPage => '下一页';
 
   @override
   String get audiusNowPlaying => '正在播放';

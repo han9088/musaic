@@ -208,6 +208,125 @@ final class AudiusMusicProvider implements RestorableMusicQueue {
     return _mapAlbums(result.data);
   }
 
+  /// Lists the public catalog with an empty query and searches with a term.
+  Future<MusicPage<ProviderAlbum>> catalogPage({
+    required MusicKind kind,
+    String query = '',
+    String? artistId,
+    int offset = 0,
+    int limit = 20,
+  }) async {
+    _ensureOpen();
+    final sort = query.isEmpty ? 'recent' : null;
+    final (items, count) = switch (kind) {
+      MusicKind.album =>
+        await _sdk.playlists
+            .searchAlbums(
+              query: query,
+              offset: offset,
+              limit: limit,
+              sortMethod: sort,
+            )
+            .then((page) => (_mapAlbums(page.data), page.data.length)),
+      MusicKind.song =>
+        await (artistId == null
+                ? _sdk.tracks.searchTracks(
+                    query: query,
+                    offset: offset,
+                    limit: limit,
+                    sortMethod: sort,
+                  )
+                : _sdk.users.getTracksByUser(
+                    id: artistId,
+                    offset: offset,
+                    limit: limit,
+                    query: query.isEmpty ? null : query,
+                  ))
+            .then(
+              (page) => (
+                _mapSongs(page.data).map(_trackCard).toList(),
+                page.data.length,
+              ),
+            ),
+      MusicKind.artist =>
+        await _sdk.users
+            .searchUsers(
+              query: query,
+              offset: offset,
+              limit: limit,
+              sortMethod: sort,
+            )
+            .then(
+              (page) => (
+                <ProviderAlbum>[
+                  for (final user in page.data)
+                    if (user.id.isNotEmpty && user.isDeactivated != true)
+                      (
+                        reference: _reference(user.id, MusicKind.artist),
+                        title: user.name ?? user.handle ?? user.id,
+                        artist: user.handle == null ? null : '@${user.handle}',
+                        artworkUrl: _cardArtwork(
+                          user.profilePicture?.best,
+                          MusicKind.artist,
+                          user.id,
+                        ),
+                        trackCount: user.trackCount,
+                        tracks: null,
+                      ),
+                ],
+                page.data.length,
+              ),
+            ),
+      _ => throw ArgumentError.value(kind, 'kind'),
+    };
+    _ensureOpen();
+    final unique = {for (final item in items) item.reference: item};
+    return (
+      items: List<ProviderAlbum>.unmodifiable(unique.values),
+      nextCursor: count < limit ? null : (offset + count).toString(),
+    );
+  }
+
+  ProviderAlbum _trackCard(ProviderSong song) => (
+    reference: song.reference,
+    title: song.title,
+    artist: song.artist,
+    artworkUrl: _cardArtwork(
+      song.artworkUrl,
+      MusicKind.song,
+      song.reference.id,
+    ),
+    trackCount: 1,
+    tracks: [song],
+  );
+
+  Future<ProviderAlbum> catalogCollection(ProviderAlbum entry) async {
+    if (entry.tracks != null) return entry;
+    if (entry.reference.kind == MusicKind.album) return album(entry.reference);
+    _validate(entry.reference, MusicKind.artist);
+    final page = await _sdk.users.getTracksByUser(
+      id: entry.reference.id,
+      limit: _libraryPageSize,
+    );
+    _ensureOpen();
+    final tracks = _mapSongs(page.data);
+    return (
+      reference: entry.reference,
+      title: entry.title,
+      artist: entry.artist,
+      artworkUrl: entry.artworkUrl,
+      trackCount: tracks.length,
+      tracks: tracks,
+    );
+  }
+
+  String? _cardArtwork(String? source, MusicKind kind, String id) {
+    final url = Uri.tryParse(source ?? '');
+    return url != null && url.scheme == 'https' && url.host.isNotEmpty
+        ? url.replace(fragment: 'audius-${kind.name}-$id').toString()
+        : null;
+  }
+
   List<ProviderAlbum> _mapAlbums(List<AudiusPlaylist> items) {
     final albums = <String, ProviderAlbum>{};
     for (final item in items) {

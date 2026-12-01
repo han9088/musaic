@@ -45,7 +45,37 @@ class AppLocalizationsEn extends AppLocalizations {
   String get audiusFavoriteCanvas => 'Show favorite albums on the canvas';
 
   @override
-  String get audiusTrendingCanvas => 'Show trending albums on the canvas';
+  String get audiusTrendingCanvas => 'Show default Audius canvas';
+
+  @override
+  String get audiusCatalog => 'Audius catalog';
+
+  @override
+  String get audiusCatalogSearch => 'Search Audius';
+
+  @override
+  String get audiusCatalogAlbums => 'Albums';
+
+  @override
+  String get audiusCatalogTracks => 'Tracks';
+
+  @override
+  String get audiusCatalogArtists => 'Artists';
+
+  @override
+  String get audiusCanvasFavorites => 'Canvas favorites';
+
+  @override
+  String get audiusCanvasAdd => 'Favorite on canvas';
+
+  @override
+  String get audiusCanvasRemove => 'Remove from canvas favorites';
+
+  @override
+  String get audiusPreviousPage => 'Previous page';
+
+  @override
+  String get audiusNextPage => 'Next page';
 
   @override
   String get audiusNowPlaying => 'Now playing';

@@ -48,6 +48,7 @@ class AlbumCanvasViewport extends StatefulWidget {
     required this.playback,
     required this.xerox,
     required this.interactionBlocked,
+    this.sourceEntering = false,
     required this.onViewportSizeChanged,
     required this.onTileSelected,
     required this.animateSourceTile,
@@ -69,6 +70,7 @@ class AlbumCanvasViewport extends StatefulWidget {
   final AlbumPlayback playback;
   final bool xerox;
   final bool interactionBlocked;
+  final bool sourceEntering;
   final bool tileMotionEnabled;
   final CurvedWallController? curvedWall;
   final ValueChanged<Size> onViewportSizeChanged;
@@ -582,17 +584,21 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
             fixedResolution: albumCanvasArtworkResolution,
             semanticLabel: title,
             originalFrameBuilder: (context, child, frame, synchronous) =>
-                AlbumCoverEntrance(
-                  ready: frame != null,
-                  animate:
-                      !widget.interactionBlocked &&
-                      !synchronous &&
-                      !MediaQuery.disableAnimationsOf(context),
-                  onMotionChanged: _coverMotionChanged,
-                  child: child,
-                ),
+                widget.sourceEntering && frame == null
+                ? const ArtworkPlaceholder.canvasTile()
+                : AlbumCoverEntrance(
+                    ready: frame != null,
+                    animate:
+                        !widget.interactionBlocked &&
+                        !synchronous &&
+                        !MediaQuery.disableAnimationsOf(context),
+                    onMotionChanged: _coverMotionChanged,
+                    child: child,
+                  ),
             placeholder:
-                asset.startsWith('media-store:') || asset.startsWith('local:')
+                widget.sourceEntering ||
+                    asset.startsWith('media-store:') ||
+                    asset.startsWith('local:')
                 ? const ArtworkPlaceholder.canvasTile()
                 : null,
             accentBuilder: widget.onArtworkAccent == null

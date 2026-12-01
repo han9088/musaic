@@ -103,12 +103,10 @@ class AudiusPlaylistsApi {
     required String query,
     int? offset,
     int? limit,
+    String? sortMethod,
   }) async {
     validatePagination(offset: offset, limit: limit);
     final term = query.trim();
-    if (term.isEmpty) {
-      throw ArgumentError.value(query, 'query', 'Must not be empty.');
-    }
 
     final json = await _transport.getJson(
       'search/full',
@@ -117,6 +115,7 @@ class AudiusPlaylistsApi {
         'kind': 'albums',
         'offset': offset,
         'limit': limit,
+        'sort_method': sortMethod,
       },
     );
     return AudiusResponse.fromJson(

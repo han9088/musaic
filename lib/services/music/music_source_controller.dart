@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import 'package:signals_flutter/signals_flutter.dart';
 
 import '../../config/env.dart';
+import '../../storage/music/audius_canvas_favorites_store.dart';
 import '../../storage/music/music_index.dart';
 import '../diagnostics/diagnostic_log.dart';
 import 'audius_account.dart';
@@ -41,6 +42,7 @@ final class MusicSourceController {
     MusicProvider Function()? createAudius,
     this.systemLibraryEnabled = true,
     this.audiusAccount,
+    this._audiusCanvasStore,
     bool restoreOnStartup = false,
   }) : _createAudius = createAudius ?? _defaultAudius,
        startup = signal(
@@ -66,6 +68,13 @@ final class MusicSourceController {
   MusicProvider? _provider;
   MusicProvider? _pendingAudius;
   List<ProviderAlbum>? _audiusTrending;
+  List<ProviderAlbum>? _audiusCanvasBase;
+  final AudiusCanvasFavoritesStore? _audiusCanvasStore;
+  final _audiusCanvasFavorites = signal<List<ProviderAlbum>>(const []);
+  ReadonlySignal<List<ProviderAlbum>> get audiusCanvasFavorites =>
+      _audiusCanvasFavorites;
+  Future<void>? _readAudiusCanvas;
+  Future<void> _writeAudiusCanvas = Future.value();
 
   /// 获取当前选中的音乐源提供器。
   MusicProvider? get provider => _provider;
@@ -75,14 +84,70 @@ final class MusicSourceController {
   String? get selectedProviderId =>
       catalog.value == null ? null : _provider?.id;
   bool get showingAudiusFavorites =>
-      audiusSelected && !identical(catalog.value, _audiusTrending);
+      catalog.value != null &&
+      audiusSelected &&
+      !identical(_audiusCanvasBase, _audiusTrending);
+
+  Future<void> _restoreAudiusCanvas() async {
+    try {
+      final favorites = await _audiusCanvasStore?.read();
+      if (!_disposed && favorites != null) {
+        _audiusCanvasFavorites.value = favorites;
+      }
+    } catch (error) {
+      debugPrint(
+        'Could not restore Audius canvas favorites: ${error.runtimeType}',
+      );
+    }
+  }
+
+  Future<void> toggleAudiusCanvasFavorite(ProviderAlbum entry) async {
+    if (_disposed || !audiusSelected) return;
+    final entries = _audiusCanvasFavorites.value;
+    final saved = entries.any((item) => item.reference == entry.reference);
+    final next = List<ProviderAlbum>.unmodifiable([
+      if (!saved) entry,
+      for (final item in entries)
+        if (item.reference != entry.reference) item,
+    ]);
+    batch(() {
+      _audiusCanvasFavorites.value = next;
+      _publishAudiusCanvas(_audiusCanvasBase ?? const []);
+    });
+    await (_writeAudiusCanvas = _writeAudiusCanvas.then((_) async {
+      try {
+        await _audiusCanvasStore?.write(next);
+      } catch (error) {
+        debugPrint(
+          'Could not save Audius canvas favorites: ${error.runtimeType}',
+        );
+      }
+    }));
+  }
+
+  void _publishAudiusCanvas(List<ProviderAlbum> base) {
+    _audiusCanvasBase = base;
+    final favorites = _audiusCanvasFavorites.peek();
+    if (favorites.isEmpty) {
+      catalog.value = base;
+      return;
+    }
+    final pinned = {for (final item in favorites) item.reference};
+    catalog.value = List.unmodifiable([
+      ...favorites,
+      for (final item in base)
+        if (!pinned.contains(item.reference)) item,
+    ]);
+  }
 
   void _accountChanged() {
     if (audiusAccount?.user == null) showAudiusTrending();
   }
 
   void showAudiusTrending() {
-    if (!_disposed && showingAudiusFavorites) catalog.value = _audiusTrending;
+    if (!_disposed && showingAudiusFavorites) {
+      _publishAudiusCanvas(_audiusTrending ?? const []);
+    }
   }
 
   Future<void> showAudiusFavorites() async {
@@ -105,7 +170,7 @@ final class MusicSourceController {
       cursor = page.nextCursor;
       if (cursor != null && albums.length == previousCount) break;
     } while (cursor != null);
-    catalog.value = List.unmodifiable(albums.values);
+    _publishAudiusCanvas(List.unmodifiable(albums.values));
   }
 
   bool _disposed = false;
@@ -408,7 +473,10 @@ final class MusicSourceController {
     problem.value = null;
     try {
       final next = _pendingAudius = _createAudius();
-      await next.initialize();
+      await Future.wait([
+        next.initialize(),
+        _readAudiusCanvas ??= _restoreAudiusCanvas(),
+      ]);
       if (_disposed) return;
       final index = directories?.index;
       if (restoreSavedSelection && index != null) {
@@ -483,7 +551,7 @@ final class MusicSourceController {
       localSelected.value = false;
       _systemAlbums = const [];
       _audiusTrending = albums;
-      catalog.value = albums;
+      _publishAudiusCanvas(albums);
       startup.value = MusicSourceStartup.ready;
     });
     return old;
@@ -520,7 +588,7 @@ final class MusicSourceController {
       if (listEquals(_audiusTrending, fresh)) return;
       final showingTrending = !showingAudiusFavorites;
       _audiusTrending = fresh;
-      if (showingTrending) catalog.value = fresh;
+      if (showingTrending) _publishAudiusCanvas(fresh);
       await _saveAudiusCache(index, fresh);
     } catch (error) {
       if (_disposed || _provider != provider) return;
@@ -605,6 +673,7 @@ final class MusicSourceController {
       await _provider?.dispose();
     } finally {
       catalog.dispose();
+      _audiusCanvasFavorites.dispose();
       busy.dispose();
       audiusLoading.dispose();
       problem.dispose();

@@ -3,10 +3,13 @@
 import '../../../services/music/music_models.dart';
 
 String albumCatalogId(ProviderAlbum album) =>
-    '${album.reference.provider}:${album.reference.source.name}:${album.reference.id}';
+    '${album.reference.provider}:${album.reference.source.name}:'
+    '${album.reference.kind == MusicKind.album ? '' : '${album.reference.kind.name}:'}'
+    '${album.reference.id}';
 
 String albumArtworkSource(ProviderAlbum album) =>
-    album.artworkUrl ?? 'local:${album.reference.id}';
+    album.artworkUrl ??
+    'local:${album.reference.kind == MusicKind.album ? album.reference.id : albumCatalogId(album)}';
 
 bool albumHasSingleTrack(Map<String, dynamic> album) {
   final count =

@@ -33,6 +33,7 @@ class HomeSourceTransition {
   Map<(int, int), SourceTileMotion> enterMotions = const {};
   SourceTransitionPhase? phase;
   Completer<void>? _completer;
+  Future<void>? _entranceReady;
   void Function(List<Map<String, dynamic>>)? _onHandoff;
   double _exitDurationMs = 0;
   double _enterDurationMs = 0;
@@ -46,8 +47,10 @@ class HomeSourceTransition {
     required ({Map<(int, int), SourceTileMotion> tiles, double durationMs})
     enter,
     required void Function(List<Map<String, dynamic>>) onHandoff,
+    Future<void>? entranceReady,
   }) {
     _onHandoff = onHandoff;
+    _entranceReady = entranceReady?.then<void>((_) {}, onError: (Object _) {});
     exitMotions = exit.tiles;
     enterMotions = enter.tiles;
     _exitDurationMs = exit.durationMs;
@@ -80,17 +83,19 @@ class HomeSourceTransition {
   void _handleStatus(AnimationStatus status) {
     if (status != AnimationStatus.completed || !_isMounted()) return;
     if (phase != SourceTransitionPhase.enter) {
-      _onHandoff!(targetAlbums!);
-      phase = SourceTransitionPhase.enter;
-      timeline.reset();
-      timeline.duration = Duration(milliseconds: _enterDurationMs.ceil());
-      _notifyChanged();
-      // Mount the incoming tiles before the entrance clock starts.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (_isMounted() && phase == SourceTransitionPhase.enter) {
-          timeline.forward();
-        }
-      });
+      final readiness = _entranceReady;
+      if (readiness == null) {
+        _beginEntrance();
+      } else {
+        final current = _completer;
+        unawaited(
+          readiness.then((_) {
+            if (_isMounted() && identical(current, _completer)) {
+              _beginEntrance();
+            }
+          }),
+        );
+      }
       return;
     }
     phase = null;
@@ -103,9 +108,26 @@ class HomeSourceTransition {
     _finish();
   }
 
+  void _beginEntrance() {
+    _onHandoff!(targetAlbums!);
+    phase = SourceTransitionPhase.enter;
+    timeline.reset();
+    timeline.duration = Duration(milliseconds: _enterDurationMs.ceil());
+    _notifyChanged();
+    // Mount the incoming tiles before the entrance clock starts.
+    final current = _completer;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_isMounted() && identical(current, _completer)) {
+        timeline.forward();
+      }
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
   /// 控制流程的开始、暂停、取消或结束，用于音乐源、媒体库、播放及切换流程。
   void _finish() {
     _onHandoff = null;
+    _entranceReady = null;
     final done = _completer;
     _completer = null;
     if (done != null && !done.isCompleted) done.complete();

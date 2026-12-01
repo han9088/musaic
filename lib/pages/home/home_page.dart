@@ -239,7 +239,6 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
         viewportSize,
         _transform.value,
       );
-      // The Audius picker prewarms remote covers before it dismisses.
       if (source != _HomeMusicSource.audius) {
         if (_artworkMode.enabled) {
           sourceXeroxLeases.addAll(
@@ -281,6 +280,15 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
         targetAlbums: target,
         exit: exit,
         enter: enter,
+        entranceReady: source == _HomeMusicSource.audius
+            ? _warmAudiusArtwork(
+                target,
+                snapshot,
+                limit: snapshot.cells.length,
+                budget: const Duration(milliseconds: 1600),
+                retainedLeases: sourceXeroxLeases,
+              )
+            : null,
         onHandoff: (target) => _commitCatalog(
           target,
           _sources.catalog.value,
@@ -318,14 +326,28 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     final viewport = _portraitSize;
     if (!mounted || viewport == null || _landscape) return;
 
-    final target = mapProviderAlbums(albums);
+    await _warmAudiusArtwork(
+      mapProviderAlbums(albums),
+      AlbumGridSnapshot.capture(viewport, _transform.value),
+      limit: 4,
+      budget: const Duration(milliseconds: 500),
+    );
+  }
+
+  Future<void> _warmAudiusArtwork(
+    List<Map<String, dynamic>> target,
+    AlbumGridSnapshot snapshot, {
+    required int limit,
+    required Duration budget,
+    List<XeroxRasterLease>? retainedLeases,
+  }) async {
     final grid = CanvasResourceGrid(target);
-    final cells = AlbumGridSnapshot.capture(viewport, _transform.value)
-        .leadingArtworkCells(
-          albumCount: target.length,
-          limit: 4,
-          artworkAt: (row, column) => canvasArtworkKey(grid.at(row, column)),
-        );
+    final cells = snapshot.leadingArtworkCells(
+      albumCount: target.length,
+      limit: limit,
+      artworkAt: (row, column) => canvasArtworkKey(grid.at(row, column)),
+    );
+    if (cells.isEmpty) return;
     var waiting = true;
     bool isActive() => mounted && waiting;
 
@@ -342,8 +364,12 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
           isActive: isActive,
           allowFailures: true,
         );
-        for (final lease in leases) {
-          lease.release();
+        if (retainedLeases != null && isActive()) {
+          retainedLeases.addAll(leases);
+        } else {
+          for (final lease in leases) {
+            lease.release();
+          }
         }
         return;
       }
@@ -356,10 +382,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     }
 
     try {
-      await prepare().timeout(
-        const Duration(milliseconds: 500),
-        onTimeout: () {},
-      );
+      await prepare().timeout(budget, onTimeout: () {});
     } catch (_) {
       // The catalog is usable even when some covers cannot be prepared.
     } finally {
@@ -1280,6 +1303,9 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
           _sourceTransition.phase != null ||
           _artworkMode.preparing ||
           _artworkMode.phase != null,
+      sourceEntering:
+          _renderedSource == _HomeMusicSource.audius &&
+          _sourceTransition.phase == SourceTransitionPhase.enter,
       onViewportSizeChanged: (size) => _portraitSize = size,
       onViewportSettled: _session?.scheduleCanvasCapture,
       onTileSelected: (row, column) => setState(() {

@@ -12,6 +12,7 @@ import 'package:musaic_query/musaic_query.dart';
 
 import '../config/env.dart';
 import '../storage/music/audius_secure_session_store.dart';
+import '../storage/music/audius_canvas_favorites_store.dart';
 import '../storage/music/music_index.dart';
 import '../storage/music/custom_artwork_store.dart';
 import '../storage/session/app_session_store.dart';
@@ -62,6 +63,7 @@ class _MusaicAppState extends State<MusaicApp> {
   late final _sources = MusicSourceController(
     systemLibraryEnabled: defaultTargetPlatform != TargetPlatform.windows,
     audiusAccount: _audiusAccount,
+    audiusCanvasStore: AudiusCanvasFavoritesStore(),
     restoreOnStartup: !kIsWeb || _restoreWebAudius,
   );
   final _indiebase = IndiebaseRuntime.fromEnvironment();
