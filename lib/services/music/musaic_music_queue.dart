@@ -327,8 +327,9 @@ final class MusaicMusicQueue {
   }) => _run(() async {
     RangeError.checkValidIndex(index, items);
     _items = List.unmodifiable(items);
-    if (autoplay) {
-      await _load(index, position: position);
+    if (autoplay || kIsWeb) {
+      // Prepare browser audio now so the user's next tap can play it directly.
+      await _load(index, position: position, autoplay: autoplay);
     } else {
       await _unload(releaseFocus: true);
       _index = index;
@@ -336,7 +337,11 @@ final class MusaicMusicQueue {
     }
   });
 
-  Future<void> _load(int index, {Duration position = Duration.zero}) async {
+  Future<void> _load(
+    int index, {
+    Duration position = Duration.zero,
+    bool autoplay = true,
+  }) async {
     final cancelled = _loading = Completer<void>();
     MusicQueueSource? pending;
     final player = _nativePlayer();
@@ -389,7 +394,7 @@ final class MusaicMusicQueue {
         await _unload(releaseFocus: true);
         return;
       }
-      await _playNative(player, cancelled: cancelled);
+      if (autoplay) await _playNative(player, cancelled: cancelled);
       _loading = null;
       if (cancelled.isCompleted || _disposed) {
         await _unload(releaseFocus: true);
@@ -414,7 +419,7 @@ final class MusaicMusicQueue {
     Completer<void>? cancelled,
   }) async {
     final generation = _generation;
-    if (!player.playing) {
+    if (!kIsWeb && !player.playing) {
       try {
         final session = await AudioSession.instance;
         if (!await session.setActive(true)) {

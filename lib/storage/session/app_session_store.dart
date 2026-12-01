@@ -14,7 +14,11 @@ typedef CanvasCheckpoint = ({
   String? focusedAlbum,
 });
 
-typedef AppSession = ({CanvasCheckpoint? canvas, PlaybackCheckpoint? playback});
+typedef AppSession = ({
+  CanvasCheckpoint? canvas,
+  PlaybackCheckpoint? playback,
+  String? source,
+});
 
 abstract interface class AppSessionStore {
   Future<AppSession?> read();
@@ -57,11 +61,13 @@ abstract final class AppSessionCodec {
     return (
       canvas: _readCanvas(data['canvas']),
       playback: _readPlayback(data['playback']),
+      source: data['source'] is String ? data['source'] as String : null,
     );
   }
 
   static String encode(AppSession session) => jsonEncode({
     'version': _version,
+    'source': ?session.source,
     if (session.canvas case final canvas?)
       'canvas': {
         'scale': canvas.scale,

@@ -18,6 +18,7 @@ final class SessionCheckpoint {
   }) : _playback = playback,
        _canvas = initial?.canvas,
        _savedPlayback = initial?.playback,
+       _source = initial?.source,
        _lastWritten = initial,
        _pendingRestore = initial?.playback {
     _lifecycle = AppLifecycleListener(onHide: flush, onDetach: flush);
@@ -31,6 +32,7 @@ final class SessionCheckpoint {
   CanvasCheckpoint? _canvas;
   PlaybackCheckpoint? _savedPlayback;
   PlaybackCheckpoint? _pendingRestore;
+  String? _source;
   AppSession? _lastWritten;
   AppSession? _nextWrite;
   bool _writing = false;
@@ -44,13 +46,24 @@ final class SessionCheckpoint {
     unawaited(_playback.restore(saved));
   }
 
+  void switchWebSource(String source) {
+    _source = source;
+    _clearPlayback();
+    _save();
+  }
+
   void clearPlayback() {
     _pendingRestore = null;
     if (_savedPlayback == null) return;
+    _clearPlayback();
+    _save();
+  }
+
+  void _clearPlayback() {
+    _pendingRestore = null;
     _savedPlayback = null;
     _progressTimer?.cancel();
     _progressTimer = null;
-    _save();
   }
 
   void captureCanvas() {
@@ -89,7 +102,7 @@ final class SessionCheckpoint {
   }
 
   void _save() {
-    _nextWrite = (canvas: _canvas, playback: _savedPlayback);
+    _nextWrite = (canvas: _canvas, playback: _savedPlayback, source: _source);
     if (!_writing) unawaited(_writeLatest());
   }
 

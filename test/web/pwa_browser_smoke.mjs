@@ -12,7 +12,7 @@ const profile = await mkdtemp(join(tmpdir(), 'musaic-pwa-'));
 let online = true;
 const overrides = new Map();
 const requests = [];
-const types = {'.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png'};
+const types = {'.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png', '.mp3': 'audio/mpeg'};
 const server = createServer(async (request, response) => {
   if (!online) { response.writeHead(503).end(); return; }
   try {
@@ -117,6 +117,46 @@ try {
     const {x, y} = await labeledControl(label);
     await clickAt(x, y);
   };
+  if (process.argv.includes('--session')) {
+    const track = {provider: 'demo', id: 'track_002_02', kind: 'song', source: 'catalog'};
+    const snapshot = {
+      version: 1,
+      source: 'demo',
+      playback: {provider: 'demo', track, queue: [track], index: 0, positionMs: 6000, playing: true},
+    };
+    // SharedPreferences encodes even string values before writing localStorage.
+    const storedValue = JSON.stringify(JSON.stringify(snapshot));
+    const {identifier} = await send('Page.addScriptToEvaluateOnNewDocument', {
+      source: `
+        localStorage.setItem('session.snapshot', ${JSON.stringify(storedValue)});
+        const create = document.createElement.bind(document);
+        document.createElement = (...args) => {
+          const element = create(...args);
+          if (args[0] === 'audio') (window.testAudio ??= []).push(element);
+          return element;
+        };
+      `,
+    });
+    await send('Page.reload');
+    await until(() => evaluate('window.firstFrame === true'), 'session reload');
+    await send('Page.removeScriptToEvaluateOnNewDocument', {identifier});
+    const demo = '(window.testAudio ?? []).find(audio => audio.src.startsWith("data:audio/mpeg") || audio.src.endsWith("jrpg_piano.mp3"))';
+    try {
+      await until(() => evaluate(`${demo}?.readyState >= 2 && Math.abs(${demo}.currentTime - 6) < 0.25`), 'restored Demo position', 15000);
+    } catch (error) {
+      console.error(await evaluate(`({
+        audio: window.testAudio?.map(audio => ({src: audio.src.slice(0, 160), ready: audio.readyState, time: audio.currentTime, error: audio.error?.message})),
+        saved: localStorage.getItem('session.snapshot'),
+      })`));
+      throw error;
+    }
+    assert.equal(await evaluate(`${demo}.paused`), true);
+    await send('Page.bringToFront');
+    await evaluate("document.querySelector('flt-semantics-placeholder')?.click()");
+    await clickLabel('Play');
+    await until(() => evaluate(`!${demo}.paused && ${demo}.currentTime > 6.25`), 'Demo resumes after Play', 10000);
+    console.log('PASS: browser restores the Demo at 6 seconds, waits, and resumes after Play');
+  } else {
   await until(() => labeledControl('Not playing'), 'desktop canvas', 10000);
   assert.equal(await labeledControl('切换到 CoverFlow'), null);
   const capsuleX = viewport.width / 2;
@@ -228,6 +268,7 @@ try {
   await sleep(1500);
   await screenshot('musaic-pwa-offline.png');
   console.log('PASS: installable, keyboard, horizontal scroll, and offline reload');
+  }
 } finally {
   socket?.close();
   chrome.kill();

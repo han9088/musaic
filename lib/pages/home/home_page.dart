@@ -199,7 +199,13 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
       await select();
       if (!mounted) return;
       if (!identical(previousProvider, _sources.provider)) {
-        _session?.clearPlayback();
+        if (kIsWeb) {
+          _session?.switchWebSource(
+            _sources.provider?.id ?? DemoMusicProvider.providerId,
+          );
+        } else {
+          _session?.clearPlayback();
+        }
         _initialFocusedAlbum = null;
       }
       final source = _currentSource;

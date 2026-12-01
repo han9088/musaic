@@ -30,6 +30,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('music-source-mock')), findsOneWidget);
     expect(find.byKey(const ValueKey('music-source-local')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('music-source-apple-music')),
+      findsNothing,
+    );
+    expect(find.byKey(const ValueKey('music-source-audius')), findsOneWidget);
     expect(sources.directories, isNull);
     final library = LocalMusicLibrary();
     expect(await library.authorizationStatus(), MusicAccess.unavailable);

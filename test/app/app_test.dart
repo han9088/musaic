@@ -72,6 +72,7 @@ void main() {
     );
     await store.write((
       canvas: saved.canvas,
+      source: saved.source,
       playback: (
         provider: 'demo',
         queue: [track],

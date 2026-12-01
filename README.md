@@ -128,9 +128,10 @@ python3 scripts/build_pwa.py
 ```
 
 Deploy `build/web/` to a static web host. For a subdirectory, build with
-`python3 scripts/build_pwa.py --base-href /your-path/`. Web uses the sample album catalog and simulated
-playback; system music and local directory sources are unavailable. Browser
-audio restrictions may require interaction before album tick sounds can play.
+`python3 scripts/build_pwa.py --base-href /your-path/`. Web supports the bundled Demo audio and
+the public Audius catalog. The selected source and session are saved in the browser.
+After a reload, press **Play** to continue at the saved position. System music, local
+directories, Apple Music, and Audius account sign-in are unavailable on Web.
 Desktop browsers start on the canvas. Enable **Show layout switch button** under
 **Settings → Appearance & display** to switch between the canvas and Cover Flow,
 including in portrait. In the iOS and Android apps, landscape opens Cover Flow.

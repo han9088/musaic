@@ -18,6 +18,7 @@ import '../storage/session/app_session_store.dart';
 import '../storage/settings/app_language_preference.dart';
 import '../services/music/directory_music_library.dart';
 import '../services/music/audius_account.dart';
+import '../services/music/audius_music_provider.dart';
 import '../services/music/music_source_controller.dart';
 import '../features/artwork/presentation/directory_artwork.dart';
 import '../features/artwork/presentation/custom_artwork_scope.dart';
@@ -61,7 +62,7 @@ class _MusaicAppState extends State<MusaicApp> {
   late final _sources = MusicSourceController(
     systemLibraryEnabled: defaultTargetPlatform != TargetPlatform.windows,
     audiusAccount: _audiusAccount,
-    restoreOnStartup: !kIsWeb,
+    restoreOnStartup: !kIsWeb || _restoreWebAudius,
   );
   final _indiebase = IndiebaseRuntime.fromEnvironment();
   late final _language = AppLanguagePreference(widget.initialLanguage);
@@ -76,6 +77,12 @@ class _MusaicAppState extends State<MusaicApp> {
       : null;
   DirectoryMusicLibrary? _directories;
   late final AppLifecycleListener _lifecycle;
+
+  bool get _restoreWebAudius =>
+      kIsWeb &&
+      (widget.initialSession?.source ??
+              widget.initialSession?.playback?.provider) ==
+          AudiusMusicProvider.providerId;
 
   static AudiusAccount? _createAudiusAccount() {
     final clientId = Env.audiusApiKey;
@@ -109,8 +116,11 @@ class _MusaicAppState extends State<MusaicApp> {
 
   /// 读取并恢复所需的数据或资源，用于应用装配、全局依赖与页面宿主。
   Future<void> _restoreMusic() async {
-    if (kIsWeb) return;
     try {
+      if (kIsWeb) {
+        if (_restoreWebAudius) await _sources.selectAudius();
+        return;
+      }
       final directories = MusaicQuery().directories;
       if (!await directories.supported || !mounted) return;
       diagnosticLog.record(DiagnosticEvent.musicRestoreStarted);

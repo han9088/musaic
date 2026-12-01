@@ -152,7 +152,8 @@ class AlbumPlayback extends ChangeNotifier {
         queue,
         index: index,
         position: saved.position,
-        autoplay: saved.playing,
+        // Reloading a browser tab has no user gesture to authorize audio.
+        autoplay: saved.playing && !kIsWeb,
       );
     } catch (error, stack) {
       diagnosticLog.record(

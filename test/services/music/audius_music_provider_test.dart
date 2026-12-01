@@ -118,6 +118,7 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       await LocalAppSessionStore().write((
         canvas: null,
+        source: 'audius',
         playback: original.checkpoint!,
       ));
       original.dispose();

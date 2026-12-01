@@ -120,7 +120,7 @@ class _MusicSourcePickerState extends State<MusicSourcePicker> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (!windows)
+            if (!kIsWeb && !windows)
               ListTile(
                 key: const ValueKey('music-source-apple-music'),
                 leading: const Icon(

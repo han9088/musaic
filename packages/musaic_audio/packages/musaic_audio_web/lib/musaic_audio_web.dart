@@ -115,7 +115,7 @@ class Html5AudioPlayer extends MusaicAudioPlayer {
   //final _audioElement = HTMLAudioElement();
   final _audioElement = document.createElement('audio') as HTMLAudioElement;
   late final _audioElementQueue = _AudioElementQueue(_audioElement);
-  Completer<dynamic>? _durationCompleter;
+  Completer<void>? _durationCompleter;
   AudioSourcePlayer? _audioSourcePlayer;
   LoopModeMessage _loopMode = LoopModeMessage.off;
   bool _shuffleModeEnabled = false;
@@ -133,14 +133,16 @@ class Html5AudioPlayer extends MusaicAudioPlayer {
     _audioElement.addEventListener(
         'error',
         (Event event) {
-          _eventController.addError(PlatformException(
-            code: '${_audioElement.error!.code}',
-            message: _audioElement.error!.message,
-          ));
-          errorCode = _audioElement.error!.code;
-          errorMessage = _audioElement.error!.message;
+          final mediaError = _audioElement.error!;
+          final error = PlatformException(
+            code: '${mediaError.code}',
+            message: mediaError.message,
+          );
+          _eventController.addError(error);
+          errorCode = mediaError.code;
+          errorMessage = mediaError.message;
           transition(ProcessingStateMessage.idle);
-          _durationCompleter?.completeError(_audioElement.error!);
+          _durationCompleter?.completeError(error);
           _durationCompleter = null;
         }.toJS);
     _audioElement.addEventListener(
@@ -279,19 +281,15 @@ class Html5AudioPlayer extends MusaicAudioPlayer {
     transition(ProcessingStateMessage.loading);
     final src = uri.toString();
     if (src != _audioElement.src) {
-      _durationCompleter = Completer<dynamic>();
+      final durationReady = _durationCompleter = Completer<void>();
       _audioElement.src = src;
       _audioElement.playbackRate = _speed;
       _audioElement.preload = 'auto';
-      await _audioElementQueue.load();
-      if (initialPosition != null) {
-        _audioElement.currentTime = initialPosition.inMilliseconds / 1000.0;
-      }
       try {
-        await _durationCompleter!.future;
-      } on MediaError catch (e) {
-        throw PlatformException(
-            code: "${e.code}", message: "Failed to load URL");
+        await Future.wait([durationReady.future, _audioElementQueue.load()]);
+        if (initialPosition != null) {
+          _audioElement.currentTime = initialPosition.inMilliseconds / 1000.0;
+        }
       } finally {
         _durationCompleter = null;
       }
