@@ -7,9 +7,12 @@ final class AudiusSecureSessionStore implements AudiusSessionStore {
 
   static const _key = 'musaic.audius.oauth.v1';
   static const _storage = FlutterSecureStorage(
-    mOptions: MacOsOptions(usesDataProtectionKeychain: false),
+    mOptions: MacOsOptions(
+      accountName: 'com.deskbtm.musaic',
+      label: 'Musaic',
+      usesDataProtectionKeychain: false,
+    ),
   );
-
   @override
   Future<String?> read() => _storage.read(key: _key);
 
