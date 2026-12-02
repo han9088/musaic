@@ -53,8 +53,11 @@ class _ProSettingsState extends State<ProSettings> {
     if (!mounted || _billing != billing) return;
     await _run(billing, () async {
       await billing.restoreSession();
-      await billing.loadOffer();
-      await billing.refresh();
+      try {
+        await billing.loadOffer();
+      } finally {
+        await billing.refresh();
+      }
     });
   }
 

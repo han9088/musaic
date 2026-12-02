@@ -49,28 +49,35 @@ read access to the Indiebase Git repository. To enable the client, supply both
 `--dart-define=MUSAIC_INDIEBASE_API_KEY=<project-api-key>`. Use the Project
 Runtime URL and its client API key. Keep admin credentials server-side.
 
-On iOS, the app checks unfinished StoreKit transactions at startup when Apple
-purchases are configured and a Musaic account is saved.
-
 In the Indiebase Project, enable email authentication and configure email
-delivery if verification is required. Map the annual subscription from both
-payment providers to the same entitlement. The app uses `pro` by default. Set
-`MUSAIC_PRO_ENTITLEMENT_KEY` if the Project uses a different key.
-
-- For iOS, set `MUSAIC_PRO_APPLE_PRODUCT_ID` to the annual App Store subscription ID.
-  The Pro page reads the localized price from StoreKit.
-- For Android builds that use Paddle, set `MUSAIC_PRO_PADDLE_OFFER_KEY` to the
-  annual sales plan key. The plan must grant the configured entitlement and the
-  Paddle default payment link must open a checkout page that loads Paddle.js.
-  The checkout page shows the current price before payment.
+delivery if verification is required. Map the Apple subscription and Paddle
+sales plan to the same entitlement. The app uses `pro` by default. Use the same
+Project and sign in with the same Musaic account on every device.
 
 Pass these settings with `--dart-define` alongside the Project endpoint and key.
-Use a Sandbox Project and test payment provider settings to exercise the flow.
+
+| Build | Payment | Build settings |
+| --- | --- | --- |
+| iOS | Apple StoreKit | `MUSAIC_PRO_APPLE_PRODUCT_ID=<annual-product-id>` |
+| Mac App Store | Apple StoreKit | `MUSAIC_MACOS_DISTRIBUTION=app-store` and `MUSAIC_PRO_APPLE_PRODUCT_ID=<annual-product-id>` |
+| macOS website download | Paddle in the default browser | `MUSAIC_MACOS_DISTRIBUTION=website` and `MUSAIC_PRO_PADDLE_OFFER_KEY=<annual-offer-key>` |
+| Windows and supported Android builds | Paddle in the default browser | `MUSAIC_PRO_PADDLE_OFFER_KEY=<annual-offer-key>` |
+
+For Mac App Store releases, add macOS to the existing iOS app record in App Store
+Connect and use the shared annual product ID. StoreKit provides the localized
+price and recovers unfinished purchases for the signed-in account. A Mac build
+without a distribution value can only read account membership. Use the app's
+provisioning profile so its private Keychain can persist sign-in. Sign and
+notarize the website build with Developer ID.
+
+For Paddle, link the sales plan to the configured entitlement. The default
+payment link must open a page that loads Paddle.js. After payment, return to
+Musaic to refresh membership. Indiebase grants access when it verifies payment.
 
 The Pro page reads membership status and expiration from the Project Runtime.
-Configure free trial duration under Entitlements to offer a trial. The page
-also links to subscription management and accepts Indiebase redemption codes
-on Android builds configured for Paddle.
+It links to subscription management and accepts redemption codes in builds
+configured for Paddle. Set `MUSAIC_PRO_ENTITLEMENT_KEY` if the Project uses a
+different key. Use a Sandbox Project to test purchases and refunds.
 
 ## Android variants
 

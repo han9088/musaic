@@ -201,7 +201,7 @@ class SettingsSheet extends StatelessWidget {
     SignalBuilder(
       builder: (_) => developerOptionsEnabled.value
           ? buildSection(
-              PhosphorIcons.code,
+              PhosphorIcons.wrench,
               l10n.settingsDeveloperOptions,
               SettingsSection.developerOptions,
             )

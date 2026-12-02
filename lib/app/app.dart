@@ -73,19 +73,24 @@ class _MusaicAppState extends State<MusaicApp> {
     restoreOnStartup: !kIsWeb || _restoreWebAudius,
   );
   final _indiebase = IndiebaseRuntime.fromEnvironment();
-  late final _proBilling = switch (_indiebase) {
-    final runtime? => ProBilling(
+  late final _proBilling = _createProBilling();
+
+  ProBilling? _createProBilling() {
+    final runtime = _indiebase;
+    if (runtime == null) return null;
+    final channel = proPaymentChannel(defaultTargetPlatform);
+    return ProBilling(
       runtime: runtime,
       entitlementKey: proEntitlementKey,
-      appleProductId: !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS
+      appleProductId: channel == ProPaymentChannel.apple
           ? proAppleProductId
           : '',
-      paddleOfferKey: !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+      paddleOfferKey: channel == ProPaymentChannel.paddle
           ? proPaddleOfferKey
           : '',
-    ),
-    null => null,
-  };
+    );
+  }
+
   late final _language = AppLanguagePreference(widget.initialLanguage);
   final _settingsWindow = DesktopSettingsWindow.isEnabled
       ? DesktopSettingsWindow()
