@@ -76,6 +76,7 @@ void pushSettingsDetail(
   String title,
   Widget body, {
   bool desktop = false,
+  bool bodyIsSliver = false,
 }) {
   final navigator = Navigator.of(source, rootNavigator: !desktop);
   if (desktop) {
@@ -85,6 +86,7 @@ void pushSettingsDetail(
           builder: (_) => SettingsPage(
             title: title,
             body: body,
+            bodyIsSliver: bodyIsSliver,
             backIcon: PhosphorIcons.caretLeftBold,
           ),
         ),
@@ -101,6 +103,7 @@ void pushSettingsDetail(
         builder: (_) => SettingsPage(
           title: title,
           body: body,
+          bodyIsSliver: bodyIsSliver,
           backIcon: PhosphorIcons.caretLeftBold,
         ),
       ),

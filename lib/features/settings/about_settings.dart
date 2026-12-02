@@ -16,6 +16,7 @@ import '../../ui/theme/app_colors.dart';
 import '../../ui/theme/app_theme.dart';
 import '../../ui/thinking_orbs/thinking_orb.dart';
 import 'developer_options_unlock.dart';
+import 'legal_document_view.dart';
 
 String _displayVersion(PackageInfo info) => info.buildNumber.isEmpty
     ? info.version
@@ -91,19 +92,33 @@ class _AboutSettingsState extends State<AboutSettings> {
   void _openDetail(String title, String text) => widget.onOpenDetail(
     context,
     title,
-    Padding(
-      padding: const EdgeInsets.fromLTRB(
-        settingsContentInset,
-        16,
-        settingsContentInset,
-        24,
-      ),
-      child: SelectableText(
-        text,
-        style: const TextStyle(color: Colors.white70, height: 1.5),
+    SliverToBoxAdapter(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          settingsContentInset,
+          16,
+          settingsContentInset,
+          24,
+        ),
+        child: SelectableText(
+          text,
+          style: const TextStyle(color: Colors.white70, height: 1.5),
+        ),
       ),
     ),
   );
+
+  void _openLegalDocument(String title, String path) {
+    final language = Localizations.localeOf(context).languageCode;
+    final url = Uri.https('indiebase-musaic.deskbtm.workers.dev', path, {
+      'lang': language,
+    });
+    widget.onOpenDetail(
+      context,
+      title,
+      SliverFillRemaining(child: LegalDocumentView(url: url)),
+    );
+  }
 
   Future<void> _checkUpdate(PackageInfo installed) async {
     if (_checking) return;
@@ -259,17 +274,17 @@ class _AboutSettingsState extends State<AboutSettings> {
         ListTile(
           title: Text(l10n.settingsPrivacyPolicy),
           trailing: arrow,
-          onTap: () => _openDetail(
+          onTap: () => _openLegalDocument(
             l10n.settingsPrivacyPolicy,
-            l10n.settingsPrivacyDetails,
+            '/privacy-policy.html',
           ),
         ),
         ListTile(
           title: Text(l10n.settingsTermsOfService),
           trailing: arrow,
-          onTap: () => _openDetail(
+          onTap: () => _openLegalDocument(
             l10n.settingsTermsOfService,
-            l10n.settingsTermsOfServiceDetails,
+            '/terms-of-service.html',
           ),
         ),
         ListTile(

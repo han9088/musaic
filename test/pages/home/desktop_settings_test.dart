@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:musaic/features/settings/cache_management_settings.dart';
 import 'package:musaic/features/settings/desktop_settings_window.dart';
+import 'package:musaic/features/settings/legal_document_view.dart';
 import 'package:musaic/l10n/generated/app_localizations.dart';
 import 'package:musaic/pages/home/home_sheet.dart';
 import 'package:musaic/pages/settings/settings_page.dart';
@@ -348,8 +349,8 @@ void main() {
     );
     expect(fontSize(find.text('Terms of Service')), 16);
     expect(
-      tester.widget<EditableText>(find.byType(EditableText)).style.fontSize,
-      12,
+      tester.widget<LegalDocumentView>(find.byType(LegalDocumentView)).url.path,
+      '/terms-of-service.html',
     );
     expect(tester.widget<ListTile>(about).selected, isTrue);
 

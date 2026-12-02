@@ -52,7 +52,6 @@
       --rule: #282828;
       --accent: #c20040;
       --reading-width: min(44rem, 100% - 3rem);
-      --header-width: min(58rem, 100% - 3rem);
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
         "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
       font-size: 100%;
@@ -61,7 +60,7 @@
     *, *::before, *::after { box-sizing: border-box; }
     html[lang="zh-CN"] [data-language="en"],
     html[lang="en"] [data-language="zh"] { display: none !important; }
-    html { scroll-padding-top: 5rem; }
+    html { scroll-padding-top: 1rem; }
     body {
       margin: 0;
       background: var(--background);
@@ -90,42 +89,19 @@
     }
     .skip:focus { clip-path: none; }
 
-    .topbar {
-      position: sticky;
-      z-index: 1;
-      top: 0;
-      background: var(--background);
-      border-bottom: 1px solid var(--rule);
-    }
-    .topbar .wrap {
-      width: var(--header-width);
-      min-height: 3.5rem;
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-      align-items: center;
-      gap: 0.5rem;
-    }
-    .wordmark {
-      justify-self: start;
-      color: var(--accent);
-      font-size: 0.95rem;
-      font-weight: 700;
-      letter-spacing: -0.025em;
-      text-decoration: none;
-    }
     .page-title {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
       margin: 0;
-      color: var(--heading);
-      font-size: 1.08rem;
-      font-weight: 650;
-      text-align: center;
-      line-height: 1.3;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
     }
     .language-picker {
       position: relative;
-      justify-self: end;
       display: flex;
-      max-inline-size: 100%;
+      flex-shrink: 0;
     }
     .language-picker::after {
       content: "";
@@ -164,6 +140,13 @@
       margin-bottom: 0.5rem;
       font-size: 1.04rem;
       text-wrap: pretty;
+    }
+    .brand-name { color: #c20040; font-weight: 700; }
+    .update-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.5rem;
     }
     .updated { margin: 0; color: var(--muted); font-size: 0.85rem; }
 
@@ -245,13 +228,7 @@
     footer a { color: var(--text); }
 
     @media (max-width: 360px) {
-      :root {
-        --reading-width: calc(100% - 2.5rem);
-        --header-width: var(--reading-width);
-      }
-      .topbar .wrap { grid-template-columns: minmax(0, 1fr) auto; }
-      .wordmark { display: none; }
-      .page-title { text-align: start; }
+      :root { --reading-width: calc(100% - 2.5rem); }
     }
 
     @media (min-width: 761px) {
@@ -267,12 +244,9 @@
         --muted: #4d4d4d;
         --rule: #ccc;
         --reading-width: 100%;
-        --header-width: 100%;
       }
-      .topbar { position: static; }
-      .topbar .wrap { display: block; padding-block: 0.75rem; }
-      .page-title { text-align: start; font-size: 1.5rem; }
-      .wordmark, .language-picker, .contents, .skip { display: none; }
+      .language-picker, .contents, .skip { display: none; }
+      .update-row { display: block; }
       main.wrap { padding-block: 1rem; }
       h2, h3 { break-after: avoid; }
     }
@@ -280,26 +254,22 @@
 </head>
 <body>
   <a class="skip" href="#content"><span data-language="zh">跳到正文</span><span data-language="en">Skip to content</span></a>
-  <header class="topbar">
-    <div class="wrap">
-      <a class="wordmark" href="https://musaic.deskbtm.com/">Musaic</a>
-      <h1 class="page-title"><span data-language="zh">隐私政策</span><span data-language="en">Privacy Policy</span></h1>
-      <div class="language-picker">
-        <select id="language" name="lang" aria-label="语言">
-          <option value="zh" lang="zh-CN">中文</option>
-          <option value="en" lang="en">English</option>
-        </select>
-      </div>
-    </div>
-  </header>
-
   <main class="wrap" id="content">
+    <h1 class="page-title"><span data-language="zh">隐私政策</span><span data-language="en">Privacy Policy</span></h1>
     <div class="introduction">
-      <p class="lede"><span data-language="zh">你的音乐从哪里来，Musaic 会读取什么，哪些信息留在设备上。你可以在这里找到答案，并了解如何管理授权和删除数据。</span><span data-language="en">Find out what Musaic reads from each music source, what stays on your device, and how to manage permissions and delete data.</span></p>
-      <p class="updated">
-        <span data-language="zh">更新于 <time datetime="2026-11-24">2026 年 11 月 24 日</time></span>
-        <span data-language="en">Updated <time datetime="2026-11-24">November 24, 2026</time></span>
-      </p>
+      <p class="lede"><span data-language="zh">你的音乐从哪里来，<strong class="brand-name">Musaic</strong> 会读取什么，哪些信息留在设备上。你可以在这里找到答案，并了解如何管理授权和删除数据。</span><span data-language="en">Find out what <strong class="brand-name">Musaic</strong> reads from each music source, what stays on your device, and how to manage permissions and delete data.</span></p>
+      <div class="update-row">
+        <p class="updated">
+          <span data-language="zh">更新于 <time datetime="2026-11-24">2026 年 11 月 24 日</time></span>
+          <span data-language="en">Updated <time datetime="2026-11-24">November 24, 2026</time></span>
+        </p>
+        <div class="language-picker">
+          <select id="language" name="lang" aria-label="语言">
+            <option value="zh" lang="zh-CN">中文</option>
+            <option value="en" lang="en">English</option>
+          </select>
+        </div>
+      </div>
     </div>
 
     <details class="contents">

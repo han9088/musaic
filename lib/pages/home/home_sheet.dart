@@ -401,8 +401,13 @@ class _HomeSheetState extends State<HomeSheet> {
         (AppLocalizations l10n) => l10n.settingsAbout,
         AboutSettings(
           checkLatestRelease: widget.checkLatestRelease,
-          onOpenDetail: (source, title, body) =>
-              pushSettingsDetail(source, title, body, desktop: desktop),
+          onOpenDetail: (source, title, body) => pushSettingsDetail(
+            source,
+            title,
+            body,
+            desktop: desktop,
+            bodyIsSliver: true,
+          ),
           onOpenDeveloperOptions: (source) =>
               _openDeveloperOptions(source, desktop: desktop),
         ),

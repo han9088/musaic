@@ -16,6 +16,7 @@ import 'package:musaic/features/music/playback/now_playing_capsule.dart';
 import 'package:musaic/features/music/playback/screensaver/screensaver_view.dart';
 import 'package:musaic/features/onboarding/gesture_guide_spotlight.dart';
 import 'package:musaic/features/settings/developer_options_unlock.dart';
+import 'package:musaic/features/settings/legal_document_view.dart';
 import 'package:musaic/features/settings/settings_sheet.dart';
 import 'package:musaic/l10n/generated/app_localizations.dart';
 import 'package:musaic/pages/home/home_sheet.dart';
@@ -1183,7 +1184,11 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    for (final item in ['Privacy policy', 'Terms of Service', 'What’s New']) {
+    for (final (item, path) in [
+      ('Privacy policy', '/privacy-policy.html'),
+      ('Terms of Service', '/terms-of-service.html'),
+      ('What’s New', null),
+    ]) {
       final detail = find.byWidgetPredicate(
         (widget) => widget is SettingsPage && widget.title == item,
       );
@@ -1199,11 +1204,25 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(tester.getTopLeft(detail), Offset.zero);
-      final body = tester.getRect(
-        find.descendant(of: detail, matching: find.byType(SelectableText)),
-      );
-      expect(body.left, 28);
-      expect(width - body.right, 28);
+      if (path == null) {
+        final body = tester.getRect(
+          find.descendant(of: detail, matching: find.byType(SelectableText)),
+        );
+        expect(body.left, 28);
+        expect(width - body.right, 28);
+      } else {
+        final document = find.descendant(
+          of: detail,
+          matching: find.byType(LegalDocumentView),
+        );
+        expect(
+          tester.widget<LegalDocumentView>(document).url,
+          Uri.https('indiebase-musaic.deskbtm.workers.dev', path, {
+            'lang': 'en',
+          }),
+        );
+        expect(tester.getSize(document).height, greaterThan(700));
+      }
       expect(
         find.byIcon(PhosphorIcons.caretLeftBold).hitTestable(),
         findsOneWidget,
