@@ -10,7 +10,6 @@ class CurvedWallController extends ChangeNotifier {
 
   // 手势参数独立于 HTML 的视觉参数。
   static const _maxSettle = .36;
-  static const _settleCurve = Cubic(.2, .38, .34, 1);
   static const _velocityLookAhead = .19;
   static const _edgePull = 24.0;
   static const _maxControlDrop = 14.0;
@@ -34,10 +33,12 @@ class CurvedWallController extends ChangeNotifier {
   bool _dragging = false;
   bool _flatScrollCommitted = false;
   double _dragDelta = 0;
+  double _dragOrigin = 0;
   double? _target;
   double _settleOrigin = 0;
   double _settleElapsed = 0;
   double _settleDuration = _maxSettle;
+  double _releaseSlope = 0;
   Duration? _previousTick;
 
   double get tileWorld => referenceTile * zoom;
@@ -60,7 +61,9 @@ class CurvedWallController extends ChangeNotifier {
     if (!visible && _dragging) endPull(null);
   }
 
-  bool beginPull() {
+  double get _pullTravel => math.max(1.0, viewport.height * .5 - _dragOrigin);
+
+  bool beginPull([double initialDelta = 0]) {
     if (!canPull) return false;
     final matrix = transform.value;
     zoom = matrix.getColumn(0).length;
@@ -70,6 +73,7 @@ class CurvedWallController extends ChangeNotifier {
     scrollRows = 0;
     scrollRemainder = 0;
     _dragDelta = 0;
+    _dragOrigin = initialDelta;
     _dragging = true;
     active.value = true;
     return true;
@@ -85,13 +89,13 @@ class CurvedWallController extends ChangeNotifier {
   void updatePull(double logicalDelta) {
     if (!_dragging) return;
     _dragDelta = logicalDelta;
-    _setProgress(logicalDelta / (viewport.height * .5));
+    _setProgress((logicalDelta - _dragOrigin) / _pullTravel);
   }
 
   void endPull(double? velocity) {
     if (!_dragging) return;
     _dragging = false;
-    final travel = viewport.height * .5;
+    final travel = _pullTravel;
     final projected = progress + (velocity ?? 0) * _velocityLookAhead / travel;
     // 胶囊靠近屏幕底边，允许有明确下拉距离的短行程从平面吸附展开。
     final shortPull = _dragDelta >= _edgePull && (velocity ?? 0) >= -100;
@@ -120,11 +124,13 @@ class CurvedWallController extends ChangeNotifier {
     final distance = (target - progress).abs();
     _settleDuration = math.min(
       _maxSettle,
-      math.max(
-        .085,
-        distance * viewport.height * .5 / math.max(800, velocity.abs()),
-      ),
+      math.max(.085, distance * _pullTravel / math.max(800, velocity.abs())),
     );
+    // Match release velocity at the join and arrive with zero velocity.
+    // Slopes in [0, 3] keep the cubic monotonic even after a fast flick.
+    _releaseSlope =
+        (velocity * _settleDuration / (_pullTravel * (target - _settleOrigin)))
+            .clamp(0.0, 3.0);
   }
 
   void advance(Duration elapsed) {
@@ -135,8 +141,8 @@ class CurvedWallController extends ChangeNotifier {
     final prev = _previousTick;
     _previousTick = elapsed;
     if (prev == null || _dragging) return;
-    final dt = ((elapsed - prev).inMicroseconds / 1000000).clamp(0.0, .05);
-    if (dt == 0) return;
+    final dt = (elapsed - prev).inMicroseconds / 1000000;
+    if (dt <= 0) return;
     if (_target case final target?) {
       if (target == 0 && progress == 0) {
         returnToFlat();
@@ -154,13 +160,14 @@ class CurvedWallController extends ChangeNotifier {
           _setProgress(1);
         }
       } else {
-        _setProgress(
-          _settleOrigin + (target - _settleOrigin) * _settleCurve.transform(t),
-        );
+        final remaining = 1 - t;
+        final fraction =
+            t * t * (3 - 2 * t) + _releaseSlope * t * remaining * remaining;
+        _setProgress(_settleOrigin + (target - _settleOrigin) * fraction);
       }
     } else if (progress == 1) {
       // 相位留在一格内。长时间滚动以整数行推进，避免浮点误差累积。
-      scrollRemainder += scrollSpeed * dt;
+      scrollRemainder += scrollSpeed * math.min(dt, .05);
       if (scrollRemainder >= tileWorld) {
         scrollRemainder -= tileWorld;
         scrollRows++;

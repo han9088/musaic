@@ -17,6 +17,7 @@ Future<({int music, int artwork})?> readCacheSizes() async {
     '${cache.path}/musaic_audio_streams',
   };
   final artworkDirectories = {
+    '${temporary.path}/musaicPlaybackCanvas',
     '${temporary.path}/musaic_original_artwork_v2',
     '${temporary.path}/musaic_xerox_rasters_v2',
     '${temporary.path}/musaic_query_artwork',

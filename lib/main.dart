@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import 'app/app.dart';
 import 'features/settings/desktop_settings_window.dart';
 import 'services/diagnostics/diagnostic_log.dart';
+import 'services/music/mobile_media_session.dart';
 import 'storage/settings/app_language_preference.dart';
 import 'storage/session/app_session_store.dart';
 
@@ -53,6 +54,7 @@ Future<void> main() async {
       initialLanguage: await language,
       sessionStore: sessionStore,
       initialSession: await session,
+      mediaSession: MobileMediaSession.initialize(),
     ),
   );
 }

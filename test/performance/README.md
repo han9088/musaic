@@ -1,16 +1,16 @@
 # Musaic 交互性能测试
 
-在仓库根目录运行。全套测试共用一个设备端入口、同一套 Flutter 引擎帧统计和一个 JSON 报告。将测试用手机解锁、竖屏放置，并启用系统动画。Flutter 会把测试目标安装到所选设备。
+解锁已授权调试的手机，竖屏放置并启用系统动画。在仓库根目录运行下面的命令。
 
 ```sh
-flutter drive --profile -d <device-id> \
-  --target=test/performance/benchmark.dart \
-  --driver=test/performance/driver.dart
+./scripts/perf.py
 ```
 
-默认运行画布、Cover Flow、首页和 Audius 四组。单测一组时，在同一条命令里加 `--dart-define=PERF_SUITE=audius`，也可选 `canvas`、`coverflow` 或 `home`。测试使用应用内专辑、回环 HTTP 服务和可控的本地媒体数据，生成的手势经过应用的实际手势识别器。首次使用引导使用测试进程的内存偏好设置。
+脚本自动选择真机，构建并安装独立的 Profile 测试包，依次运行画布、Cover Flow、首页和 Audius 四组，将报告写入 `build/performance/all.json`。同时连接多台设备时优先选 Android，同平台按设备 ID 排序。可用 `-d <设备ID>` 指定手机。
 
-要在设备当前网络上使用 Audius 公共热门专辑及其原始封面，可单跑 `--dart-define=PERF_SUITE=audiusLive`，或给全套命令加 `--dart-define=PERF_INCLUDE_LIVE_AUDIUS=true`。在线目录或服务访问失败会使该项失败。对比代码版本时，使用默认的可重复样本。
+单跑一组用 `./scripts/perf.py audius`，也可选 `canvas`、`coverflow` 或 `home`。这些样本使用应用内专辑、回环 HTTP 服务和可控的媒体数据，手势经过应用的实际识别器。
+
+要把当前网络上的 Audius 公共热门专辑也加入全套测试，运行 `./scripts/perf.py --live`。只测公网用 `./scripts/perf.py audiusLive`。在线目录或服务访问失败会使该项失败。
 
 ## 样本
 

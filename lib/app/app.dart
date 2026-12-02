@@ -21,6 +21,7 @@ import '../services/music/directory_music_library.dart';
 import '../services/music/audius_account.dart';
 import '../services/music/audius_music_provider.dart';
 import '../services/music/music_source_controller.dart';
+import '../services/music/mobile_media_session.dart';
 import '../features/artwork/presentation/directory_artwork.dart';
 import '../features/artwork/presentation/custom_artwork_scope.dart';
 import '../features/indiebase/indiebase_scope.dart';
@@ -46,11 +47,13 @@ class MusaicApp extends StatefulWidget {
     this.initialLanguage = AppLanguage.system,
     this.sessionStore,
     this.initialSession,
+    this.mediaSession,
   });
 
   final AppLanguage initialLanguage;
   final AppSessionStore? sessionStore;
   final AppSession? initialSession;
+  final MobileMediaSession? mediaSession;
 
   @override
   State<MusaicApp> createState() => _MusaicAppState();
@@ -225,6 +228,7 @@ class _MusaicAppState extends State<MusaicApp> {
             settingsWindow: settingsWindow,
             sessionStore: widget.sessionStore,
             initialSession: widget.initialSession,
+            mediaSession: widget.mediaSession,
           ),
         ),
       );

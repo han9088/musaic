@@ -47,6 +47,9 @@ android {
     }
 
     buildTypes {
+        if (providers.gradleProperty("musaicPerformanceTest").orNull == "true") {
+            getByName("profile").applicationIdSuffix = ".performance"
+        }
         getByName("debug") {
             applicationIdSuffix = ".debug"
         }

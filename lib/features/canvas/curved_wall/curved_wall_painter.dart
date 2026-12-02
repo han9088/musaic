@@ -88,69 +88,73 @@ class _Mesh {
   Float32List _xy = Float32List(0);
   Float32List _uv = Float32List(0);
   Int32List _colors = Int32List(0);
-  Uint16List _indices = Uint16List(0);
+  static Uint16List _indices = Uint16List(0);
   int _count = 0;
-  int _indexCount = 0;
 
   void reset() {
     _count = 0;
-    _indexCount = 0;
   }
 
   void add(CurvedWallProjection projection, AlbumGridCell cell, Rect uv) {
     const divisions = _divisions;
     final side = divisions + 1;
     final vertices = side * side;
-    final indices = divisions * divisions * 6;
     if (_count + vertices > 65535) return;
-    _reserve(_count + vertices, _indexCount + indices);
-    final start = _count;
+    _reserve(_count + vertices);
+
     final (row, col) = cell;
     for (var y = 0; y < side; y++) {
       final v = y / divisions;
+      final scanline = projection.rowAt(row + v);
       for (var x = 0; x < side; x++) {
         final u = x / divisions;
-        final point = projection.point(row + v, col + u);
-        final light = (255 * projection.light(row + v, point.dx)).round().clamp(
-          0,
-          255,
-        );
+        final point = scanline.point(col + u);
         final n = _count++;
         _xy[n * 2] = point.dx;
         _xy[n * 2 + 1] = point.dy;
         _uv[n * 2] = uv.left + u * uv.width;
         _uv[n * 2 + 1] = uv.top + v * uv.height;
-        _colors[n] = 0xff000000 | (light * 0x010101);
-      }
-    }
-    for (var y = 0; y < divisions; y++) {
-      for (var x = 0; x < divisions; x++) {
-        final a = start + y * side + x;
-        final b = a + 1;
-        final c = a + side;
-        final d = c + 1;
-        _indices[_indexCount++] = a;
-        _indices[_indexCount++] = b;
-        _indices[_indexCount++] = c;
-        _indices[_indexCount++] = b;
-        _indices[_indexCount++] = d;
-        _indices[_indexCount++] = c;
+        _colors[n] = scanline.colorAt(point.dx);
       }
     }
   }
 
-  void _reserve(int vertices, int indices) {
-    if (vertices > _colors.length) {
-      final capacity = math.max(vertices, math.max(64, _colors.length * 2));
-      _xy = Float32List(capacity * 2)..setAll(0, _xy);
-      _uv = Float32List(capacity * 2)..setAll(0, _uv);
-      _colors = Int32List(capacity)..setAll(0, _colors);
+  void _reserve(int vertices) {
+    if (vertices <= _colors.length) return;
+    final capacity = math.max(vertices, math.max(64, _colors.length * 2));
+    _xy = Float32List(capacity * 2)..setAll(0, _xy);
+    _uv = Float32List(capacity * 2)..setAll(0, _uv);
+    _colors = Int32List(capacity)..setAll(0, _colors);
+  }
+
+  // 所有纹理批次使用同一套三角形连接关系，仅在格子数创新高时扩容。
+  static Uint16List _tileIndices(int tiles) {
+    const side = _divisions + 1;
+    const perTile = _divisions * _divisions * 6;
+    final needed = tiles * perTile;
+    if (needed > _indices.length) {
+      final capacity = math.min(
+        65536 ~/ (side * side),
+        math.max(tiles, math.max(4, 2 * _indices.length ~/ perTile)),
+      );
+      final next = Uint16List(capacity * perTile)..setAll(0, _indices);
+      var index = _indices.length;
+      for (var tile = index ~/ perTile; tile < capacity; tile++) {
+        for (var y = 0; y < _divisions; y++) {
+          for (var x = 0; x < _divisions; x++) {
+            final a = tile * side * side + y * side + x;
+            next[index++] = a;
+            next[index++] = a + 1;
+            next[index++] = a + side;
+            next[index++] = a + 1;
+            next[index++] = a + side + 1;
+            next[index++] = a + side;
+          }
+        }
+      }
+      _indices = next;
     }
-    if (indices > _indices.length) {
-      _indices = Uint16List(
-        math.max(indices, math.max(128, _indices.length * 2)),
-      )..setAll(0, _indices);
-    }
+    return Uint16List.sublistView(_indices, 0, needed);
   }
 
   void draw(Canvas canvas, Paint paint) {
@@ -160,7 +164,7 @@ class _Mesh {
       Float32List.sublistView(_xy, 0, _count * 2),
       textureCoordinates: Float32List.sublistView(_uv, 0, _count * 2),
       colors: Int32List.sublistView(_colors, 0, _count),
-      indices: Uint16List.sublistView(_indices, 0, _indexCount),
+      indices: _tileIndices(_count ~/ ((_divisions + 1) * (_divisions + 1))),
     );
     canvas.drawVertices(mesh, BlendMode.modulate, paint);
     mesh.dispose();

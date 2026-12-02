@@ -19,6 +19,7 @@ import '../../services/diagnostics/diagnostic_log.dart';
 import '../../services/mock_album_cache.dart';
 import '../../services/music/demo_music_provider.dart';
 import '../../services/music/music_models.dart';
+import '../../services/music/mobile_media_session.dart';
 import '../../services/music/music_source_controller.dart';
 import '../../l10n/generated/app_localizations.dart';
 import 'home_sheet.dart';
@@ -30,6 +31,7 @@ import '../../features/canvas/curved_wall/curved_wall_controller.dart';
 import '../../features/canvas/home_album_layout_state.dart';
 import '../../features/canvas/canvas_interaction_state.dart';
 import '../../features/canvas/album_canvas_viewport.dart';
+import '../../features/canvas/playback_canvas_artwork.dart';
 import '../../storage/settings/animated_covers_preference.dart';
 import '../../features/canvas/portrait_tilt.dart';
 import '../../features/artwork/pipeline/artwork_prefetch_scheduler.dart';
@@ -73,6 +75,7 @@ class HomePage extends StatefulWidget {
     this.settingsWindow,
     this.sessionStore,
     this.initialSession,
+    this.mediaSession,
   });
 
   final MusicSourceController? sources;
@@ -80,6 +83,7 @@ class HomePage extends StatefulWidget {
   final DesktopSettingsWindow? settingsWindow;
   final AppSessionStore? sessionStore;
   final AppSession? initialSession;
+  final MobileMediaSession? mediaSession;
 
   final MockAlbumCache albumCache;
 
@@ -90,7 +94,7 @@ class HomePage extends StatefulWidget {
 /// 封装或定义首页page状态相关类型与行为，负责页面状态组织与业务流程协调。
 class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   final _haptics = AlbumHaptics();
-  final _playback = AlbumPlayback();
+  late final _playback = AlbumPlayback(mediaSession: widget.mediaSession);
   SessionCheckpoint? _session;
   String? _initialFocusedAlbum;
   DemoMusicProvider? _demoPlayback;
@@ -988,6 +992,8 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
         ArtworkAccent.clearCache();
         await Future.wait([
           ArtworkPipeline.instance.clearCaches(),
+          if (widget.mediaSession case final session?)
+            session.clearArtworkCache(),
           _sources.clearArtworkCache(),
         ]);
     }
@@ -1283,6 +1289,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
           playback: _playback,
           xerox: _artworkMode.enabled,
           initialPosition: _albumLayout.flowPosition,
+          wrapArtwork: widget.mediaSession == null ? null : _wrapPlaybackCanvas,
           initialTilt: _albumLayout.flowTilt,
           retainedLandscapeViewport: retainedLandscapeViewport,
           onMotionChanged: (position, tilt) {
@@ -1300,7 +1307,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
         ? null
         : _colorOrganization.family;
     _albumLayout.colorOrganized = organizedAlbums.isNotEmpty;
-    return AlbumCanvasViewport(
+    final canvas = AlbumCanvasViewport(
       albums: organizedAlbums.isEmpty ? albums : organizedAlbums,
       layout: _albumLayout,
       transform: _transform,
@@ -1329,6 +1336,21 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
         return familyFilter == null || familyFilter == family ? family : null;
       },
       onArtworkAccent: (album, accent) => _albumColors.register(album, accent),
+    );
+    return _wrapPlaybackCanvas(canvas);
+  }
+
+  Widget _wrapPlaybackCanvas(Widget canvas) {
+    final session = widget.mediaSession;
+    if (session == null) return canvas;
+    return PlaybackCanvasArtwork(
+      session: session,
+      appearance: (
+        _renderedSource,
+        _artworkMode.enabled,
+        _artworkMode.palette.value,
+      ),
+      child: canvas,
     );
   }
 }

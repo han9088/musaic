@@ -9,10 +9,14 @@ import '../../../services/music/audius_music_provider.dart';
 import '../../../services/music/demo_music_provider.dart';
 import '../../../services/music/directory_catalog.dart';
 import '../../../services/music/music_provider.dart';
+import '../../../services/music/mobile_media_session.dart';
 import '../catalog/album_catalog_mapper.dart';
 
 /// 封装或定义专辑播放相关类型与行为，负责音乐源、媒体库、播放及切换流程。
 class AlbumPlayback extends ChangeNotifier {
+  AlbumPlayback({this._mediaSession});
+
+  final MobileMediaSession? _mediaSession;
   static const _loadingIndicatorDelay = Duration(seconds: 1);
 
   String? asset;
@@ -256,6 +260,7 @@ class AlbumPlayback extends ChangeNotifier {
     unawaited(_subscription?.cancel());
     _resetLoadingIndicator();
     _provider = provider;
+    _mediaSession?.bind(provider);
     _mock = provider == null && albums == null;
     asset = null;
     title = null;
@@ -300,6 +305,7 @@ class AlbumPlayback extends ChangeNotifier {
         final track = provider is AudiusMusicProvider
             ? _audiusTrack(state.currentItem)
             : _tracks[state.currentItem];
+        _mediaSession?.update(state, song: track?.song, album: track?.album);
         if ((provider is AudiusMusicProvider ||
                 provider is DemoMusicProvider) &&
             state.status == MusicPlaybackStatus.error &&
@@ -334,6 +340,7 @@ class AlbumPlayback extends ChangeNotifier {
           stack: stack,
         );
         _playbackState = null;
+        _mediaSession?.clear();
         playing = false;
         _resetLoadingIndicator();
         notifyListeners();
@@ -553,6 +560,7 @@ class AlbumPlayback extends ChangeNotifier {
 
   @override
   void dispose() {
+    _mediaSession?.bind(null);
     _generation++;
     _resetLoadingIndicator();
     unawaited(_subscription?.cancel());

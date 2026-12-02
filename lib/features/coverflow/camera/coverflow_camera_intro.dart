@@ -8,7 +8,13 @@ import '../../onboarding/gesture_guide_spotlight.dart';
 import 'coverflow_camera_scene.dart';
 
 class CoverFlowCameraIntro extends StatelessWidget {
-  const CoverFlowCameraIntro({super.key, required this.builder});
+  const CoverFlowCameraIntro({
+    super.key,
+    required this.builder,
+    this.wrapArtwork,
+  });
+
+  final Widget Function(Widget artwork)? wrapArtwork;
 
   final Widget Function(
     VoidCallback? toggleCamera,
@@ -30,16 +36,20 @@ class CoverFlowCameraIntro extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Widget scene(GestureGuideAnimation? intro) => CoverFlowCameraScene(
-      builder: (toggleCamera) => builder(toggleCamera, (title) {
-        if (intro == null) return title;
-        return GestureGuideSpotlight(
-          opacity: intro.opacity,
-          focus: intro.focus,
-          caption: Text(AppLocalizations.of(context).usageGuideCameraHold),
-          foreground: (_, target) => _buildTouch(target, intro.gesture),
-          child: title,
-        );
-      }),
+      builder: (toggleCamera) {
+        final artwork = builder(toggleCamera, (title) {
+          if (intro == null) return title;
+          return GestureGuideSpotlight(
+            opacity: intro.opacity,
+            focus: intro.focus,
+            caption: Text(AppLocalizations.of(context).usageGuideCameraHold),
+            foreground: (_, target) => _buildTouch(target, intro.gesture),
+            child: title,
+          );
+        });
+        // The camera preview is a sibling of this artwork layer.
+        return wrapArtwork?.call(artwork) ?? artwork;
+      },
     );
     if (!CoverFlowCameraScene.supported) return scene(null);
     return FirstUseGestureGuide(

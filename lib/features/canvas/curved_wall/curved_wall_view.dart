@@ -43,18 +43,15 @@ class CurvedWallView extends StatefulWidget {
   State<CurvedWallView> createState() => _CurvedWallViewState();
 }
 
-class _CurvedWallViewState extends State<CurvedWallView>
-    with SingleTickerProviderStateMixin {
+class _CurvedWallViewState extends State<CurvedWallView> {
   CurvedWallArtwork? _artwork;
   bool _reduceMotion = false;
-  late final _surfaceReveal = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 150),
-  );
+  final _surfaceReveal = ValueNotifier(0.0);
 
   @override
   void initState() {
     super.initState();
+    widget.wall.addListener(_updateReveal);
     widget.wall.active.addListener(_toggleArtwork);
     widget.wall.visible.addListener(_setVisible);
     _toggleArtwork();
@@ -64,22 +61,27 @@ class _CurvedWallViewState extends State<CurvedWallView>
     if (widget.wall.active.value) {
       _artwork ??= widget.createArtwork();
       _setVisible();
-      if (_reduceMotion) {
-        _surfaceReveal.value = 1;
-      } else if (!_surfaceReveal.isAnimating && !_surfaceReveal.isCompleted) {
-        _surfaceReveal.animateTo(1, curve: Curves.easeInOut);
-      }
     } else {
-      _surfaceReveal.value = 0;
       _releaseArtwork();
     }
+    _updateReveal();
+  }
+
+  void _updateReveal() {
+    final wall = widget.wall;
+    // 两个表面接缝只占最初几个逻辑像素，封面开始明显移动前结束叠绘。
+    _surfaceReveal.value = !wall.active.value
+        ? 0
+        : _reduceMotion
+        ? 1
+        : CurvedWallProjection.smooth(0, .018, wall.progress);
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _reduceMotion = MediaQuery.disableAnimationsOf(context);
-    if (_reduceMotion && widget.wall.active.value) _surfaceReveal.value = 1;
+    _updateReveal();
   }
 
   void _setVisible() => _artwork?.setEnabled(widget.wall.visible.value);
@@ -97,8 +99,10 @@ class _CurvedWallViewState extends State<CurvedWallView>
   void didUpdateWidget(CurvedWallView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.wall != widget.wall) {
+      oldWidget.wall.removeListener(_updateReveal);
       oldWidget.wall.active.removeListener(_toggleArtwork);
       oldWidget.wall.visible.removeListener(_setVisible);
+      widget.wall.addListener(_updateReveal);
       widget.wall.active.addListener(_toggleArtwork);
       widget.wall.visible.addListener(_setVisible);
     }
@@ -111,6 +115,7 @@ class _CurvedWallViewState extends State<CurvedWallView>
 
   @override
   void dispose() {
+    widget.wall.removeListener(_updateReveal);
     widget.wall.active.removeListener(_toggleArtwork);
     widget.wall.visible.removeListener(_setVisible);
     _releaseArtwork();
@@ -176,8 +181,10 @@ class _CurvedWallViewState extends State<CurvedWallView>
                   widget.onLongPress(cell, event);
                 }
               },
-              child: FadeTransition(
-                opacity: _surfaceReveal,
+              child: ValueListenableBuilder<double>(
+                valueListenable: _surfaceReveal,
+                builder: (_, opacity, child) =>
+                    Opacity(opacity: opacity, child: child),
                 child: RepaintBoundary(
                   child: CustomPaint(
                     painter: CurvedWallPainter(

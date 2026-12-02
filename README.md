@@ -21,7 +21,7 @@ prefill the recipient in the native mail composer.
 
 ## Performance tests
 
-Run the [interaction performance suite](test/performance/README.md) to measure canvas gestures, Cover Flow, Audius source switching under artwork load, layout transitions, and the settings sheet on a device.
+Connect a phone and run `./scripts/perf.py` to benchmark canvas gestures, Cover Flow, Audius source switching, layout transitions, and the settings sheet. Results are written to `build/performance/all.json`. See the [performance test guide](test/performance/README.md) for individual suites and live Audius runs.
 
 ## Audius music source
 
