@@ -9,7 +9,16 @@ import 'desktop_capabilities.dart';
 
 export 'desktop_capabilities.dart';
 
-enum WallpaperKey { left, right, up, down, space }
+enum WallpaperKey { left, right, up, down, play }
+
+enum WallpaperPlaybackKey { automatic, shift, off }
+
+typedef WallpaperControls = ({bool arrows, WallpaperPlaybackKey playback});
+
+const defaultWallpaperControls = (
+  arrows: true,
+  playback: WallpaperPlaybackKey.automatic,
+);
 
 /// 将当前专辑视图移入原生桌面壁纸窗口，或恢复为普通窗口。
 abstract final class DesktopWallpaper {
@@ -23,7 +32,7 @@ abstract final class DesktopWallpaper {
   static final _keys = StreamController<WallpaperKey>.broadcast(sync: true);
   static final _keyNames = WallpaperKey.values.asNameMap();
   static Stream<WallpaperKey> get keys => _keys.stream;
-  static Future<bool> Function()? _onPrepare;
+  static Future<bool> Function(bool needsInputMonitoringNotice)? _onPrepare;
   static VoidCallback? _onRestore;
   static bool _handlerInstalled = false;
 
@@ -64,8 +73,17 @@ abstract final class DesktopWallpaper {
   static Future<void> setCloseToBackground(bool enabled) =>
       _channel.invokeMethod<void>('setCloseToBackground', enabled);
 
+  static Future<void> setControls(WallpaperControls controls) =>
+      _channel.invokeMethod<void>('setWallpaperControls', {
+        'arrows': controls.arrows,
+        'playback': controls.playback.name,
+      });
+
   static Future<void> embedWindow() =>
       _channel.invokeMethod<void>('embedWindow');
+
+  static Future<bool> openInputMonitoringSettings() async =>
+      await _channel.invokeMethod<bool>('openInputMonitoringSettings') ?? false;
 
   static Future<void> restoreWindow() =>
       _channel.invokeMethod<void>('restoreWindow');
@@ -77,7 +95,7 @@ abstract final class DesktopWallpaper {
   static Future<void> quit() => _channel.invokeMethod<void>('quit');
 
   static void setHandlers({
-    required Future<bool> Function() onPrepare,
+    required Future<bool> Function(bool needsInputMonitoringNotice) onPrepare,
     required VoidCallback onRestore,
   }) {
     if (!isAvailable) return;
@@ -105,7 +123,7 @@ abstract final class DesktopWallpaper {
         if (key != null) _keys.add(key);
         return null;
       case 'prepare':
-        return await _onPrepare?.call() ?? false;
+        return await _onPrepare?.call(call.arguments == true) ?? false;
       case 'didRestore':
         _onRestore?.call();
         return null;

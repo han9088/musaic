@@ -66,6 +66,7 @@ class _AlbumCoverFlowState extends State<AlbumCoverFlow>
   late final AlbumHaptics _haptics;
   late final CoverFlowMotion _motion;
   StreamSubscription<WallpaperKey>? _wallpaperKeys;
+  int? _wallpaperFocus;
   Size? _flipViewport;
   bool _flipCanStart = false;
   bool _flipDragging = false;
@@ -118,6 +119,10 @@ class _AlbumCoverFlowState extends State<AlbumCoverFlow>
   void didUpdateWidget(covariant AlbumCoverFlow oldWidget) {
     super.didUpdateWidget(oldWidget);
     _motion.movementRate = widget.movementRate;
+    if (oldWidget.wallpaperKeys != widget.wallpaperKeys ||
+        !identical(oldWidget.albums, widget.albums)) {
+      _wallpaperFocus = null;
+    }
     if (oldWidget.wallpaperKeys != widget.wallpaperKeys) {
       _wallpaperKeys?.cancel();
       _wallpaperKeys = widget.wallpaperKeys?.listen(_handleWallpaperKey);
@@ -132,19 +137,24 @@ class _AlbumCoverFlowState extends State<AlbumCoverFlow>
 
   void _handleWallpaperKey(WallpaperKey key) {
     if (widget.albums.isEmpty || _flipEngaged) return;
-    final target = (_motion.target ?? _motion.position).round();
-    switch (key) {
-      case WallpaperKey.left || WallpaperKey.up:
-        _settle(target - 1.0);
-      case WallpaperKey.right || WallpaperKey.down:
-        _settle(target + 1.0);
-      case WallpaperKey.space:
-        final album = widget.albums[target % widget.albums.length];
-        widget.playback?.toggle(
-          album['asset'] as String,
-          album['title'] as String,
-          artist: album['artist'] as String?,
-        );
+    final previous = _wallpaperFocus;
+    final step = switch (key) {
+      WallpaperKey.left || WallpaperKey.up => -1,
+      WallpaperKey.right || WallpaperKey.down => 1,
+      WallpaperKey.play => 0,
+    };
+    final target = previous == null
+        ? _motion.position.round()
+        : previous + step;
+    _wallpaperFocus = target;
+    if (target != previous) _settle(target.toDouble());
+    if (key == WallpaperKey.play) {
+      final album = widget.albums[target % widget.albums.length];
+      widget.playback?.toggle(
+        album['asset'] as String,
+        album['title'] as String,
+        artist: album['artist'] as String?,
+      );
     }
   }
 

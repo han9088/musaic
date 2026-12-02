@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:hotkey_manager/hotkey_manager.dart';
+import 'package:signals_flutter/signals_flutter.dart';
 
 import '../../storage/settings/desktop_shortcut_preferences.dart';
 import '../desktop_wallpaper/desktop_wallpaper.dart';
@@ -59,6 +60,11 @@ class DesktopShortcuts {
   final AlbumPlayback _playback;
   final _preferences = DesktopShortcutPreferences();
   final _bindings = <DesktopShortcut, HotKey>{};
+  final _wallpaperControls = signal<WallpaperControls>(
+    defaultWallpaperControls,
+  );
+  ReadonlySignal<WallpaperControls> get wallpaperControls => _wallpaperControls;
+  bool _savingWallpaper = false;
   late final Future<void> ready;
   void Function(HotKey)? _capture;
   bool _disposed = false;
@@ -84,6 +90,7 @@ class DesktopShortcuts {
   Future<void> _initialize() async {
     await _setCloseToBackground(false);
     await _clearRegistrations();
+    await _restoreWallpaperControls();
     for (final action in DesktopShortcut.values) {
       if (_disposed) return;
       final stored = await _readBinding(action);
@@ -93,6 +100,54 @@ class DesktopShortcuts {
     }
     if (!_disposed) {
       await _setCloseToBackground(isRegistered(DesktopShortcut.restoreWindow));
+    }
+  }
+
+  Future<void> _restoreWallpaperControls() async {
+    try {
+      var controls = defaultWallpaperControls;
+      final stored = await _preferences.read('wallpaper');
+      final decoded = stored == null ? null : jsonDecode(stored);
+      if (decoded case {
+        'arrows': final bool arrows,
+        'playback': final String name,
+      }) {
+        controls = (
+          arrows: arrows,
+          playback:
+              WallpaperPlaybackKey.values.asNameMap()[name] ??
+              controls.playback,
+        );
+      }
+      if (_disposed) return;
+      await DesktopWallpaper.setControls(controls);
+      if (!_disposed) _wallpaperControls.value = controls;
+    } catch (error) {
+      debugPrint('Could not restore wallpaper controls: $error');
+    }
+  }
+
+  Future<bool> changeWallpaperControls(WallpaperControls controls) async {
+    await ready;
+    if (_disposed || _savingWallpaper) return false;
+    _savingWallpaper = true;
+    try {
+      await DesktopWallpaper.setControls(controls);
+      if (_disposed) return false;
+      _wallpaperControls.value = controls;
+      await _preferences.write(
+        'wallpaper',
+        jsonEncode({
+          'arrows': controls.arrows,
+          'playback': controls.playback.name,
+        }),
+      );
+      return true;
+    } catch (error) {
+      debugPrint('Could not save wallpaper controls: $error');
+      return false;
+    } finally {
+      _savingWallpaper = false;
     }
   }
 
@@ -199,7 +254,9 @@ class DesktopShortcuts {
   }
 
   Future<void> dispose() async {
+    if (_disposed) return;
     _disposed = true;
+    _wallpaperControls.dispose();
     _capture = null;
     await Future.wait([_setCloseToBackground(false), _clearRegistrations()]);
   }

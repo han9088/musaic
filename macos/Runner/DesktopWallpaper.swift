@@ -1,14 +1,15 @@
-import Carbon.HIToolbox
 import Cocoa
 import FlutterMacOS
 
 final class DesktopWallpaper {
+  private static let inputMonitoringNoticeKey = "wallpaper.inputMonitoringNoticeAcknowledged"
   private unowned let mainWindow: NSWindow
   private let channel: FlutterMethodChannel
   private var session: (window: NSWindow, originalFrame: NSRect)?
   private var localKeys: Any?
   private var activationObserver: NSObjectProtocol?
   private var finderTap: CFMachPort?
+  private var keyboard = WallpaperKeyboard()
   private var preparing = false
   private var shortcutReady = false
   private var trayReady = false
@@ -24,6 +25,27 @@ final class DesktopWallpaper {
         return
       }
       switch call.method {
+      case "openInputMonitoringSettings":
+        let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")!
+        let opened = NSWorkspace.shared.open(url)
+        if opened { UserDefaults.standard.set(true, forKey: Self.inputMonitoringNoticeKey) }
+        result(opened)
+        return
+      case "setWallpaperControls":
+        guard let settings = call.arguments as? [String: Any],
+          let arrows = settings["arrows"] as? Bool, let name = settings["playback"] as? String,
+          let playback = WallpaperKeyboard.PlaybackKey(rawValue: name)
+        else {
+          result(FlutterError(code: "invalid_controls", message: nil, details: nil))
+          return
+        }
+        self.keyboard.arrowsEnabled = arrows
+        self.keyboard.playbackKey = playback
+        self.keyboard.cancelTap()
+        if self.isActive {
+          if arrows || playback != .off { self.startKeyboardNavigation() }
+          else { self.stopKeyboardNavigation() }
+        }
       case "setCloseToBackground": self.shortcutReady = call.arguments as? Bool == true
       case "setTrayReady": self.trayReady = call.arguments as? Bool == true
       case "quit":
@@ -66,14 +88,20 @@ final class DesktopWallpaper {
   func embedWindow() {
     guard !isActive, !preparing, canShow, closeToBackground else { return }
     preparing = true
-    channel.invokeMethod("prepare", arguments: nil) { [weak self] response in
+    let needsNotice = (keyboard.arrowsEnabled || keyboard.playbackKey != .off)
+      && !UserDefaults.standard.bool(forKey: Self.inputMonitoringNoticeKey)
+      && !CGPreflightListenEventAccess()
+    if needsNotice { focusMainWindow() }
+    channel.invokeMethod("prepare", arguments: needsNotice) { [weak self] response in
       guard let self else { return }
       self.preparing = false
       guard response as? Bool == true else {
-        NSSound.beep()
+        if !needsNotice { NSSound.beep() }
         return
       }
-      if !self.showWallpaper() {
+      if self.showWallpaper() {
+        if needsNotice { UserDefaults.standard.set(true, forKey: Self.inputMonitoringNoticeKey) }
+      } else {
         self.channel.invokeMethod("didRestore", arguments: nil)
         NSSound.beep()
       }
@@ -122,19 +150,26 @@ final class DesktopWallpaper {
       channel.invokeMethod("didRestore", arguments: nil)
     }
     if mainWindow.isMiniaturized { mainWindow.deminiaturize(nil) }
+    focusMainWindow()
+    notifyTrayRestoreChanged()
+  }
+
+  private func focusMainWindow() {
     mainWindow.makeKeyAndOrderFront(nil)
     if #available(macOS 14.0, *) {
       NSApp.activate()
     } else {
       NSApp.activate(ignoringOtherApps: true)
     }
-    notifyTrayRestoreChanged()
   }
 
   private func startKeyboardNavigation() {
+    guard localKeys == nil, keyboard.arrowsEnabled || keyboard.playbackKey != .off else { return }
     // While Musaic is still frontmost its own events need no system permission.
-    localKeys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-      if NSApp.keyWindow == nil, let key = event.cgEvent, self?.handleDesktopKey(key) == true {
+    localKeys = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .flagsChanged,
+      .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel]) { [weak self] event in
+      guard NSApp.keyWindow == nil else { self?.keyboard.cancelTap(); return event }
+      if let key = event.cgEvent, self?.handleDesktopKey(key, local: true) == true, event.type == .keyDown {
         return nil
       }
       return event
@@ -144,11 +179,11 @@ final class DesktopWallpaper {
       forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
     ) { [weak self] _ in self?.updateFinderTap() }
     // Finder owns the keyboard when the desktop is focused.
-    if !CGPreflightListenEventAccess() { _ = CGRequestListenEventAccess() }
     updateFinderTap()
   }
 
   private func updateFinderTap() {
+    keyboard.cancelTap()
     if let finderTap { CFMachPortInvalidate(finderTap) }
     finderTap = nil
     guard isActive, let app = NSWorkspace.shared.frontmostApplication,
@@ -157,7 +192,7 @@ final class DesktopWallpaper {
     let callback: CGEventTapCallBack = { _, type, event, context in
       if let context {
         let owner = Unmanaged<DesktopWallpaper>.fromOpaque(context).takeUnretainedValue()
-        if type == .keyDown { owner.handleDesktopKey(event) }
+        owner.handleDesktopKey(event, local: false)
         if type == .tapDisabledByTimeout, let tap = owner.finderTap {
           CGEvent.tapEnable(tap: tap, enable: true)
         }
@@ -166,7 +201,8 @@ final class DesktopWallpaper {
     }
     guard let tap = CGEvent.tapCreateForPid(
       pid: app.processIdentifier, place: .tailAppendEventTap, options: .listenOnly,
-      eventsOfInterest: CGEventMask(1 << CGEventType.keyDown.rawValue),
+      eventsOfInterest: [CGEventType.keyDown, .keyUp, .flagsChanged, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel]
+        .reduce(CGEventMask(0)) { $0 | (1 << $1.rawValue) },
       callback: callback, userInfo: Unmanaged.passUnretained(self).toOpaque())
     else { return }
     finderTap = tap
@@ -174,21 +210,19 @@ final class DesktopWallpaper {
   }
 
   @discardableResult
-  private func handleDesktopKey(_ event: CGEvent) -> Bool {
+  private func handleDesktopKey(_ event: CGEvent, local: Bool) -> Bool {
+    guard let action = keyboard.action(for: event, local: local, desktopHasFocus: {
+      self.desktopHasFocus(local: local)
+    }) else { return false }
+    channel.invokeMethod("wallpaperKey", arguments: action)
+    return true
+  }
+
+  private func desktopHasFocus(local: Bool) -> Bool {
     guard let window = session?.window, window.isOnActiveSpace, window.isVisible,
-      event.flags.intersection([.maskCommand, .maskControl, .maskAlternate, .maskShift]).isEmpty,
       let front = NSWorkspace.shared.frontmostApplication,
-      front.bundleIdentifier == "com.apple.finder" || front.processIdentifier == ProcessInfo.processInfo.processIdentifier
+      local ? front.processIdentifier == ProcessInfo.processInfo.processIdentifier : front.bundleIdentifier == "com.apple.finder"
     else { return false }
-    let action: String
-    switch Int(event.getIntegerValueField(.keyboardEventKeycode)) {
-    case kVK_LeftArrow: action = "left"
-    case kVK_RightArrow: action = "right"
-    case kVK_UpArrow: action = "up"
-    case kVK_DownArrow: action = "down"
-    case kVK_Space where event.getIntegerValueField(.keyboardEventAutorepeat) == 0: action = "space"
-    default: return false
-    }
     // A Finder browser, Quick Look, app window or menu must keep its own input.
     guard let windows = CGWindowListCopyWindowInfo(
       [.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[CFString: Any]]
@@ -200,12 +234,11 @@ final class DesktopWallpaper {
         (info[kCGWindowAlpha] as? Double ?? 1) > 0 else { return false }
       return (0..<dock).contains(level) || level == menu
     }
-    guard !occupied, front.isActive else { return false }
-    channel.invokeMethod("wallpaperKey", arguments: action)
-    return true
+    return !occupied && front.isActive
   }
 
   private func stopKeyboardNavigation() {
+    keyboard.cancelTap()
     if let localKeys { NSEvent.removeMonitor(localKeys) }
     if let activationObserver { NSWorkspace.shared.notificationCenter.removeObserver(activationObserver) }
     if let finderTap { CFMachPortInvalidate(finderTap) }

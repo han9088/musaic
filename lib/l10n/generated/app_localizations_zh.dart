@@ -118,11 +118,36 @@ class AppLocalizationsZh extends AppLocalizations {
   String get desktopShortcutsPlayback => '播放控制';
 
   @override
-  String get desktopWallpaperKeys => '设置为壁纸后，桌面上没有应用窗口时，用方向键选择专辑，按空格播放或暂停。';
+  String get wallpaperMode => '壁纸模式';
 
   @override
-  String get desktopWallpaperKeysMac =>
-      '设为壁纸后，桌面上没有应用窗口时，可用方向键选择专辑，按空格播放或暂停。在访达桌面使用时，请允许 Musaic 进行输入监控。';
+  String get wallpaperPermissionTitle => '在桌面用键盘控制壁纸';
+
+  @override
+  String get wallpaperPermissionMessage =>
+      '点过桌面后，要用方向键选专辑、用 Shift 播放，需要为 Musaic 开启「输入监控」。如果列表里没有 Musaic，点「＋」从「应用程序」中添加。也可以先只使用壁纸。';
+
+  @override
+  String get wallpaperPermissionContinue => '直接设为壁纸';
+
+  @override
+  String get wallpaperPermissionSettings => '打开输入监控设置';
+
+  @override
+  String get wallpaperPermissionOpenFailed =>
+      '请打开「系统设置 → 隐私与安全性 → 输入监控」，允许 Musaic。';
+
+  @override
+  String get wallpaperNavigate => '方向键选择专辑';
+
+  @override
+  String get wallpaperAutoKey => '空格 / Shift';
+
+  @override
+  String get wallpaperKeyOff => '关闭';
+
+  @override
+  String get wallpaperControlsSaveFailed => '未能保存壁纸快捷键设置。';
 
   @override
   String get desktopShortcutsWindow => '窗口控制';

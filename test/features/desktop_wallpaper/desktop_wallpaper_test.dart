@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -17,6 +18,7 @@ import 'package:musaic/l10n/generated/app_localizations.dart';
 import 'package:musaic/pages/home/home_page.dart';
 import 'package:musaic/pages/home/home_sheet.dart';
 import 'package:musaic/services/mock_album_cache.dart';
+import 'package:musaic/ui/dialogs/app_alert_dialog.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
@@ -54,14 +56,15 @@ void main() {
         ),
       ),
     );
+    keys.add(WallpaperKey.right); // Anchor the visible center.
     keys.add(WallpaperKey.right);
     keys.add(WallpaperKey.right);
-    keys.add(WallpaperKey.space);
+    keys.add(WallpaperKey.play);
     expect(playback.title, 'Third');
-    keys.add(WallpaperKey.space);
+    keys.add(WallpaperKey.play);
     expect(playback.playing, isFalse);
     keys.add(WallpaperKey.down);
-    keys.add(WallpaperKey.space);
+    keys.add(WallpaperKey.play);
     expect(playback.title, 'First');
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -75,20 +78,41 @@ void main() {
       addTearDown(() => SharedPreferencesAsyncPlatform.instance = preferences);
       const channel = MethodChannel('com.deskbtm.musaic/desktop_wallpaper');
       final messenger = tester.binding.defaultBinaryMessenger;
+      var settingsOpens = 0;
       messenger.setMockMethodCallHandler(channel, (call) async {
-        expect(call.method, 'setCloseToBackground');
+        if (call.method == 'openInputMonitoringSettings') {
+          settingsOpens++;
+          return true;
+        }
+        expect(
+          call.method,
+          anyOf('setCloseToBackground', 'setWallpaperControls'),
+        );
         return null;
       });
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
       final reducedMotion = ValueNotifier(true);
       addTearDown(reducedMotion.dispose);
-      Future<Object?> platformCall(String method, [String? argument]) async {
+      Future<Object?> platformCall(
+        String method, [
+        Object? argument,
+        String? noticeAction,
+      ]) async {
         Object? response;
         final handled = messenger.handlePlatformMessage(
           channel.name,
           channel.codec.encodeMethodCall(MethodCall(method, argument)),
           (data) => response = channel.codec.decodeEnvelope(data!),
         );
+        if (noticeAction != null) {
+          await tester.pumpAndSettle();
+          expect(find.byType(AppAlertDialog), findsOneWidget);
+          expect(
+            tester.widget<HomeSheet>(find.byType(HomeSheet)).enabled,
+            isTrue,
+          );
+          await tester.tap(find.text(noticeAction));
+        }
         if (reducedMotion.value) {
           await tester.pumpAndSettle();
         } else {
@@ -121,22 +145,34 @@ void main() {
       final canvas = find.byType(AlbumCanvasViewport);
       final canvasState = tester.state(canvas);
 
-      expect(await platformCall('prepare'), isTrue);
+      if (defaultTargetPlatform == TargetPlatform.macOS) {
+        expect(await platformCall('prepare', true, '打开输入监控设置'), isFalse);
+        expect(settingsOpens, 1);
+        expect(await platformCall('prepare', true, '直接设为壁纸'), isTrue);
+      } else {
+        expect(await platformCall('prepare'), isTrue);
+      }
       expect(tester.widget<HomeSheet>(find.byType(HomeSheet)).enabled, isFalse);
       expect(tester.state(canvas), same(canvasState));
 
       final viewport = tester.widget<AlbumCanvasViewport>(canvas);
-      final center = viewport.transform.toScene(
-        tester.getSize(canvas).center(Offset.zero),
-      );
-      final origin = (
-        (center.dy / albumGridExtent).floor(),
-        (center.dx / albumGridExtent).floor(),
-      );
+      final size = tester.getSize(canvas);
+      final initialTransform = viewport.transform.value.clone();
+      final snapshot = AlbumGridSnapshot.capture(size, initialTransform);
+      final center = snapshot.cells[snapshot.focus];
+      final origin = (center.row, center.column);
+      // A stale selection (including the playing cover) can be far offscreen.
+      viewport.playback
+        ..bind(null, null)
+        ..toggle('outside-the-viewport', 'Other album');
+      viewport.layout.selectedAlbum = (origin.$1 + 100, origin.$2 - 100);
+      await platformCall('wallpaperKey', 'right');
+      expect(viewport.layout.selectedAlbum, origin);
+      expect(viewport.playback.title, 'Other album');
+      expect(find.byKey(ValueKey(('selected-cover', origin))), findsOneWidget);
       await platformCall('wallpaperKey', 'right');
       final right = (origin.$1, origin.$2 + 1);
       expect(viewport.layout.selectedAlbum, right);
-      // The fixture repeats one album in every cell. Only the chosen copy rises.
       expect(find.byKey(ValueKey(('selected-cover', right))), findsOneWidget);
       expect(find.byKey(ValueKey(('selected-cover', origin))), findsNothing);
       reducedMotion.value = false;
@@ -167,13 +203,24 @@ void main() {
       expect(scale(down), closeTo(albumGridLiftScale, .001));
       reducedMotion.value = true;
       await tester.pump();
-      // This fixture exercises the in-memory transport, without a native audio device.
-      viewport.playback.bind(null, null);
-      await platformCall('wallpaperKey', 'space');
+      // Play the keyboard selection instead of toggling the previous album.
+      await platformCall('wallpaperKey', 'play');
       expect(viewport.playback.title, 'Album');
       expect(viewport.playback.playing, isTrue);
-      await platformCall('wallpaperKey', 'space');
+      await platformCall('wallpaperKey', 'play');
       expect(viewport.playback.playing, isFalse);
+      for (var i = 0; i < 12; i++) {
+        await platformCall('wallpaperKey', 'left');
+      }
+      expect(
+        AlbumGridSnapshot.isFullyVisible(
+          viewport.layout.selectedAlbum!,
+          Offset.zero & size,
+          viewport.transform.value,
+        ),
+        isTrue,
+      );
+      expect(viewport.transform.value, initialTransform);
       await platformCall('didRestore');
       await platformCall('wallpaperKey', 'left');
       expect(viewport.layout.selectedAlbum, isNull);

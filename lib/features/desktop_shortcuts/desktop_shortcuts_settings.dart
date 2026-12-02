@@ -2,11 +2,14 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:hotkey_manager/hotkey_manager.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:signals_flutter/signals_flutter.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../../ui/dialogs/app_alert_dialog.dart';
 import '../../ui/theme/app_theme.dart';
+import '../../ui/widgets/app_dropdown_menu.dart';
 import '../../ui/widgets/settings_section_heading.dart';
+import '../desktop_wallpaper/desktop_wallpaper.dart';
 import 'desktop_shortcuts.dart';
 
 class DesktopShortcutsSettings extends StatefulWidget {
@@ -20,6 +23,19 @@ class DesktopShortcutsSettings extends StatefulWidget {
 }
 
 class _DesktopShortcutsSettingsState extends State<DesktopShortcutsSettings> {
+  bool _savingWallpaper = false;
+  bool _wallpaperSaveFailed = false;
+
+  Future<void> _changeWallpaper(WallpaperControls next) async {
+    setState(() => _savingWallpaper = true);
+    final saved = await widget.shortcuts.changeWallpaperControls(next);
+    if (!mounted) return;
+    setState(() {
+      _savingWallpaper = false;
+      _wallpaperSaveFailed = !saved;
+    });
+  }
+
   Future<void> _edit(DesktopShortcut action, String title) async {
     await showAppDialog<void>(
       context: context,
@@ -65,18 +81,6 @@ class _DesktopShortcutsSettingsState extends State<DesktopShortcutsSettings> {
             SettingsSectionHeading(l10n.desktopShortcutsWindow),
             row(DesktopShortcut.restoreWindow, l10n.desktopWallpaperRestore),
             row(DesktopShortcut.embedWindow, l10n.desktopWallpaperSet),
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: settingsContentInset,
-                vertical: 8,
-              ),
-              child: Text(
-                defaultTargetPlatform == TargetPlatform.macOS
-                    ? l10n.desktopWallpaperKeysMac
-                    : l10n.desktopWallpaperKeys,
-                style: const TextStyle(color: Colors.white60),
-              ),
-            ),
             if (loaded && shortcuts.isRegistered(DesktopShortcut.restoreWindow))
               Padding(
                 padding: const EdgeInsets.fromLTRB(
@@ -92,6 +96,55 @@ class _DesktopShortcutsSettingsState extends State<DesktopShortcutsSettings> {
                   style: const TextStyle(color: Colors.white60),
                 ),
               ),
+            SettingsSectionHeading(l10n.wallpaperMode),
+            SignalBuilder(
+              builder: (context) {
+                final controls = shortcuts.wallpaperControls.value;
+                final enabled = loaded && !_savingWallpaper;
+                return Column(
+                  children: [
+                    SwitchListTile(
+                      title: Text(l10n.wallpaperNavigate),
+                      subtitle: const Text('↑  ↓  ←  →'),
+                      value: controls.arrows,
+                      onChanged: enabled
+                          ? (arrows) => _changeWallpaper((
+                              arrows: arrows,
+                              playback: controls.playback,
+                            ))
+                          : null,
+                    ),
+                    AppDropdownMenu<WallpaperPlaybackKey>(
+                      title: l10n.desktopShortcutPlayPause,
+                      value: controls.playback,
+                      entries: [
+                        AppDropdownMenuEntry(
+                          WallpaperPlaybackKey.automatic,
+                          l10n.wallpaperAutoKey,
+                        ),
+                        const AppDropdownMenuEntry(
+                          WallpaperPlaybackKey.shift,
+                          'Shift',
+                        ),
+                        AppDropdownMenuEntry(
+                          WallpaperPlaybackKey.off,
+                          l10n.wallpaperKeyOff,
+                        ),
+                      ],
+                      showSearch: false,
+                      onSelected: enabled
+                          ? (key) => _changeWallpaper((
+                              arrows: controls.arrows,
+                              playback: key,
+                            ))
+                          : null,
+                    ),
+                    if (_wallpaperSaveFailed)
+                      Text(l10n.wallpaperControlsSaveFailed),
+                  ],
+                );
+              },
+            ),
           ],
         );
       },

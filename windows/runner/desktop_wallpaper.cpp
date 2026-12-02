@@ -1,5 +1,6 @@
 #include "desktop_wallpaper.h"
 
+#include <commctrl.h>
 #include <dwmapi.h>
 #include <hidusage.h>
 #include <flutter/method_result_functions.h>
@@ -100,6 +101,17 @@ BOOL CALLBACK CheckVisibleWindow(HWND window, LPARAM data) {
   return FALSE;
 }
 
+bool DesktopListIsEmpty(HWND front) {
+  const HWND icons = FindWindowExW(front, nullptr, kDesktopIcons, nullptr);
+  if (!icons) return false;
+  const HWND list = FindWindowExW(icons, nullptr, L"SysListView32", nullptr);
+  DWORD_PTR count = 0;
+  return list &&
+         SendMessageTimeoutW(list, LVM_GETITEMCOUNT, 0, 0,
+                             SMTO_ABORTIFHUNG | SMTO_BLOCK, 50, &count) &&
+         count == 0;
+}
+
 }  // namespace
 
 DesktopWallpaper::DesktopWallpaper(HWND window,
@@ -112,6 +124,34 @@ DesktopWallpaper::DesktopWallpaper(HWND window,
                &flutter::StandardMethodCodec::GetInstance()),
       taskbar_created_(RegisterWindowMessageW(L"TaskbarCreated")) {
   channel_.SetMethodCallHandler([this](const auto& call, auto result) {
+    if (call.method_name() == "setWallpaperControls") {
+      const auto* settings =
+          std::get_if<flutter::EncodableMap>(call.arguments());
+      if (!settings) {
+        result->Error("invalid_controls");
+        return;
+      }
+      const auto arrows = settings->find(flutter::EncodableValue("arrows"));
+      const auto play = settings->find(flutter::EncodableValue("playback"));
+      const auto* enabled = arrows == settings->end()
+                                ? nullptr
+                                : std::get_if<bool>(&arrows->second);
+      const auto* mode = play == settings->end()
+                             ? nullptr
+                             : std::get_if<std::string>(&play->second);
+      if (!enabled || !mode ||
+          (*mode != "automatic" && *mode != "shift" && *mode != "off")) {
+        result->Error("invalid_controls");
+        return;
+      }
+      CancelShiftTap();
+      arrows_enabled_ = *enabled;
+      playback_key_ = *mode == "automatic" ? PlaybackKey::Automatic
+                      : *mode == "shift"   ? PlaybackKey::Shift
+                                           : PlaybackKey::Off;
+      result->Success();
+      return;
+    }
     if (call.method_name() == "setCloseToBackground") {
       const auto* enabled = std::get_if<bool>(call.arguments());
       close_to_background_ = enabled && *enabled;
@@ -275,6 +315,27 @@ void DesktopWallpaper::RestoreWindow() {
   }
 }
 
+thread_local DesktopWallpaper* DesktopWallpaper::shift_observer_ = nullptr;
+
+void DesktopWallpaper::CancelShiftTap() {
+  if (shift_mouse_hook_) {
+    UnhookWindowsHookEx(shift_mouse_hook_);
+    shift_mouse_hook_ = nullptr;
+    shift_observer_ = nullptr;
+  }
+  shift_scan_ = 0;
+}
+
+// Only observe pointer buttons while a standalone Shift tap is pending.
+// A Shift-click, drag or wheel gesture belongs to Explorer.
+LRESULT CALLBACK DesktopWallpaper::ObserveMouse(int code, WPARAM message,
+                                                LPARAM data) {
+  if (code == HC_ACTION && message != WM_MOUSEMOVE && shift_observer_) {
+    shift_observer_->CancelShiftTap();
+  }
+  return CallNextHookEx(nullptr, code, message, data);
+}
+
 void DesktopWallpaper::HandleDesktopKey(HRAWINPUT input) {
   const HWND front = GetForegroundWindow();
   const HWND shell = GetShellWindow();
@@ -282,7 +343,8 @@ void DesktopWallpaper::HandleDesktopKey(HRAWINPUT input) {
       (front != shell &&
        !(HasClass(front, L"WorkerW") &&
          FindWindowExW(front, nullptr, kDesktopIcons, nullptr)))) {
-    space_down_ = false;
+    CancelShiftTap();
+    held_keys_.reset();
     return;
   }
   DWORD shell_pid = 0, front_pid = 0;
@@ -290,8 +352,11 @@ void DesktopWallpaper::HandleDesktopKey(HRAWINPUT input) {
   const DWORD thread = GetWindowThreadProcessId(front, &front_pid);
   GUITHREADINFO gui{sizeof(GUITHREADINFO)};
   if (front_pid != shell_pid || !GetGUIThreadInfo(thread, &gui) || gui.flags ||
-      (gui.hwndFocus && HasClass(gui.hwndFocus, L"Edit")))
+      (gui.hwndFocus && HasClass(gui.hwndFocus, L"Edit"))) {
+    CancelShiftTap();
+    held_keys_.reset();
     return;
+  }
   RAWINPUT raw{};
   UINT size = sizeof(raw);
   if (GetRawInputData(input, RID_INPUT, &raw, &size, sizeof(RAWINPUTHEADER)) ==
@@ -300,46 +365,85 @@ void DesktopWallpaper::HandleDesktopKey(HRAWINPUT input) {
     return;
   const auto key = raw.data.keyboard.VKey;
   const bool released = (raw.data.keyboard.Flags & RI_KEY_BREAK) != 0;
-  if (key == VK_SPACE) {
-    const bool held = space_down_;
-    space_down_ = !released;
-    if (held) return;
-  }
-  if (released || ((GetAsyncKeyState(VK_CONTROL) | GetAsyncKeyState(VK_MENU) |
-                    GetAsyncKeyState(VK_SHIFT) | GetAsyncKeyState(VK_LWIN) |
-                    GetAsyncKeyState(VK_RWIN)) &
-                   0x8000))
-    return;
-  const char* action;
-  switch (key) {
-    case VK_LEFT:
-      action = "left";
-      break;
-    case VK_RIGHT:
-      action = "right";
-      break;
-    case VK_UP:
-      action = "up";
-      break;
-    case VK_DOWN:
-      action = "down";
-      break;
-    case VK_SPACE:
-      action = "space";
-      break;
-    default:
+  const bool shift = key == VK_SHIFT || key == VK_LSHIFT || key == VK_RSHIFT;
+  if (!shift && key < held_keys_.size()) {
+    const bool held = held_keys_.test(key);
+    held_keys_.set(key, !released);
+    if (key == VK_SPACE && (held || released)) {
+      CancelShiftTap();
       return;
+    }
+  }
+  const bool modified =
+      ((GetAsyncKeyState(VK_CONTROL) | GetAsyncKeyState(VK_MENU) |
+        GetAsyncKeyState(VK_LWIN) | GetAsyncKeyState(VK_RWIN)) &
+       0x8000) != 0;
+  const bool tap = shift && released && shift_scan_ != 0 &&
+                   raw.data.keyboard.MakeCode == shift_scan_ &&
+                   static_cast<DWORD>(GetMessageTime()) - shift_started_ <= 600;
+  CancelShiftTap();
+  if (modified) return;
+  const char* action = nullptr;
+  if (shift) {
+    if (playback_key_ == PlaybackKey::Off || held_keys_.any() ||
+        (released && !tap))
+      return;
+    if (!released &&
+        ((GetAsyncKeyState(raw.data.keyboard.MakeCode == 0x36 ? VK_LSHIFT
+                                                              : VK_RSHIFT) |
+          GetAsyncKeyState(VK_LBUTTON) | GetAsyncKeyState(VK_RBUTTON) |
+          GetAsyncKeyState(VK_MBUTTON) | GetAsyncKeyState(VK_XBUTTON1) |
+          GetAsyncKeyState(VK_XBUTTON2)) &
+         0x8000))
+      return;
+    action = "play";
+  } else {
+    if (released || (GetAsyncKeyState(VK_SHIFT) & 0x8000)) return;
+    switch (key) {
+      case VK_LEFT:
+        action = "left";
+        break;
+      case VK_RIGHT:
+        action = "right";
+        break;
+      case VK_UP:
+        action = "up";
+        break;
+      case VK_DOWN:
+        action = "down";
+        break;
+      case VK_SPACE:
+        if (playback_key_ != PlaybackKey::Automatic ||
+            !DesktopListIsEmpty(front))
+          return;
+        action = "play";
+        break;
+      default:
+        return;
+    }
+    if (key != VK_SPACE && !arrows_enabled_) return;
   }
   const DesktopWindows desktop{shell, shell_pid};
-  if (EnumWindows(CheckVisibleWindow, reinterpret_cast<LPARAM>(&desktop)) &&
-      front == GetForegroundWindow()) {
-    channel_.InvokeMethod("wallpaperKey",
-                          std::make_unique<flutter::EncodableValue>(action));
+  if (!EnumWindows(CheckVisibleWindow, reinterpret_cast<LPARAM>(&desktop)) ||
+      front != GetForegroundWindow())
+    return;
+  if (shift && !released) {
+    shift_mouse_hook_ = SetWindowsHookExW(WH_MOUSE_LL, ObserveMouse,
+                                          GetModuleHandleW(nullptr), 0);
+    if (shift_mouse_hook_) {
+      shift_observer_ = this;
+      shift_scan_ = raw.data.keyboard.MakeCode;
+      shift_started_ = static_cast<DWORD>(GetMessageTime());
+    }
+    return;
   }
+  channel_.InvokeMethod("wallpaperKey",
+                        std::make_unique<flutter::EncodableValue>(action));
 }
 
 void DesktopWallpaper::CloseHost() {
-  space_down_ = false;
+  CancelShiftTap();
+  held_keys_.reset();
   if (const HWND host = std::exchange(host_, nullptr)) DestroyWindow(host);
 }
 
@@ -360,12 +464,13 @@ LRESULT CALLBACK DesktopWallpaper::HostProc(HWND window, UINT message,
     wallpaper->controller_.HandleTopLevelWindowProc(window, message, wparam,
                                                     lparam);
     if (message == WM_DESTROY && wallpaper->keyboard_registered_) {
+      wallpaper->CancelShiftTap();
       RAWINPUTDEVICE keyboard{HID_USAGE_PAGE_GENERIC,
                               HID_USAGE_GENERIC_KEYBOARD, RIDEV_REMOVE,
                               nullptr};
       RegisterRawInputDevices(&keyboard, 1, sizeof(keyboard));
       wallpaper->keyboard_registered_ = false;
-      wallpaper->space_down_ = false;
+      wallpaper->held_keys_.reset();
     }
     if (message == WM_DESTROY && wallpaper->host_ == window) {
       wallpaper->host_ = nullptr;

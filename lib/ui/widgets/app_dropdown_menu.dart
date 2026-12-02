@@ -31,18 +31,20 @@ class AppDropdownMenu<T extends Object> extends StatefulWidget {
     required this.value,
     required this.entries,
     required this.onSelected,
-    required this.searchLabel,
-    required this.emptyLabel,
+    this.showSearch = true,
+    this.searchLabel,
+    this.emptyLabel,
     this.leading,
     this.showSelectedLabel = true,
-  });
+  }) : assert(!showSearch || (searchLabel != null && emptyLabel != null));
 
   final String title;
   final T value;
   final List<AppDropdownMenuEntry<T>> entries;
-  final ValueChanged<T> onSelected;
-  final String searchLabel;
-  final String emptyLabel;
+  final ValueChanged<T>? onSelected;
+  final bool showSearch;
+  final String? searchLabel;
+  final String? emptyLabel;
   final Widget? leading;
   final bool showSelectedLabel;
 
@@ -83,7 +85,7 @@ class _AppDropdownMenuState<T extends Object>
               context,
               constraints,
               anchor,
-              menu.entries.length,
+              menu,
               animation,
               child,
             );
@@ -93,14 +95,14 @@ class _AppDropdownMenuState<T extends Object>
     } finally {
       if (mounted) setState(() => _open = false);
     }
-    if (mounted && selected != null) widget.onSelected(selected);
+    if (mounted && selected != null) widget.onSelected?.call(selected);
   }
 
-  static Widget _layout(
+  Widget _layout(
     BuildContext context,
     BoxConstraints constraints,
     Rect anchor,
-    int entryCount,
+    AppDropdownMenu<T> menu,
     Animation<double> animation,
     Widget child,
   ) {
@@ -129,7 +131,7 @@ class _AppDropdownMenuState<T extends Object>
     final maxHeight = math.min(288.0, bounds.height);
     final preferredHeight = math.min(
       maxHeight,
-      64.0 + _itemHeight * entryCount,
+      (menu.showSearch ? 64.0 : 16.0) + _itemHeight * menu.entries.length,
     );
     final opensBelow = roomBelow >= preferredHeight || roomBelow >= roomAbove;
     final room = opensBelow ? roomBelow : roomAbove;
@@ -189,7 +191,9 @@ class _AppDropdownMenuState<T extends Object>
             ),
           ],
         ),
-        onTap: widget.entries.isEmpty ? null : _show,
+        onTap: widget.entries.isNotEmpty && widget.onSelected != null
+            ? _show
+            : null,
       ),
     );
   }
@@ -211,9 +215,9 @@ class _DropdownOptionsState<T extends Object>
   @override
   Widget build(BuildContext context) {
     final menu = widget.menu;
-    final entries = menu.entries
-        .where((entry) => entry._matches(_query))
-        .toList();
+    final entries = _query.isEmpty
+        ? menu.entries
+        : menu.entries.where((entry) => entry._matches(_query));
     const foreground = AppColors.dialogForeground;
     const textSize = 14.0;
     const secondaryText = TextStyle(fontSize: textSize, color: Colors.white70);
@@ -228,37 +232,41 @@ class _DropdownOptionsState<T extends Object>
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(4, 4, 4, 6),
-                child: TextField(
-                  onChanged: (value) =>
-                      setState(() => _query = value.trim().toLowerCase()),
-                  textInputAction: TextInputAction.search,
-                  style: const TextStyle(fontSize: textSize, color: foreground),
-                  cursorColor: foreground,
-                  decoration: InputDecoration(
-                    hintText: menu.searchLabel,
-                    hintStyle: secondaryText,
-                    isDense: true,
-                    filled: true,
-                    fillColor: Colors.white10,
-                    prefixIcon: const Icon(
-                      PhosphorIcons.magnifyingGlass,
-                      color: Colors.white70,
-                      size: 18,
+              if (menu.showSearch)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 4, 4, 6),
+                  child: TextField(
+                    onChanged: (value) =>
+                        setState(() => _query = value.trim().toLowerCase()),
+                    textInputAction: TextInputAction.search,
+                    style: const TextStyle(
+                      fontSize: textSize,
+                      color: foreground,
                     ),
-                    border: const OutlineInputBorder(
-                      borderRadius: controlRadius,
-                      borderSide: BorderSide.none,
+                    cursorColor: foreground,
+                    decoration: InputDecoration(
+                      hintText: menu.searchLabel,
+                      hintStyle: secondaryText,
+                      isDense: true,
+                      filled: true,
+                      fillColor: Colors.white10,
+                      prefixIcon: const Icon(
+                        PhosphorIcons.magnifyingGlass,
+                        color: Colors.white70,
+                        size: 18,
+                      ),
+                      border: const OutlineInputBorder(
+                        borderRadius: controlRadius,
+                        borderSide: BorderSide.none,
+                      ),
                     ),
                   ),
                 ),
-              ),
-              if (entries.isEmpty)
+              if (menu.showSearch && entries.isEmpty)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 12),
                   child: Text(
-                    menu.emptyLabel,
+                    menu.emptyLabel!,
                     textAlign: TextAlign.center,
                     style: secondaryText,
                   ),

@@ -53,6 +53,7 @@ import '../../features/artwork/xerox/xerox_raster_request.dart';
 import '../../features/coverflow/album_coverflow.dart';
 import '../../features/desktop_shortcuts/desktop_shortcuts.dart';
 import '../../features/desktop_wallpaper/desktop_wallpaper.dart';
+import '../../features/desktop_wallpaper/wallpaper_input_monitoring_dialog.dart';
 import '../../features/settings/desktop_settings_window.dart';
 import '../../features/layout/album_layout_transition.dart';
 import '../../features/layout/layout_switch_overlay.dart';
@@ -864,7 +865,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     );
   }
 
-  Future<bool> _prepareDesktopWallpaper() async {
+  Future<bool> _prepareDesktopWallpaper(bool needsInputMonitoringNotice) async {
     if (_desktopWallpaperEnabled) return false;
     if (_keyboardShortcutsRoute case final route? when route.isCurrent) {
       if (!SchedulerBinding.instance.framesEnabled) return false;
@@ -879,9 +880,15 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
             true) {
       return false;
     }
+    if (needsInputMonitoringNotice) {
+      if (!await confirmWallpaperInputMonitoring(context) || !mounted) {
+        return false;
+      }
+    }
     setState(() {
       _curvedWall.returnToFlat();
       _desktopWallpaperEnabled = true;
+      _interaction.cancelFocus();
       _albumLayout.selectedAlbum = null;
       _interaction.resetForLayoutChange();
     });
@@ -1336,7 +1343,9 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
         builder: (_, menuVisible, flow) =>
             TickerMode(enabled: !menuVisible, child: flow!),
         child: AlbumCoverFlow(
-          wallpaperKeys: _desktopWallpaperEnabled ? DesktopWallpaper.keys : null,
+          wallpaperKeys: _desktopWallpaperEnabled
+              ? DesktopWallpaper.keys
+              : null,
           albums: _albumLayout.flowAlbums ?? albums,
           haptics: _haptics,
           playback: _playback,

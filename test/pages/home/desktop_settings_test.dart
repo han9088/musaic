@@ -243,6 +243,8 @@ void main() {
     );
     await tester.tap(languageRow);
     await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Chinese');
+    await tester.pumpAndSettle();
     await tester.tap(find.text('简体中文'));
     await tester.pumpAndSettle();
     expect(language.selected.value, AppLanguage.simplifiedChinese);

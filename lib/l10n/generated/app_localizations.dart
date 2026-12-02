@@ -311,17 +311,65 @@ abstract class AppLocalizations {
   /// **'播放控制'**
   String get desktopShortcutsPlayback;
 
-  /// No description provided for @desktopWallpaperKeys.
+  /// No description provided for @wallpaperMode.
   ///
   /// In zh, this message translates to:
-  /// **'设置为壁纸后，桌面上没有应用窗口时，用方向键选择专辑，按空格播放或暂停。'**
-  String get desktopWallpaperKeys;
+  /// **'壁纸模式'**
+  String get wallpaperMode;
 
-  /// No description provided for @desktopWallpaperKeysMac.
+  /// No description provided for @wallpaperPermissionTitle.
   ///
   /// In zh, this message translates to:
-  /// **'设为壁纸后，桌面上没有应用窗口时，可用方向键选择专辑，按空格播放或暂停。在访达桌面使用时，请允许 Musaic 进行输入监控。'**
-  String get desktopWallpaperKeysMac;
+  /// **'在桌面用键盘控制壁纸'**
+  String get wallpaperPermissionTitle;
+
+  /// No description provided for @wallpaperPermissionMessage.
+  ///
+  /// In zh, this message translates to:
+  /// **'点过桌面后，要用方向键选专辑、用 Shift 播放，需要为 Musaic 开启「输入监控」。如果列表里没有 Musaic，点「＋」从「应用程序」中添加。也可以先只使用壁纸。'**
+  String get wallpaperPermissionMessage;
+
+  /// No description provided for @wallpaperPermissionContinue.
+  ///
+  /// In zh, this message translates to:
+  /// **'直接设为壁纸'**
+  String get wallpaperPermissionContinue;
+
+  /// No description provided for @wallpaperPermissionSettings.
+  ///
+  /// In zh, this message translates to:
+  /// **'打开输入监控设置'**
+  String get wallpaperPermissionSettings;
+
+  /// No description provided for @wallpaperPermissionOpenFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'请打开「系统设置 → 隐私与安全性 → 输入监控」，允许 Musaic。'**
+  String get wallpaperPermissionOpenFailed;
+
+  /// No description provided for @wallpaperNavigate.
+  ///
+  /// In zh, this message translates to:
+  /// **'方向键选择专辑'**
+  String get wallpaperNavigate;
+
+  /// No description provided for @wallpaperAutoKey.
+  ///
+  /// In zh, this message translates to:
+  /// **'空格 / Shift'**
+  String get wallpaperAutoKey;
+
+  /// No description provided for @wallpaperKeyOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'关闭'**
+  String get wallpaperKeyOff;
+
+  /// No description provided for @wallpaperControlsSaveFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'未能保存壁纸快捷键设置。'**
+  String get wallpaperControlsSaveFailed;
 
   /// No description provided for @desktopShortcutsWindow.
   ///

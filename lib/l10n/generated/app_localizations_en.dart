@@ -121,12 +121,38 @@ class AppLocalizationsEn extends AppLocalizations {
   String get desktopShortcutsPlayback => 'Playback';
 
   @override
-  String get desktopWallpaperKeys =>
-      'With no app windows on the desktop, use the arrow keys to select an album and Space to play or pause it.';
+  String get wallpaperMode => 'Wallpaper Mode';
 
   @override
-  String get desktopWallpaperKeysMac =>
-      'With no app windows on the desktop, use the arrow keys to select an album and Space to play or pause it. Allow Input Monitoring for Musaic to use these keys on the Finder desktop.';
+  String get wallpaperPermissionTitle =>
+      'Control your wallpaper from the desktop';
+
+  @override
+  String get wallpaperPermissionMessage =>
+      'To select albums with the arrow keys and play with Shift after clicking the desktop, turn on Input Monitoring for Musaic. If Musaic isn’t listed, click + and add it from Applications. You can also use the wallpaper without desktop shortcuts.';
+
+  @override
+  String get wallpaperPermissionContinue => 'Use wallpaper now';
+
+  @override
+  String get wallpaperPermissionSettings => 'Open Input Monitoring';
+
+  @override
+  String get wallpaperPermissionOpenFailed =>
+      'Open System Settings → Privacy & Security → Input Monitoring and allow Musaic.';
+
+  @override
+  String get wallpaperNavigate => 'Select albums with arrow keys';
+
+  @override
+  String get wallpaperAutoKey => 'Space / Shift';
+
+  @override
+  String get wallpaperKeyOff => 'Off';
+
+  @override
+  String get wallpaperControlsSaveFailed =>
+      'Couldn’t save the wallpaper shortcuts.';
 
   @override
   String get desktopShortcutsWindow => 'Window';

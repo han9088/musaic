@@ -7,8 +7,10 @@ import 'package:hotkey_manager/hotkey_manager.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:musaic/features/desktop_shortcuts/desktop_shortcuts.dart';
 import 'package:musaic/features/desktop_shortcuts/desktop_shortcuts_settings.dart';
+import 'package:musaic/features/desktop_wallpaper/desktop_wallpaper.dart';
 import 'package:musaic/features/music/playback/album_playback.dart';
 import 'package:musaic/l10n/generated/app_localizations.dart';
+import 'package:musaic/ui/widgets/app_dropdown_menu.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
@@ -179,10 +181,41 @@ void main() {
         hotkeys.press(restore);
         expect(calls.last.method, 'restoreWindow');
 
+        expect(find.text('Wallpaper Mode'), findsOneWidget);
+        final arrows = find.widgetWithText(
+          SwitchListTile,
+          'Select albums with arrow keys',
+        );
+        await tester.ensureVisible(arrows);
+        await tester.tap(arrows);
+        await tester.pumpAndSettle();
+        final picker = find.byType(AppDropdownMenu<WallpaperPlaybackKey>);
+        await tester.ensureVisible(picker);
+        for (final (key, label) in [
+          (WallpaperPlaybackKey.off, 'Off'),
+          (WallpaperPlaybackKey.automatic, 'Space / Shift'),
+          (WallpaperPlaybackKey.shift, 'Shift'),
+        ]) {
+          await tester.tap(picker);
+          await tester.pumpAndSettle();
+          expect(find.byType(TextField), findsNothing);
+          await tester.tap(find.text(label));
+          await tester.pumpAndSettle();
+          expect(calls.last.method, 'setWallpaperControls');
+          expect(calls.last.arguments, {'arrows': false, 'playback': key.name});
+          expect(
+            find.descendant(of: picker, matching: find.text(label)),
+            findsOneWidget,
+          );
+        }
         await shortcuts.dispose();
         final reopened = DesktopShortcuts(playback);
         try {
           await reopened.ready;
+          expect(reopened.wallpaperControls.value, (
+            arrows: false,
+            playback: WallpaperPlaybackKey.shift,
+          ));
           expect(reopened.binding(restore).physicalKey, custom.physicalKey);
           hotkeys.occupied = null;
           expect(await reopened.change(restore, null), ShortcutChange.saved);
