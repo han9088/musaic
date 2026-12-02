@@ -515,6 +515,300 @@ abstract class AppLocalizations {
   /// **'{price}/年'**
   String proAnnualPrice(String price);
 
+  /// No description provided for @proSubscribe.
+  ///
+  /// In zh, this message translates to:
+  /// **'订阅'**
+  String get proSubscribe;
+
+  /// No description provided for @proAccount.
+  ///
+  /// In zh, this message translates to:
+  /// **'Musaic 账号'**
+  String get proAccount;
+
+  /// No description provided for @proSignIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用邮箱登录'**
+  String get proSignIn;
+
+  /// No description provided for @proSignOut.
+  ///
+  /// In zh, this message translates to:
+  /// **'退出登录'**
+  String get proSignOut;
+
+  /// No description provided for @proCreateAccount.
+  ///
+  /// In zh, this message translates to:
+  /// **'创建账号'**
+  String get proCreateAccount;
+
+  /// No description provided for @proVerifyEmail.
+  ///
+  /// In zh, this message translates to:
+  /// **'验证邮箱'**
+  String get proVerifyEmail;
+
+  /// No description provided for @proEmail.
+  ///
+  /// In zh, this message translates to:
+  /// **'邮箱'**
+  String get proEmail;
+
+  /// No description provided for @proEmailCode.
+  ///
+  /// In zh, this message translates to:
+  /// **'邮箱验证码'**
+  String get proEmailCode;
+
+  /// No description provided for @proPassword.
+  ///
+  /// In zh, this message translates to:
+  /// **'密码'**
+  String get proPassword;
+
+  /// No description provided for @proPriceAtCheckout.
+  ///
+  /// In zh, this message translates to:
+  /// **'结账时查看当前价格'**
+  String get proPriceAtCheckout;
+
+  /// No description provided for @proReopenCheckout.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新打开结账页面'**
+  String get proReopenCheckout;
+
+  /// No description provided for @proActive.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前账号已开通 Pro'**
+  String get proActive;
+
+  /// No description provided for @proNoPurchases.
+  ///
+  /// In zh, this message translates to:
+  /// **'未找到有效的 Pro 订阅'**
+  String get proNoPurchases;
+
+  /// No description provided for @proPaymentPending.
+  ///
+  /// In zh, this message translates to:
+  /// **'等待支付确认'**
+  String get proPaymentPending;
+
+  /// No description provided for @proInvalidCredentials.
+  ///
+  /// In zh, this message translates to:
+  /// **'邮箱或密码错误。'**
+  String get proInvalidCredentials;
+
+  /// No description provided for @proEmailAlreadyRegistered.
+  ///
+  /// In zh, this message translates to:
+  /// **'该邮箱已注册。'**
+  String get proEmailAlreadyRegistered;
+
+  /// No description provided for @proInvalidVerificationCode.
+  ///
+  /// In zh, this message translates to:
+  /// **'验证码无效或已过期。'**
+  String get proInvalidVerificationCode;
+
+  /// No description provided for @proActionFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'操作未完成，请重试。'**
+  String get proActionFailed;
+
+  /// No description provided for @proCheckoutNeedsSupport.
+  ///
+  /// In zh, this message translates to:
+  /// **'此订单需要核实，请联系 Musaic 支持。'**
+  String get proCheckoutNeedsSupport;
+
+  /// No description provided for @proSourceApple.
+  ///
+  /// In zh, this message translates to:
+  /// **'App Store'**
+  String get proSourceApple;
+
+  /// No description provided for @proSourceGoogle.
+  ///
+  /// In zh, this message translates to:
+  /// **'Google Play'**
+  String get proSourceGoogle;
+
+  /// No description provided for @proFreeTrial.
+  ///
+  /// In zh, this message translates to:
+  /// **'免费试用'**
+  String get proFreeTrial;
+
+  /// No description provided for @proStartTrial.
+  ///
+  /// In zh, this message translates to:
+  /// **'开始 {duration}免费试用'**
+  String proStartTrial(String duration);
+
+  /// No description provided for @proTrialDays.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 天'**
+  String proTrialDays(int count);
+
+  /// No description provided for @proTrialHours.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 小时'**
+  String proTrialHours(int count);
+
+  /// No description provided for @proTrialMinutes.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 分钟'**
+  String proTrialMinutes(int count);
+
+  /// No description provided for @proTrialUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'此账号已无法开始试用。'**
+  String get proTrialUnavailable;
+
+  /// No description provided for @proRedeemCode.
+  ///
+  /// In zh, this message translates to:
+  /// **'兑换码'**
+  String get proRedeemCode;
+
+  /// No description provided for @proRedemptionCode.
+  ///
+  /// In zh, this message translates to:
+  /// **'输入兑换码'**
+  String get proRedemptionCode;
+
+  /// No description provided for @proInvalidCode.
+  ///
+  /// In zh, this message translates to:
+  /// **'兑换码无效或不可用。'**
+  String get proInvalidCode;
+
+  /// No description provided for @proManage.
+  ///
+  /// In zh, this message translates to:
+  /// **'管理'**
+  String get proManage;
+
+  /// No description provided for @proMembershipActive.
+  ///
+  /// In zh, this message translates to:
+  /// **'有效'**
+  String get proMembershipActive;
+
+  /// No description provided for @proMembershipInactive.
+  ///
+  /// In zh, this message translates to:
+  /// **'无效'**
+  String get proMembershipInactive;
+
+  /// No description provided for @proMembershipExpired.
+  ///
+  /// In zh, this message translates to:
+  /// **'已到期'**
+  String get proMembershipExpired;
+
+  /// No description provided for @proMembershipRefunded.
+  ///
+  /// In zh, this message translates to:
+  /// **'已退款'**
+  String get proMembershipRefunded;
+
+  /// No description provided for @proMembershipRevoked.
+  ///
+  /// In zh, this message translates to:
+  /// **'已撤销'**
+  String get proMembershipRevoked;
+
+  /// No description provided for @proMembershipScheduled.
+  ///
+  /// In zh, this message translates to:
+  /// **'待生效'**
+  String get proMembershipScheduled;
+
+  /// No description provided for @proMembershipExpiry.
+  ///
+  /// In zh, this message translates to:
+  /// **'到期时间 {date} {time}'**
+  String proMembershipExpiry(String date, String time);
+
+  /// No description provided for @proMembershipNoExpiry.
+  ///
+  /// In zh, this message translates to:
+  /// **'长期有效'**
+  String get proMembershipNoExpiry;
+
+  /// No description provided for @proAutoRenews.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动续订'**
+  String get proAutoRenews;
+
+  /// No description provided for @proDoesNotRenew.
+  ///
+  /// In zh, this message translates to:
+  /// **'不再续订'**
+  String get proDoesNotRenew;
+
+  /// No description provided for @proBillingCanceled.
+  ///
+  /// In zh, this message translates to:
+  /// **'续订已取消'**
+  String get proBillingCanceled;
+
+  /// No description provided for @proBillingPaused.
+  ///
+  /// In zh, this message translates to:
+  /// **'账单已暂停'**
+  String get proBillingPaused;
+
+  /// No description provided for @proBillingIssue.
+  ///
+  /// In zh, this message translates to:
+  /// **'支付需要处理'**
+  String get proBillingIssue;
+
+  /// No description provided for @proBillingGrace.
+  ///
+  /// In zh, this message translates to:
+  /// **'账单宽限期'**
+  String get proBillingGrace;
+
+  /// No description provided for @proResendVerification.
+  ///
+  /// In zh, this message translates to:
+  /// **'重发验证邮件'**
+  String get proResendVerification;
+
+  /// No description provided for @proResendThrottled.
+  ///
+  /// In zh, this message translates to:
+  /// **'请稍等片刻再重新发送。'**
+  String get proResendThrottled;
+
+  /// No description provided for @proVerificationQueued.
+  ///
+  /// In zh, this message translates to:
+  /// **'已请求验证邮件，请查看收件箱。'**
+  String get proVerificationQueued;
+
+  /// No description provided for @proApplePaymentReceived.
+  ///
+  /// In zh, this message translates to:
+  /// **'App Store 已确认付款，正在同步 Pro 权益。'**
+  String get proApplePaymentReceived;
+
   /// No description provided for @settingsAboutAndHelp.
   ///
   /// In zh, this message translates to:

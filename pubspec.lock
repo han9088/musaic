@@ -863,6 +863,22 @@ packages:
       url: "https://pub.flutter-io.cn"
     source: hosted
     version: "4.13.1"
+  in_app_purchase_platform_interface:
+    dependency: "direct main"
+    description:
+      name: in_app_purchase_platform_interface
+      sha256: "0b0076cac8ce4fa7048f01e76af8b123aeb6a7c4e0dea2a5206d6664454f3e36"
+      url: "https://pub.flutter-io.cn"
+    source: hosted
+    version: "1.4.1"
+  in_app_purchase_storekit:
+    dependency: "direct main"
+    description:
+      name: in_app_purchase_storekit
+      sha256: e9278eb778170ce65a9e2d17672924f41b0f2f3ad958cd9f6ea7ffc0826efa29
+      url: "https://pub.flutter-io.cn"
+    source: hosted
+    version: "0.4.17"
   in_app_review:
     dependency: "direct main"
     description:
@@ -883,8 +899,8 @@ packages:
     dependency: "direct main"
     description:
       path: dart
-      ref: "69898530a88f94f6aeef38a17938e3da29ee16d0"
-      resolved-ref: "69898530a88f94f6aeef38a17938e3da29ee16d0"
+      ref: "6a68ccc852e78614afb8f228606556b438912887"
+      resolved-ref: "6a68ccc852e78614afb8f228606556b438912887"
       url: "https://github.com/indiebase/sdks.git"
     source: git
     version: "0.0.1-alpha.5"
@@ -1742,7 +1758,7 @@ packages:
     source: hosted
     version: "3.1.6"
   uuid:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: uuid
       sha256: "9b129329f58692f6e6578329498a8fe9fbe98f090beb764ffbb8ee2eadd01dcd"

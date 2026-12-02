@@ -19,11 +19,14 @@ dependencies:
   indiebase:
     git:
       url: https://github.com/indiebase/sdks.git
-      ref: 69898530a88f94f6aeef38a17938e3da29ee16d0
+      ref: 6a68ccc852e78614afb8f228606556b438912887
       path: dart
+  in_app_purchase_platform_interface: ^1.4.1
+  in_app_purchase_storekit: ^0.4.17
   package_info_plus: ^10.2.2
   pub_semver: ^2.2.1
   url_launcher: ^6.3.3
+  uuid: ^4.6.0
   apple_music_kit:
     path: packages/apple_music_kit/packages/apple_music_kit
   material_ui: 1.11.1

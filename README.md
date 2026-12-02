@@ -49,8 +49,28 @@ read access to the Indiebase Git repository. To enable the client, supply both
 `--dart-define=MUSAIC_INDIEBASE_API_KEY=<project-api-key>`. Use the Project
 Runtime URL and its client API key. Keep admin credentials server-side.
 
-Musaic creates the client on the first `IndiebaseScope.maybeOf(context)` lookup.
-App startup makes no Indiebase requests.
+On iOS, the app checks unfinished StoreKit transactions at startup when Apple
+purchases are configured and a Musaic account is saved.
+
+In the Indiebase Project, enable email authentication and configure email
+delivery if verification is required. Map the annual subscription from both
+payment providers to the same entitlement. The app uses `pro` by default. Set
+`MUSAIC_PRO_ENTITLEMENT_KEY` if the Project uses a different key.
+
+- For iOS, set `MUSAIC_PRO_APPLE_PRODUCT_ID` to the annual App Store subscription ID.
+  The Pro page reads the localized price from StoreKit.
+- For Android builds that use Paddle, set `MUSAIC_PRO_PADDLE_OFFER_KEY` to the
+  annual sales plan key. The plan must grant the configured entitlement and the
+  Paddle default payment link must open a checkout page that loads Paddle.js.
+  The checkout page shows the current price before payment.
+
+Pass these settings with `--dart-define` alongside the Project endpoint and key.
+Use a Sandbox Project and test payment provider settings to exercise the flow.
+
+The Pro page reads membership status and expiration from the Project Runtime.
+Configure free trial duration under Entitlements to offer a trial. The page
+also links to subscription management and accepts Indiebase redemption codes
+on Android builds configured for Paddle.
 
 ## Android variants
 

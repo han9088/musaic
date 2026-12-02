@@ -226,6 +226,163 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get proSubscribe => '订阅';
+
+  @override
+  String get proAccount => 'Musaic 账号';
+
+  @override
+  String get proSignIn => '使用邮箱登录';
+
+  @override
+  String get proSignOut => '退出登录';
+
+  @override
+  String get proCreateAccount => '创建账号';
+
+  @override
+  String get proVerifyEmail => '验证邮箱';
+
+  @override
+  String get proEmail => '邮箱';
+
+  @override
+  String get proEmailCode => '邮箱验证码';
+
+  @override
+  String get proPassword => '密码';
+
+  @override
+  String get proPriceAtCheckout => '结账时查看当前价格';
+
+  @override
+  String get proReopenCheckout => '重新打开结账页面';
+
+  @override
+  String get proActive => '当前账号已开通 Pro';
+
+  @override
+  String get proNoPurchases => '未找到有效的 Pro 订阅';
+
+  @override
+  String get proPaymentPending => '等待支付确认';
+
+  @override
+  String get proInvalidCredentials => '邮箱或密码错误。';
+
+  @override
+  String get proEmailAlreadyRegistered => '该邮箱已注册。';
+
+  @override
+  String get proInvalidVerificationCode => '验证码无效或已过期。';
+
+  @override
+  String get proActionFailed => '操作未完成，请重试。';
+
+  @override
+  String get proCheckoutNeedsSupport => '此订单需要核实，请联系 Musaic 支持。';
+
+  @override
+  String get proSourceApple => 'App Store';
+
+  @override
+  String get proSourceGoogle => 'Google Play';
+
+  @override
+  String get proFreeTrial => '免费试用';
+
+  @override
+  String proStartTrial(String duration) {
+    return '开始 $duration免费试用';
+  }
+
+  @override
+  String proTrialDays(int count) {
+    return '$count 天';
+  }
+
+  @override
+  String proTrialHours(int count) {
+    return '$count 小时';
+  }
+
+  @override
+  String proTrialMinutes(int count) {
+    return '$count 分钟';
+  }
+
+  @override
+  String get proTrialUnavailable => '此账号已无法开始试用。';
+
+  @override
+  String get proRedeemCode => '兑换码';
+
+  @override
+  String get proRedemptionCode => '输入兑换码';
+
+  @override
+  String get proInvalidCode => '兑换码无效或不可用。';
+
+  @override
+  String get proManage => '管理';
+
+  @override
+  String get proMembershipActive => '有效';
+
+  @override
+  String get proMembershipInactive => '无效';
+
+  @override
+  String get proMembershipExpired => '已到期';
+
+  @override
+  String get proMembershipRefunded => '已退款';
+
+  @override
+  String get proMembershipRevoked => '已撤销';
+
+  @override
+  String get proMembershipScheduled => '待生效';
+
+  @override
+  String proMembershipExpiry(String date, String time) {
+    return '到期时间 $date $time';
+  }
+
+  @override
+  String get proMembershipNoExpiry => '长期有效';
+
+  @override
+  String get proAutoRenews => '自动续订';
+
+  @override
+  String get proDoesNotRenew => '不再续订';
+
+  @override
+  String get proBillingCanceled => '续订已取消';
+
+  @override
+  String get proBillingPaused => '账单已暂停';
+
+  @override
+  String get proBillingIssue => '支付需要处理';
+
+  @override
+  String get proBillingGrace => '账单宽限期';
+
+  @override
+  String get proResendVerification => '重发验证邮件';
+
+  @override
+  String get proResendThrottled => '请稍等片刻再重新发送。';
+
+  @override
+  String get proVerificationQueued => '已请求验证邮件，请查看收件箱。';
+
+  @override
+  String get proApplePaymentReceived => 'App Store 已确认付款，正在同步 Pro 权益。';
+
+  @override
   String get settingsAboutAndHelp => '关于与帮助';
 
   @override

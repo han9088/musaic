@@ -235,6 +235,188 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get proSubscribe => 'Subscribe';
+
+  @override
+  String get proAccount => 'Musaic account';
+
+  @override
+  String get proSignIn => 'Sign in with email';
+
+  @override
+  String get proSignOut => 'Sign out';
+
+  @override
+  String get proCreateAccount => 'Create account';
+
+  @override
+  String get proVerifyEmail => 'Verify email';
+
+  @override
+  String get proEmail => 'Email';
+
+  @override
+  String get proEmailCode => 'Code from your email';
+
+  @override
+  String get proPassword => 'Password';
+
+  @override
+  String get proPriceAtCheckout => 'See the current price at checkout';
+
+  @override
+  String get proReopenCheckout => 'Reopen checkout';
+
+  @override
+  String get proActive => 'Pro is active on this account';
+
+  @override
+  String get proNoPurchases => 'No active Pro subscription found';
+
+  @override
+  String get proPaymentPending => 'Waiting for payment confirmation';
+
+  @override
+  String get proInvalidCredentials => 'Email or password is incorrect.';
+
+  @override
+  String get proEmailAlreadyRegistered =>
+      'An account already exists for this email.';
+
+  @override
+  String get proInvalidVerificationCode =>
+      'The verification code is invalid or has expired.';
+
+  @override
+  String get proActionFailed => 'Couldn’t complete this action. Try again.';
+
+  @override
+  String get proCheckoutNeedsSupport =>
+      'This checkout needs to be checked. Contact Musaic support.';
+
+  @override
+  String get proSourceApple => 'App Store';
+
+  @override
+  String get proSourceGoogle => 'Google Play';
+
+  @override
+  String get proFreeTrial => 'Free trial';
+
+  @override
+  String proStartTrial(String duration) {
+    return 'Start $duration free trial';
+  }
+
+  @override
+  String proTrialDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count days',
+      one: 'one day',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String proTrialHours(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count hours',
+      one: 'one hour',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String proTrialMinutes(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count minutes',
+      one: 'one minute',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get proTrialUnavailable => 'This account can no longer start a trial.';
+
+  @override
+  String get proRedeemCode => 'Redeem code';
+
+  @override
+  String get proRedemptionCode => 'Enter your redemption code';
+
+  @override
+  String get proInvalidCode =>
+      'This redemption code is invalid or unavailable.';
+
+  @override
+  String get proManage => 'Manage';
+
+  @override
+  String get proMembershipActive => 'Active';
+
+  @override
+  String get proMembershipInactive => 'Inactive';
+
+  @override
+  String get proMembershipExpired => 'Expired';
+
+  @override
+  String get proMembershipRefunded => 'Refunded';
+
+  @override
+  String get proMembershipRevoked => 'Revoked';
+
+  @override
+  String get proMembershipScheduled => 'Scheduled';
+
+  @override
+  String proMembershipExpiry(String date, String time) {
+    return 'Expires $date, $time';
+  }
+
+  @override
+  String get proMembershipNoExpiry => 'No expiration date';
+
+  @override
+  String get proAutoRenews => 'Renews automatically';
+
+  @override
+  String get proDoesNotRenew => 'Does not renew';
+
+  @override
+  String get proBillingCanceled => 'Renewal canceled';
+
+  @override
+  String get proBillingPaused => 'Billing paused';
+
+  @override
+  String get proBillingIssue => 'Payment needs attention';
+
+  @override
+  String get proBillingGrace => 'Billing grace period';
+
+  @override
+  String get proResendVerification => 'Resend verification email';
+
+  @override
+  String get proResendThrottled =>
+      'Wait a moment before requesting another email.';
+
+  @override
+  String get proVerificationQueued =>
+      'Verification email requested. Check your inbox.';
+
+  @override
+  String get proApplePaymentReceived =>
+      'App Store payment confirmed. Syncing Pro access.';
+
+  @override
   String get settingsAboutAndHelp => 'About & help';
 
   @override

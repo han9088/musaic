@@ -11,6 +11,7 @@ import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 import 'package:musaic_query/musaic_query.dart';
 
 import '../config/env.dart';
+import '../config/indiebase_config.dart';
 import '../storage/music/audius_secure_session_store.dart';
 import '../storage/music/audius_canvas_favorites_store.dart';
 import '../storage/music/music_index.dart';
@@ -25,6 +26,8 @@ import '../services/music/mobile_media_session.dart';
 import '../features/artwork/presentation/directory_artwork.dart';
 import '../features/artwork/presentation/custom_artwork_scope.dart';
 import '../features/indiebase/indiebase_scope.dart';
+import '../features/pro/pro_billing.dart';
+import '../features/pro/pro_settings.dart';
 import '../features/desktop_tray/desktop_tray_host.dart';
 import '../features/settings/desktop_settings_window.dart';
 
@@ -70,6 +73,19 @@ class _MusaicAppState extends State<MusaicApp> {
     restoreOnStartup: !kIsWeb || _restoreWebAudius,
   );
   final _indiebase = IndiebaseRuntime.fromEnvironment();
+  late final _proBilling = switch (_indiebase) {
+    final runtime? => ProBilling(
+      runtime: runtime,
+      entitlementKey: proEntitlementKey,
+      appleProductId: !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS
+          ? proAppleProductId
+          : '',
+      paddleOfferKey: !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+          ? proPaddleOfferKey
+          : '',
+    ),
+    null => null,
+  };
   late final _language = AppLanguagePreference(widget.initialLanguage);
   final _settingsWindow = DesktopSettingsWindow.isEnabled
       ? DesktopSettingsWindow()
@@ -157,6 +173,7 @@ class _MusaicAppState extends State<MusaicApp> {
     _lifecycle.dispose();
     _settingsWindow?.dispose();
     _language.dispose();
+    _proBilling?.dispose();
     _indiebase?.close();
     unawaited(_sources.dispose());
     _audiusAccount?.dispose();
@@ -168,8 +185,14 @@ class _MusaicAppState extends State<MusaicApp> {
   void initState() {
     super.initState();
     unawaited(_audiusAccount?.restore());
+    if (_proBilling case final billing? when billing.usesApple) {
+      unawaited(billing.prepareApplePurchases());
+    }
     _lifecycle = AppLifecycleListener(
-      onResume: () => diagnosticLog.record(DiagnosticEvent.appResumed),
+      onResume: () {
+        diagnosticLog.record(DiagnosticEvent.appResumed);
+        unawaited(_proBilling?.refreshInBackground());
+      },
       onHide: () {
         diagnosticLog.record(DiagnosticEvent.appHidden);
         unawaited(diagnosticLog.flush());
@@ -192,6 +215,9 @@ class _MusaicAppState extends State<MusaicApp> {
     Widget content = flutter_material.ScaffoldMessenger(child: child!);
     if (_customArtwork case final store?) {
       content = CustomArtworkScope(store: store, child: content);
+    }
+    if (_proBilling case final billing?) {
+      content = ProBillingScope(billing: billing, child: content);
     }
     if (_indiebase case final runtime?) {
       content = IndiebaseScope(runtime: runtime, child: content);
