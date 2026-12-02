@@ -2,7 +2,53 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:flutter/rendering.dart';
+import 'package:flutter/widgets.dart';
+
+import '../../ui/bottom_sheet/scope/bottom_sheet_scope.dart';
+
+/// Composites the static shadow independently of the album plane.
+class CanvasPerspectiveShadow extends StatelessWidget {
+  const CanvasPerspectiveShadow({
+    super.key,
+    required this.angle,
+    this.coverFlowProgress,
+  });
+
+  final Offset angle;
+  final Animation<double>? coverFlowProgress;
+
+  @override
+  Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final active = TickerMode.valuesOf(context).enabled;
+    final current = ModalRoute.isCurrentOf(context) != false;
+    final sheets = BottomSheetScope.maybeOf(context);
+    Widget shadow = RepaintBoundary(
+      child: CustomPaint(painter: CanvasPerspectiveShadowPainter(angle)),
+    );
+    if (coverFlowProgress case final progress?) {
+      shadow = FadeTransition(
+        opacity: ReverseAnimation(progress),
+        child: shadow,
+      );
+    }
+    return ListenableBuilder(
+      listenable: sheets ?? kAlwaysDismissedAnimation,
+      child: IgnorePointer(child: shadow),
+      builder: (_, child) => AnimatedOpacity(
+        opacity:
+            active && current && sheets?.sheetStore.snapshot.isPresented != true
+            ? 1
+            : 0,
+        duration: active && !reduceMotion
+            ? const Duration(milliseconds: 320)
+            : Duration.zero,
+        curve: Curves.easeInOut,
+        child: child,
+      ),
+    );
+  }
+}
 
 /// A single soft inner shadow around the static canvas viewport.
 class CanvasPerspectiveShadowPainter extends CustomPainter {

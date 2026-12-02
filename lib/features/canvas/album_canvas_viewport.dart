@@ -137,6 +137,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
 
   final _lifts = <Object, _CoverLift>{};
   StreamSubscription<WallpaperKey>? _wallpaperKeys;
+  AlbumGridCell? _wallpaperCell;
   Offset _liftDirection = Offset.zero;
   Object? _liftedAlbum;
   ({Object album, AnimationController lift})? _returningCurvedCover;
@@ -154,28 +155,42 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
         _motionViewport.isEmpty) {
       return;
     }
-    final viewportCenter = _motionViewport.center(Offset.zero);
-    final scene = widget.transform.toScene(viewportCenter);
-    final current =
-        widget.layout.selectedAlbum ??
-        (
-          (scene.dy / albumGridExtent).floor(),
-          (scene.dx / albumGridExtent).floor(),
-        );
-    final (dr, dc) = switch (key) {
-      WallpaperKey.left => (0, -1),
-      WallpaperKey.right => (0, 1),
-      WallpaperKey.up => (-1, 0),
-      WallpaperKey.down => (1, 0),
-      WallpaperKey.space => (0, 0),
-    };
-    final cell = (current.$1 + dr, current.$2 + dc);
-    if (dr != 0 || dc != 0) {
-      _liftDirection = Offset(dc * 0.06, dr * 0.06 - 0.035);
+    final viewport = Offset.zero & _motionViewport;
+    final transform = widget.transform.value;
+    final projection = _tiltProjection;
+    final matrix = projection?.multiplied(transform) ?? transform;
+    final previous = _wallpaperCell;
+    AlbumGridCell cell;
+    if (previous == null ||
+        previous != widget.layout.selectedAlbum ||
+        !viewport.contains(
+          MatrixUtils.transformPoint(matrix, albumGridRect(previous).center),
+        )) {
+      final snapshot = AlbumGridSnapshot.capture(_motionViewport, matrix);
+      if (snapshot.cells.isEmpty) return;
+      final center = snapshot.cells[snapshot.focus];
+      cell = (center.row, center.column);
+      _liftDirection = const Offset(0, -.035);
+    } else {
+      final (dr, dc) = switch (key) {
+        WallpaperKey.left => (0, -1),
+        WallpaperKey.right => (0, 1),
+        WallpaperKey.up => (-1, 0),
+        WallpaperKey.down => (1, 0),
+        WallpaperKey.play => (0, 0),
+      };
+      cell = (previous.$1 + dr, previous.$2 + dc);
+      if (key != WallpaperKey.play) {
+        if (!AlbumGridSnapshot.isFullyVisible(cell, viewport, matrix)) return;
+        _liftDirection = Offset(dc * .06, dr * .06 - .035);
+      }
     }
-    widget.onTileSelected(cell.$1, cell.$2);
-    _revealWallpaperCell(cell);
-    if (key == WallpaperKey.space) {
+    if (previous != cell || widget.layout.selectedAlbum != cell) {
+      _wallpaperCell = cell;
+      widget.interaction.cancelFocus();
+      widget.onTileSelected(cell.$1, cell.$2);
+    }
+    if (key == WallpaperKey.play) {
       final album = widget.layout.albumAt(cell.$1, cell.$2, widget.albums);
       widget.playback.toggle(
         album['asset'] as String,
@@ -183,45 +198,6 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
         artist: album['artist'] as String?,
       );
     }
-  }
-
-  void _revealWallpaperCell(AlbumGridCell cell) {
-    final transform = widget.transform;
-    final projection = _tiltProjection;
-    final rect = albumGridRect(cell);
-    // Include the lifted edge and slide when keeping a cover in view.
-    final raised = rect.inflate(albumGridExtent * .15);
-    final matrix = projection == null
-        ? transform.value
-        : projection.multiplied(transform.value);
-    final bounds = MatrixUtils.transformRect(matrix, raised);
-    final viewport = Offset.zero & _motionViewport;
-    widget.interaction.cancelFocus();
-    if (viewport.intersect(bounds) == bounds) return;
-
-    // Pan only far enough to reveal the neighbor. Center on a tilted plane,
-    // where a screen-space translation would have a different perspective.
-    var destination = viewport.center;
-    if (projection == null &&
-        bounds.width < viewport.width &&
-        bounds.height < viewport.height) {
-      destination = Offset(
-        bounds.center.dx.clamp(
-          bounds.width / 2,
-          viewport.width - bounds.width / 2,
-        ),
-        bounds.center.dy.clamp(
-          bounds.height / 2,
-          viewport.height - bounds.height / 2,
-        ),
-      );
-    }
-    widget.interaction.centerOn(
-      rect.center,
-      destination,
-      transform,
-      animate: !MediaQuery.disableAnimationsOf(context),
-    );
   }
 
   Object? get _selectedAlbumKey {
@@ -355,6 +331,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
   void didUpdateWidget(covariant AlbumCanvasViewport oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.wallpaperKeys != widget.wallpaperKeys) {
+      _wallpaperCell = null;
       _wallpaperKeys?.cancel();
       _wallpaperKeys = widget.wallpaperKeys?.listen(_handleWallpaperKey);
     }

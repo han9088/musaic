@@ -391,7 +391,7 @@ void main() {
     for (var i = 0; i < 60; i++) {
       await sample(74);
     }
-    expect(pitch(), greaterThan(0.07));
+    expect(math.asin(pitch()) * 180 / math.pi, closeTo(5.25, .25));
 
     double? heldPitch;
     for (var i = 0; i < 64; i++) {
@@ -412,6 +412,80 @@ void main() {
     expect(pitch(), 0);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets(
+    'side lean and upright wrist turns move the canvas in both directions',
+    (tester) async {
+      final gravity = StreamController<AccelerometerEvent>.broadcast();
+      final gyro = StreamController<GyroscopeEvent>.broadcast();
+      addTearDown(gravity.close);
+      addTearDown(gyro.close);
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PortraitTilt(
+            events: gravity.stream,
+            rotations: gyro.stream,
+            child: const SizedBox.expand(),
+          ),
+        ),
+      );
+      var time = DateTime(2026);
+      Future<void> move(int frames, {double lean = 0, double? turn}) async {
+        final angle = lean * math.pi / 180;
+        for (var i = 0; i < frames; i++) {
+          time = time.add(const Duration(milliseconds: 32));
+          if (turn != null) gyro.add(GyroscopeEvent(0, turn, 0, time));
+          gravity.add(
+            AccelerometerEvent(
+              9.81 * math.sin(angle),
+              9.81 * math.cos(angle),
+              0,
+              time,
+            ),
+          );
+          await tester.pump(const Duration(milliseconds: 32));
+        }
+      }
+
+      double yaw() =>
+          math.asin(
+            tester
+                .widget<Transform>(
+                  find.byKey(const ValueKey('portrait-sensor-plane')),
+                )
+                .transform
+                .entry(0, 2),
+          ) *
+          180 /
+          math.pi;
+      await move(5);
+      await move(35, lean: 14);
+      expect(yaw(), closeTo(-8.8, .35));
+      await move(35, lean: -14);
+      expect(yaw(), closeTo(8.8, .35));
+      await move(35);
+      await move(7, turn: 1.2);
+      expect(yaw(), greaterThan(3));
+      await move(14, turn: -1.2);
+      expect(yaw(), lessThan(-3));
+      // A missing final gyro event must not leave the canvas turned.
+      await move(130);
+      expect(yaw(), closeTo(0, .05));
+      await move(7, turn: 1.2);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      expect(gyro.hasListener, isFalse);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await move(6);
+      expect(yaw(), 0);
+      await tester.pumpWidget(const SizedBox.shrink());
+      expect(gyro.hasListener, isFalse);
+    },
+  );
 
   testWidgets(
     'sensor transform preserves child and suspends outside active portrait',

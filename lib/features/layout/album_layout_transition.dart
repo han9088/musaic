@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../artwork/artwork_renderer.dart';
 import '../artwork/model/artwork_identity.dart';
 import '../canvas/album_grid_snapshot.dart';
+import '../canvas/canvas_perspective_shadow.dart';
 import '../canvas/portrait_tilt.dart';
 import '../coverflow/coverflow_geometry.dart';
 
@@ -24,7 +25,7 @@ class AlbumLayoutTransition extends StatelessWidget {
     this.collapseReplacements = const {},
     this.retainLandscapeAlignment = false,
     this.xerox = false,
-    this.canvasPerspective = Offset.zero,
+    this.canvasPerspective,
   });
 
   final List<Map<String, dynamic>> albums;
@@ -36,7 +37,7 @@ class AlbumLayoutTransition extends StatelessWidget {
   final Map<int, Map<String, dynamic>> collapseReplacements;
   final bool retainLandscapeAlignment;
   final bool xerox;
-  final Offset canvasPerspective;
+  final Offset? canvasPerspective;
 
   @override
   Widget build(BuildContext context) {
@@ -45,7 +46,8 @@ class AlbumLayoutTransition extends StatelessWidget {
     final portrait =
         !retainLandscapeAlignment &&
         MediaQuery.orientationOf(context) == Orientation.portrait;
-    return IgnorePointer(
+    final angle = canvasPerspective ?? Offset.zero;
+    final tiles = IgnorePointer(
       child: ExcludeSemantics(
         child: AnnotatedRegion<SystemUiOverlayStyle>(
           value: SystemUiOverlayStyle.light,
@@ -103,8 +105,7 @@ class AlbumLayoutTransition extends StatelessWidget {
                                 ..rotateY(tilt * progress.value),
                               child: child,
                             );
-                            if (canvasPerspective == Offset.zero ||
-                                progress.value == 1) {
+                            if (angle == Offset.zero || progress.value == 1) {
                               return flow;
                             }
                             final viewport = Size(
@@ -117,7 +118,7 @@ class AlbumLayoutTransition extends StatelessWidget {
                             return Transform(
                               origin: center,
                               transform: PortraitTilt.projection(
-                                canvasPerspective * (1 - progress.value),
+                                angle * (1 - progress.value),
                                 viewport,
                               ),
                               child: flow,
@@ -184,6 +185,14 @@ class AlbumLayoutTransition extends StatelessWidget {
           ),
         ),
       ),
+    );
+    if (canvasPerspective == null) return tiles;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        tiles,
+        CanvasPerspectiveShadow(angle: angle, coverFlowProgress: progress),
+      ],
     );
   }
 

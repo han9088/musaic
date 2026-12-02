@@ -22,11 +22,19 @@ class PortraitTiltMotion {
   Offset? _neutral;
   Offset _smoothedTarget = Offset.zero;
   Offset _filtered = Offset.zero;
+  DateTime? _lastSampleTime;
+  double _turn = 0;
 
   bool get hasReference => _neutral != null;
 
   /// Returns null when the reading is unsuitable for estimating gravity.
-  Offset? update(double x, double y, double z) {
+  Offset? update(
+    double x,
+    double y,
+    double z, {
+    DateTime? time,
+    GyroscopeEvent? rotation,
+  }) {
     if (!x.isFinite || !y.isFinite || !z.isFinite) return null;
     final gravity = math.sqrt(x * x + y * y + z * z);
     if (gravity < 7 || gravity > 13) return null;
@@ -37,15 +45,62 @@ class PortraitTiltMotion {
     if (_neutral == null || _candidate != null) _calibrate(angles);
     final neutral = _neutral;
     if (neutral == null) return Offset.zero;
-    var target = _relativeAngles(angles, neutral) * 0.38;
+    final tilt = _relativeAngles(angles, neutral);
+    final turn = _horizontalTurn(x, y, z, gravity, time, rotation);
+    var target = Offset(tilt.dx * .43, (tilt.dy + turn) * .95);
     // Approach the limit smoothly so large tilts still respond to movement.
     final normalizedAngle = target.distance / maxAngle;
     target /= math.sqrt(1 + normalizedAngle * normalizedAngle);
     if (target.distance < 0.001) target = Offset.zero;
     // Dampen brief accelerometer shake before it moves the canvas perspective.
-    _smoothedTarget = Offset.lerp(_smoothedTarget, target, 0.27)!;
-    _filtered = Offset.lerp(_filtered, _smoothedTarget, 0.25)!;
+    // Side-to-side wrist movements reverse quickly on a narrow portrait screen.
+    _smoothedTarget += Offset(
+      (target.dx - _smoothedTarget.dx) * .25,
+      (target.dy - _smoothedTarget.dy) * .52,
+    );
+    _filtered += Offset(
+      (_smoothedTarget.dx - _filtered.dx) * .25,
+      (_smoothedTarget.dy - _filtered.dy) * .48,
+    );
     return _filtered;
+  }
+
+  double _horizontalTurn(
+    double x,
+    double y,
+    double z,
+    double gravity,
+    DateTime? time,
+    GyroscopeEvent? rotation,
+  ) {
+    final lastTime = _lastSampleTime;
+    _lastSampleTime = time;
+    if (time == null || lastTime == null) return 0;
+    final dt = time.difference(lastTime).inMicroseconds / 1e6;
+    if (dt <= 0 || dt > .2) {
+      _turn = 0;
+      return 0;
+    }
+    var rate = 0.0;
+    if (rotation != null &&
+        time.difference(rotation.timestamp).inMilliseconds.abs() < 100) {
+      // Gravity already accounts for side lean. Add only rotation about gravity
+      // projected onto the screen's vertical axis, which that sensor cannot see.
+      final projected =
+          (x * rotation.x + y * rotation.y + z * rotation.z) *
+          y /
+          (gravity * gravity);
+      if (projected.isFinite && projected.abs() > .025) rate = projected;
+    }
+    if (rate == 0 && _turn == 0) return 0;
+    const decaySeconds = .6;
+    final keep = math.exp(-dt / decaySeconds);
+    _turn = (_turn * keep + rate * decaySeconds * (1 - keep)).clamp(
+      -2 * maxAngle,
+      2 * maxAngle,
+    );
+    if (_turn.abs() < .0001) _turn = 0;
+    return _turn;
   }
 
   void _calibrate(Offset angles) {
@@ -62,6 +117,8 @@ class PortraitTiltMotion {
       // reference until the next return, even when the user holds a tilt.
       _neutral = angles;
       _candidate = null;
+      _lastSampleTime = null;
+      _turn = 0;
       _smoothedTarget = Offset.zero;
       _filtered = Offset.zero;
     } else if (_neutral == null) {
@@ -82,6 +139,8 @@ class PortraitTiltMotion {
 
   /// 移除、清理或重置相关状态与资源，用于专辑墙无限画布的布局、视口与交互状态。
   void reset() {
+    _lastSampleTime = null;
+    _turn = 0;
     _candidate = null;
     _stableSamples = 0;
     _calibrationSamples = 0;
@@ -97,6 +156,7 @@ class PortraitTilt extends StatefulWidget {
     super.key,
     required this.child,
     this.events,
+    this.rotations,
     this.paused = false,
     this.sensorEnabled = true,
     this.baseAngle = Offset.zero,
@@ -150,6 +210,7 @@ class PortraitTilt extends StatefulWidget {
   final Widget child;
   final Offset baseAngle;
   final Stream<AccelerometerEvent>? events;
+  final Stream<GyroscopeEvent>? rotations;
   final bool paused;
   final bool sensorEnabled;
   final ValueChanged<Matrix4?>? onProjection;
@@ -166,6 +227,8 @@ class _PortraitTiltState extends State<PortraitTilt>
 
   final _motion = PortraitTiltMotion();
   StreamSubscription<AccelerometerEvent>? _subscription;
+  StreamSubscription<GyroscopeEvent>? _rotationSubscription;
+  GyroscopeEvent? _rotation;
   Timer? _sampleWatchdog;
   bool _receivedEvent = false;
   bool _receivedUsableSample = false;
@@ -251,6 +314,7 @@ class _PortraitTiltState extends State<PortraitTilt>
   void didUpdateWidget(covariant PortraitTilt oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.events != widget.events ||
+        oldWidget.rotations != widget.rotations ||
         oldWidget.sensorEnabled != widget.sensorEnabled) {
       _waitingForMotionAfterReturn = false;
       _stop();
@@ -296,17 +360,39 @@ class _PortraitTiltState extends State<PortraitTilt>
       _stop();
     }
 
+    const samplingPeriod = Duration(milliseconds: 32);
+    try {
+      final rotations =
+          widget.rotations ??
+          (widget.events == null
+              ? gyroscopeEventStream(samplingPeriod: samplingPeriod)
+              : null);
+      _rotationSubscription = rotations?.listen(
+        (event) {
+          if (generation == _generation) _rotation = event;
+        },
+        onError: (Object _) {
+          if (generation == _generation) _rotation = null;
+        },
+      );
+    } on UnimplementedError {
+      // Platforms without a gyroscope still follow lateral accelerometer tilt.
+    }
     final events =
         widget.events ??
-        accelerometerEventStream(
-          samplingPeriod: const Duration(milliseconds: 32),
-        );
+        accelerometerEventStream(samplingPeriod: samplingPeriod);
     _subscription = events.listen(
       (event) {
         if (!mounted || generation != _generation) return;
         _receivedEvent = true;
         _watchSamples();
-        final next = _motion.update(event.x, event.y, event.z);
+        final next = _motion.update(
+          event.x,
+          event.y,
+          event.z,
+          time: event.timestamp,
+          rotation: _rotation,
+        );
         if (next == null) return;
         if (!_hasUsableSamples) {
           diagnosticLog.record(DiagnosticEvent.canvasTiltSamplesReady);
@@ -379,6 +465,7 @@ class _PortraitTiltState extends State<PortraitTilt>
   }
 
   void _resetTilt() {
+    _rotation = null;
     final hadReference = _motion.hasReference;
     _motion.reset();
     if (mounted && (hadReference || _target != Offset.zero)) {
@@ -395,10 +482,15 @@ class _PortraitTiltState extends State<PortraitTilt>
     _receivedUsableSample = false;
     _hasUsableSamples = false;
     _lastSampleIssue = null;
-    final subscription = _subscription;
-    _subscription = null;
-    if (subscription != null) unawaited(subscription.cancel());
+    _cancelSensors();
     _resetTilt();
+  }
+
+  void _cancelSensors() {
+    unawaited(_rotationSubscription?.cancel());
+    unawaited(_subscription?.cancel());
+    _rotationSubscription = null;
+    _subscription = null;
   }
 
   @override
@@ -407,8 +499,7 @@ class _PortraitTiltState extends State<PortraitTilt>
     _sheets?.removeListener(_syncCoverage);
     _generation++;
     _sampleWatchdog?.cancel();
-    final subscription = _subscription;
-    if (subscription != null) unawaited(subscription.cancel());
+    _cancelSensors();
     super.dispose();
   }
 
@@ -455,15 +546,7 @@ class _PortraitTiltState extends State<PortraitTilt>
                 ),
                 if (!widget.sensorEnabled)
                   Positioned.fill(
-                    child: IgnorePointer(
-                      child: RepaintBoundary(
-                        child: CustomPaint(
-                          painter: CanvasPerspectiveShadowPainter(
-                            widget.baseAngle,
-                          ),
-                        ),
-                      ),
-                    ),
+                    child: CanvasPerspectiveShadow(angle: widget.baseAngle),
                   ),
               ],
             );

@@ -1318,7 +1318,9 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
       return AlbumLayoutTransition(
         albums: _albumLayout.flowAlbums ?? albums,
         snapshot: _albumLayout.snapshot!,
-        canvasPerspective: _canvasBaseAngle,
+        canvasPerspective: _canvasPerspectivePreference.followsSensor.value
+            ? null
+            : _canvasPerspective.value,
         position: _albumLayout.flowPosition,
         tilt: _albumLayout.flowTilt,
         gridOffset: _albumLayout.gridOffset,

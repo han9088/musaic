@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:musaic/app/bottom_sheet_host.dart';
 import 'package:musaic/features/canvas/album_grid_snapshot.dart';
+import 'package:musaic/features/canvas/canvas_perspective_shadow.dart';
 import 'package:musaic/features/coverflow/album_coverflow.dart';
 import 'package:musaic/pages/home/home_page.dart';
 import 'package:musaic/pages/home/home_sheet.dart';
@@ -58,6 +59,110 @@ void _mockRotationPlugins(WidgetTester tester) {
 }
 
 void main() {
+  testWidgets('static shadow fades through Cover Flow, pages and sheets', (
+    tester,
+  ) async {
+    _mockRotationPlugins(tester);
+    final preferences = SharedPreferencesAsyncPlatform.instance;
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+    addTearDown(() => SharedPreferencesAsyncPlatform.instance = preferences);
+    const portrait = Size(400, 800);
+    const landscape = Size(800, 400);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = portrait;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: AppBottomSheetHost(
+          child: HomePage(albumCache: RotationAlbumCache()),
+        ),
+      ),
+    );
+    await tester.pump();
+    final shadow = find.byType(CanvasPerspectiveShadow);
+    expect(shadow, findsNothing);
+    tester
+        .widget<HomeSheet>(find.byType(HomeSheet))
+        .canvasPerspective!
+        .preference
+        .setFollowsSensor(false);
+    await tester.pump();
+    double opacity() => tester
+        .widgetList<FadeTransition>(
+          find.descendant(of: shadow, matching: find.byType(FadeTransition)),
+        )
+        .fold(1.0, (alpha, fade) => alpha * fade.opacity.value);
+    expect(shadow, findsOneWidget);
+    expect(opacity(), 1);
+
+    tester.view.physicalSize = landscape;
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 230));
+    final outgoing = opacity();
+    expect(outgoing, inExclusiveRange(0.0, 1.0));
+    tester.view.physicalSize = portrait;
+    await tester.pump();
+    expect(opacity(), closeTo(outgoing, .001));
+    await tester.pump(const Duration(milliseconds: 90));
+    expect(opacity(), inExclusiveRange(outgoing, 1.0));
+    await tester.pump(const Duration(milliseconds: 550));
+    expect(opacity(), 1);
+
+    tester.view.physicalSize = landscape;
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 550));
+    expect(shadow, findsNothing);
+    tester.view.physicalSize = portrait;
+    await tester.pump();
+    expect(opacity(), 0);
+    await tester.pump(const Duration(milliseconds: 260));
+    expect(opacity(), closeTo(.5, .03));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(opacity(), 1);
+
+    final context = tester.element(shadow);
+    final navigator = Navigator.of(context);
+    navigator.push<void>(
+      PageRouteBuilder(
+        opaque: false,
+        pageBuilder: (_, _, _) => const SizedBox.expand(),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(opacity(), inExclusiveRange(0.0, 1.0));
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(opacity(), 0);
+    navigator.pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(opacity(), inExclusiveRange(0.0, 1.0));
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(opacity(), 1);
+
+    final sheets = DeskBottomSheet.of(context);
+    final id = sheets.present(const SizedBox(height: 200));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 110));
+    expect(opacity(), inExclusiveRange(0.0, 1.0));
+    await tester.pump(const Duration(seconds: 1));
+    expect(opacity(), 0);
+    sheets.dismiss(id);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester
+        .pump(); // The host becomes visible after the last sheet closes.
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(opacity(), inExclusiveRange(0.0, 1.0));
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(opacity(), 1);
+    await tester.pumpWidget(const SizedBox());
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
   testWidgets('warmed covers remain visible during rotation and handoff', (
     tester,
   ) async {
