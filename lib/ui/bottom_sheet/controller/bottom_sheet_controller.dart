@@ -324,6 +324,7 @@ class SheetController extends BottomSheetControllerApi {
     final snaps = effectiveSnapPoints;
     if (snaps.isEmpty) return;
     final result = applySheetDragUpdate(
+      maxDragDetent: options.maxDragDetent,
       dragStartY: _dragStartY,
       translationY: translationY,
       activeDetentIndex: activeDetentIndex,

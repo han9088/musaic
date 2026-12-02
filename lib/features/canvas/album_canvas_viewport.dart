@@ -56,6 +56,7 @@ class AlbumCanvasViewport extends StatefulWidget {
     this.onArtworkAccent,
     this.artworkFamilyOf,
     this.tileMotionEnabled = false,
+    this.perspective = Offset.zero,
     this.curvedWall,
     this.onViewportSettled,
   });
@@ -73,6 +74,7 @@ class AlbumCanvasViewport extends StatefulWidget {
   final bool interactionBlocked;
   final bool sourceEntering;
   final bool tileMotionEnabled;
+  final Offset perspective;
   final CurvedWallController? curvedWall;
   final ValueChanged<Size> onViewportSizeChanged;
   final VoidCallback? onViewportSettled;
@@ -716,6 +718,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
           listenable: wall?.active ?? const AlwaysStoppedAnimation(false),
           child: canvas,
           builder: (_, child) => PortraitTilt(
+            baseAngle: widget.perspective,
             paused: menuVisible || wall?.active.value == true,
             onProjection: (projection) {
               _tiltProjection = projection;
@@ -735,7 +738,10 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
             _motionViewport = constraints.biggest;
             _syncTileMotion();
           }
-          final tiltPadding = PortraitTilt.viewportPadding(constraints.biggest);
+          final tiltPadding = PortraitTilt.viewportPadding(
+            constraints.biggest,
+            baseAngle: widget.perspective,
+          );
           var tiles = const <Widget>[];
           if (batch != null) _tileWindow.clear();
           ({int left, int right, int top, int bottom})? previousBounds;

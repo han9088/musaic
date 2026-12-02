@@ -8,6 +8,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:pub_semver/pub_semver.dart';
 import 'package:signals_flutter/signals_flutter.dart';
 
+import '../../app/bottom_sheet_host.dart';
 import '../../features/desktop_shortcuts/desktop_shortcuts.dart';
 import '../../features/desktop_shortcuts/desktop_shortcuts_settings.dart';
 import '../../features/layout/layout_switch_setting.dart';
@@ -19,6 +20,7 @@ import '../../features/music/presentation/music_settings.dart';
 import '../../features/artwork/presentation/album_color_family.dart';
 import '../../features/artwork/presentation/album_color_organization_settings.dart';
 import '../../features/canvas/curved_wall/curved_wall_controller.dart';
+import '../../features/canvas/canvas_perspective_setting.dart';
 import '../../features/music/presentation/music_source_picker.dart';
 import '../../features/pro/pro_settings.dart';
 import '../../features/settings/about_settings.dart';
@@ -74,6 +76,8 @@ class HomeSheet extends StatefulWidget {
     this.onClearCache,
     this.screensaverDelay,
     this.animatedCovers,
+    this.canvasPerspective,
+    this.onCanvasPerspectiveChanged,
     this.curvedWall,
     this.xeroxEnabled,
     this.onXeroxChanged,
@@ -105,6 +109,8 @@ class HomeSheet extends StatefulWidget {
   final Future<void> Function(Set<CacheKind>)? onClearCache;
   final ScreensaverDelayPreference? screensaverDelay;
   final AnimatedCoversPreference? animatedCovers;
+  final ReadonlySignal<Offset>? canvasPerspective;
+  final ValueChanged<Offset>? onCanvasPerspectiveChanged;
   final CurvedWallController? curvedWall;
   final ValueListenable<bool>? xeroxEnabled;
   final FutureOr<void> Function(bool enabled)? onXeroxChanged;
@@ -209,9 +215,11 @@ class _HomeSheetState extends State<HomeSheet> {
     super.dispose();
   }
 
-  Widget _buildDesktopSettings(BuildContext context) => Scaffold(
-    backgroundColor: AppColors.sheetBackground,
-    body: _buildSettingsSheet(desktop: true),
+  Widget _buildDesktopSettings(BuildContext context) => AppBottomSheetHost(
+    child: Scaffold(
+      backgroundColor: AppColors.sheetBackground,
+      body: _buildSettingsSheet(desktop: true),
+    ),
   );
 
   Widget _buildSettingsSheet({bool desktop = false}) => SignalBuilder(
@@ -342,6 +350,7 @@ class _HomeSheetState extends State<HomeSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (widget.animatedCovers != null ||
+                widget.canvasPerspective != null ||
                 widget.manualRotation != null ||
                 (widget.colorIndex != null &&
                     widget.colorOrganizeEnabled != null &&
@@ -351,6 +360,12 @@ class _HomeSheetState extends State<HomeSheet> {
               ),
             if (widget.animatedCovers case final preference?)
               AnimatedCoversSetting(preference: preference),
+            if ((widget.canvasPerspective, widget.onCanvasPerspectiveChanged)
+                case (final perspective?, final onChanged?))
+              CanvasPerspectiveSetting(
+                angle: perspective,
+                onChanged: onChanged,
+              ),
             if ((
                   widget.colorIndex,
                   widget.colorOrganizeEnabled,
@@ -426,6 +441,7 @@ class _HomeSheetState extends State<HomeSheet> {
       body: body,
       desktop: desktop,
       allowForwardPop: section == SettingsSection.musicSource,
+      hostNestedSheet: section == SettingsSection.music,
       bodyIsSliver:
           section == SettingsSection.diagnostics ||
           section == SettingsSection.cacheManagement,

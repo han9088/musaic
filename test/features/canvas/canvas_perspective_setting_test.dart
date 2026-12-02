@@ -1,0 +1,209 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:musaic/app/app.dart';
+import 'package:musaic/storage/session/app_session_store.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+import 'package:musaic/features/canvas/portrait_tilt.dart';
+import 'package:musaic/features/canvas/album_canvas_viewport.dart';
+import 'package:musaic/features/music/playback/now_playing_capsule.dart';
+import 'package:musaic/ui/bottom_sheet/bottom_sheet.dart';
+import 'package:musaic/ui/theme/app_colors.dart';
+
+void main() {
+  test('older or incomplete perspective data preserves the saved canvas', () {
+    for (final entry in [
+      '',
+      ',"perspective":{"yaw":0.2}',
+      ',"perspective":false',
+    ]) {
+      final session = AppSessionCodec.decode(
+        '{"version":1,"canvas":{"scale":1.5,"x":12,"y":-7$entry}}',
+      );
+      expect(session?.canvas?.perspective, Offset.zero);
+      expect(session?.canvas?.scale, 1.5);
+      expect(session?.canvas?.y, -7);
+    }
+  });
+
+  testWidgets(
+    'the pad previews locally and restores the applied angle after reopening',
+    (tester) async {
+      addTearDown(tester.pump);
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      final preferences = SharedPreferencesAsyncPlatform.instance;
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.empty();
+      addTearDown(() => SharedPreferencesAsyncPlatform.instance = preferences);
+      const directories = MethodChannel('com.deskbtm.muasic.query/directories');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(directories, (_) async => false);
+      addTearDown(() => messenger.setMockMethodCallHandler(directories, null));
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1;
+      tester.view.padding = const FakeViewPadding(bottom: 24);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPadding);
+      final store = LocalAppSessionStore();
+
+      Future<void> open(AppSession? initial) async {
+        await tester.pumpWidget(
+          MusaicApp(sessionStore: store, initialSession: initial),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pump();
+      }
+
+      await open(null);
+      Future<void> finishTransition() async {
+        for (var frame = 0; frame < 90; frame++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+      }
+
+      final capsule = find.byType(NowPlayingCapsule);
+      final home = BottomSheetScope.of(tester.element(capsule));
+      await tester.drag(capsule, const Offset(0, -140));
+      await finishTransition();
+      final homeSheet = home.sheets.single;
+      expect(homeSheet.options.snapPoints, const [
+        BottomSheetDetent.fraction(.38),
+        BottomSheetDetent.fraction(.78),
+      ]);
+      expect(homeSheet.options.maxDragDetent, isNull);
+      expect(homeSheet.options.extendBodyBehindHandle, isFalse);
+      final homeHandle = find.descendant(
+        of: find.byKey(ValueKey(homeSheet.id)),
+        matching: find.byType(BottomSheetHandle),
+      );
+      final homeFirst = home.hostSheetTopY.value;
+      final canvas = find.byType(AlbumCanvasViewport);
+      final canvasAtFirst = tester.getBottomLeft(canvas).dy;
+      final homeDrag = await tester.startGesture(tester.getCenter(homeHandle));
+      await homeDrag.moveBy(const Offset(0, -40));
+      await tester.pump();
+      await homeDrag.moveBy(const Offset(0, -120));
+      await tester.pump();
+      final sheetDelta = tester.getTopLeft(homeHandle).dy - homeFirst;
+      final canvasDelta = tester.getBottomLeft(canvas).dy - canvasAtFirst;
+      expect(sheetDelta, lessThan(-100));
+      expect(canvasDelta, closeTo(sheetDelta, .5));
+      await homeDrag.moveBy(const Offset(0, -160));
+      await homeDrag.up();
+      await finishTransition();
+      final homeSecond = home.hostSheetTopY.value;
+      expect(homeSecond, lessThan(homeFirst - 200));
+      expect(
+        tester.getBottomLeft(canvas).dy - canvasAtFirst,
+        closeTo(homeSecond - homeFirst, .5),
+      );
+      final music = find.widgetWithText(ListTile, 'Music');
+      await tester.ensureVisible(music);
+      await tester.tap(music);
+      await finishTransition();
+      final perspective = find.widgetWithText(ListTile, 'Canvas perspective');
+      await tester.ensureVisible(perspective);
+      await tester.tap(perspective);
+      await finishTransition();
+      final pad = find.byKey(const ValueKey('canvas-perspective-pad'));
+      final engine = BottomSheetScope.of(tester.element(pad));
+      final options = engine.sheets.single.options;
+      expect(options.mode, BottomSheetMode.push);
+      expect(options.theme.sheetBackgroundColor, AppColors.sheetBackground);
+      expect(options.theme.letterboxColor, AppColors.sheetHostBackground);
+      expect(options.snapPoints, const [BottomSheetDetent.fraction(.38)]);
+      expect(options.enableDynamicSizing, isFalse);
+      final handle = find.descendant(
+        of: find.byKey(ValueKey(engine.sheets.single.id)),
+        matching: find.byType(BottomSheetHandle),
+      );
+      final top = tester.getTopLeft(handle).dy;
+      final drag = await tester.startGesture(tester.getCenter(handle));
+      await drag.moveBy(const Offset(0, -120));
+      await tester.pump();
+      expect(tester.getTopLeft(handle).dy, closeTo(top, .5));
+      await drag.up();
+      await finishTransition();
+      expect(find.byTooltip('Close'), findsNothing);
+      expect(find.text('0°'), findsNWidgets(2));
+      final preview = find
+          .descendant(of: pad, matching: find.byType(CustomPaint))
+          .first;
+      CustomPainter grid() => tester.widget<CustomPaint>(preview).painter!;
+      final neutral = grid();
+      final bounds = tester.getRect(pad);
+      final panel = find
+          .ancestor(of: pad, matching: find.byType(Material))
+          .first;
+      expect(bounds, tester.getRect(panel));
+      expect(tester.getRect(preview), bounds);
+      expect(bounds.top, closeTo(top, .5));
+      final reset = find.byTooltip('Reset');
+      final resetPosition = tester.getCenter(reset);
+      expect(tester.getBottomLeft(reset).dy, closeTo(bounds.bottom - 24, .5));
+      // Start below the controls, inside the bottom safe area.
+      await tester.dragFrom(
+        bounds.bottomLeft + const Offset(20, -8),
+        const Offset(65, -45),
+      );
+      await tester.pump();
+      expect(grid().shouldRepaint(neutral), isTrue);
+      expect(tester.getCenter(reset), resetPosition);
+      Offset canvasAngle() => tester
+          .widget<PortraitTilt>(find.byType(PortraitTilt, skipOffstage: false))
+          .baseAngle;
+      expect(canvasAngle(), Offset.zero);
+      await tester.binding.handlePopRoute();
+      await finishTransition();
+      expect(pad, findsNothing);
+      final angle = canvasAngle();
+      expect(angle.dx, greaterThan(0));
+      expect(angle.dy, greaterThan(0));
+      expect((await store.read())?.canvas?.perspective, angle);
+      await tester.tap(perspective);
+      await finishTransition();
+      expect(grid().shouldRepaint(neutral), isTrue);
+      await tester.tap(reset);
+      await tester.pump();
+      expect(grid().shouldRepaint(neutral), isFalse);
+      expect(canvasAngle(), angle);
+      // Start level with the handle, near the right edge of the sheet.
+      await tester.dragFrom(
+        bounds.topRight + const Offset(-25, 12),
+        const Offset(-65, 45),
+      );
+      await tester.pump();
+      await tester.tapAt(const Offset(10, 30));
+      await finishTransition();
+      final savedAngle = canvasAngle();
+      expect(savedAngle.dx, lessThan(0));
+      expect(savedAngle.dy, lessThan(0));
+      await tester.binding.handlePopRoute();
+      await finishTransition();
+      expect(home.sheets.single.id, homeSheet.id);
+      expect(home.hostSheetTopY.value, closeTo(homeSecond, .5));
+      await tester.drag(homeHandle, const Offset(0, 320));
+      await finishTransition();
+      expect(home.hostSheetTopY.value, closeTo(homeFirst, .5));
+      await tester.drag(homeHandle, const Offset(0, 220));
+      await finishTransition();
+      expect(home.sheets, isEmpty);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      await open(await store.read());
+      expect(canvasAngle(), savedAngle);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+}

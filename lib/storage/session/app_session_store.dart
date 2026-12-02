@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:ui' show Offset;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show MissingPluginException;
@@ -10,6 +11,7 @@ typedef CanvasCheckpoint = ({
   double scale,
   double x,
   double y,
+  Offset perspective,
   bool? coverFlow,
   String? focusedAlbum,
 });
@@ -73,6 +75,11 @@ abstract final class AppSessionCodec {
         'scale': canvas.scale,
         'x': canvas.x,
         'y': canvas.y,
+        if (canvas.perspective != Offset.zero)
+          'perspective': {
+            'pitch': canvas.perspective.dx,
+            'yaw': canvas.perspective.dy,
+          },
         'coverFlow': canvas.coverFlow,
         'focusedAlbum': canvas.focusedAlbum,
       },
@@ -112,6 +119,12 @@ abstract final class AppSessionCodec {
         scale: scale.toDouble(),
         x: x.toDouble(),
         y: y.toDouble(),
+        perspective: switch (data['perspective']) {
+          {'pitch': final num pitch, 'yaw': final num yaw}
+              when pitch.isFinite && yaw.isFinite =>
+            Offset(pitch.toDouble(), yaw.toDouble()),
+          _ => Offset.zero,
+        },
         coverFlow: data['coverFlow'] is bool ? data['coverFlow'] as bool : null,
         focusedAlbum: data['focusedAlbum'] is String
             ? data['focusedAlbum'] as String

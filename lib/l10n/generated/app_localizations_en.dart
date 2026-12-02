@@ -458,6 +458,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsAlbums => 'Albums';
 
   @override
+  String get settingsCanvasPerspective => 'Canvas perspective';
+
+  @override
+  String get settingsCanvasPerspectiveReset => 'Reset';
+
+  @override
+  String get settingsCanvasPitch => 'Pitch';
+
+  @override
+  String get settingsCanvasYaw => 'Yaw';
+
+  @override
   String get settingsOrganizeAlbumsByColor => 'Organize albums by color';
 
   @override

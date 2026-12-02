@@ -64,6 +64,7 @@ class BottomSheetOptions {
     this.mode,
     this.pushDirection,
     this.snapPoints,
+    this.maxDragDetent,
     this.index,
     this.enableDynamicSizing,
     this.enablePanDownToClose,
@@ -73,6 +74,7 @@ class BottomSheetOptions {
     this.keyboardBehavior,
     this.keyboardBlurBehavior,
     this.showHandle,
+    this.extendBodyBehindHandle,
     this.onDismiss,
     this.onChange,
     this.onAnimate,
@@ -85,6 +87,7 @@ class BottomSheetOptions {
   final BottomSheetMode? mode;
   final PushDirection? pushDirection;
   final List<BottomSheetDetent>? snapPoints;
+  final BottomSheetDetent? maxDragDetent;
   final int? index;
   final bool? enableDynamicSizing;
   final bool? enablePanDownToClose;
@@ -94,6 +97,7 @@ class BottomSheetOptions {
   final BottomSheetKeyboardBehavior? keyboardBehavior;
   final BottomSheetKeyboardBlurBehavior? keyboardBlurBehavior;
   final bool? showHandle;
+  final bool? extendBodyBehindHandle;
   final VoidCallback? onDismiss;
   final ValueChanged<int>? onChange;
   final void Function(int fromIndex, int toIndex)? onAnimate;
@@ -107,6 +111,7 @@ class BottomSheetOptions {
     BottomSheetMode? mode,
     PushDirection? pushDirection,
     List<BottomSheetDetent>? snapPoints,
+    BottomSheetDetent? maxDragDetent,
     int? index,
     bool? enableDynamicSizing,
     bool? enablePanDownToClose,
@@ -116,6 +121,7 @@ class BottomSheetOptions {
     BottomSheetKeyboardBehavior? keyboardBehavior,
     BottomSheetKeyboardBlurBehavior? keyboardBlurBehavior,
     bool? showHandle,
+    bool? extendBodyBehindHandle,
     VoidCallback? onDismiss,
     ValueChanged<int>? onChange,
     void Function(int fromIndex, int toIndex)? onAnimate,
@@ -128,6 +134,7 @@ class BottomSheetOptions {
       mode: mode ?? this.mode,
       pushDirection: pushDirection ?? this.pushDirection,
       snapPoints: snapPoints ?? this.snapPoints,
+      maxDragDetent: maxDragDetent ?? this.maxDragDetent,
       index: index ?? this.index,
       enableDynamicSizing: enableDynamicSizing ?? this.enableDynamicSizing,
       enablePanDownToClose: enablePanDownToClose ?? this.enablePanDownToClose,
@@ -138,6 +145,8 @@ class BottomSheetOptions {
       keyboardBehavior: keyboardBehavior ?? this.keyboardBehavior,
       keyboardBlurBehavior: keyboardBlurBehavior ?? this.keyboardBlurBehavior,
       showHandle: showHandle ?? this.showHandle,
+      extendBodyBehindHandle:
+          extendBodyBehindHandle ?? this.extendBodyBehindHandle,
       onDismiss: onDismiss ?? this.onDismiss,
       onChange: onChange ?? this.onChange,
       onAnimate: onAnimate ?? this.onAnimate,
@@ -155,6 +164,7 @@ class ResolvedBottomSheetOptions {
     required this.mode,
     required this.pushDirection,
     required this.snapPoints,
+    this.maxDragDetent,
     required this.index,
     required this.enableDynamicSizing,
     required this.enablePanDownToClose,
@@ -164,6 +174,7 @@ class ResolvedBottomSheetOptions {
     required this.keyboardBehavior,
     required this.keyboardBlurBehavior,
     required this.showHandle,
+    this.extendBodyBehindHandle = false,
     required this.theme,
     required this.accessibilityLabel,
     this.onDismiss,
@@ -175,6 +186,7 @@ class ResolvedBottomSheetOptions {
   final BottomSheetMode mode;
   final PushDirection pushDirection;
   final List<BottomSheetDetent> snapPoints;
+  final BottomSheetDetent? maxDragDetent;
   final int index;
   final bool enableDynamicSizing;
   final bool enablePanDownToClose;
@@ -184,6 +196,7 @@ class ResolvedBottomSheetOptions {
   final BottomSheetKeyboardBehavior keyboardBehavior;
   final BottomSheetKeyboardBlurBehavior keyboardBlurBehavior;
   final bool showHandle;
+  final bool extendBodyBehindHandle;
   final VoidCallback? onDismiss;
   final ValueChanged<int>? onChange;
   final void Function(int fromIndex, int toIndex)? onAnimate;

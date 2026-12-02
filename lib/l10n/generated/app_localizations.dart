@@ -909,6 +909,30 @@ abstract class AppLocalizations {
   /// **'专辑'**
   String get settingsAlbums;
 
+  /// No description provided for @settingsCanvasPerspective.
+  ///
+  /// In zh, this message translates to:
+  /// **'画布透视'**
+  String get settingsCanvasPerspective;
+
+  /// No description provided for @settingsCanvasPerspectiveReset.
+  ///
+  /// In zh, this message translates to:
+  /// **'回正'**
+  String get settingsCanvasPerspectiveReset;
+
+  /// No description provided for @settingsCanvasPitch.
+  ///
+  /// In zh, this message translates to:
+  /// **'俯仰'**
+  String get settingsCanvasPitch;
+
+  /// No description provided for @settingsCanvasYaw.
+  ///
+  /// In zh, this message translates to:
+  /// **'左右'**
+  String get settingsCanvasYaw;
+
   /// No description provided for @settingsOrganizeAlbumsByColor.
   ///
   /// In zh, this message translates to:

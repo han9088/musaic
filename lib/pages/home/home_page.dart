@@ -102,6 +102,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   final _manualRotation = ManualRotationPreference();
   final _screensaverDelay = ScreensaverDelayPreference();
   final _animatedCovers = AnimatedCoversPreference();
+  final _canvasPerspective = signal(Offset.zero);
   late final VoidCallback _stopManualRotationListener;
   late final _sources = widget.sources ?? MusicSourceController();
   late final VoidCallback _stopSourceListener;
@@ -405,7 +406,9 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     final snapshot = AlbumGridSnapshot.capture(
       viewport,
       _transform.value,
-      overscan: PortraitTilt.overscan(viewport) + albumGridExtent * scale,
+      overscan:
+          PortraitTilt.overscan(viewport, baseAngle: _canvasPerspective.value) +
+          albumGridExtent * scale,
     );
     final requests = await _buildXeroxRequests(
       albums,
@@ -603,7 +606,12 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
         final preparationSnapshot = AlbumGridSnapshot.capture(
           viewport,
           _transform.value,
-          overscan: PortraitTilt.overscan(viewport) + albumGridExtent * scale,
+          overscan:
+              PortraitTilt.overscan(
+                viewport,
+                baseAngle: _canvasPerspective.value,
+              ) +
+              albumGridExtent * scale,
         );
         requests = await _buildXeroxRequests(
           albums,
@@ -700,6 +708,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
       scale: matrix.getColumn(0).length,
       x: matrix.entry(0, 3),
       y: matrix.entry(1, 3),
+      perspective: _canvasPerspective.value,
       coverFlow: _manualLayout,
       focusedAlbum: _landscape
           ? _initialFocusedAlbum ?? _focusedFlowAlbum
@@ -741,6 +750,9 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
         ..setEntry(0, 3, canvas.x)
         ..setEntry(1, 3, canvas.y);
       _manualLayout = canvas.coverFlow;
+      _canvasPerspective.value = PortraitTilt.limitBaseAngle(
+        canvas.perspective,
+      );
       _initialFocusedAlbum = canvas.focusedAlbum;
     }
     if (widget.sessionStore case final store?) {
@@ -919,12 +931,19 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
       final colorOrganized = organized?.isNotEmpty == true;
       final canvasAlbums = colorOrganized ? organized : catalog;
       _albumLayout.colorOrganized = colorOrganized;
+      final viewport =
+          (landscape ? _portraitSize : null) ?? MediaQuery.sizeOf(context);
+      final angle = _canvasPerspective.value;
+      final overscan = angle == Offset.zero
+          ? 0.0
+          : PortraitTilt.overscan(viewport, baseAngle: angle);
       if (landscape && !reversing) {
         _albumLayout.prepareExpansion(
           catalog,
           _portraitSize,
           _transform.value,
           canvasAlbums: canvasAlbums,
+          overscan: overscan,
         );
       }
       if (!landscape && !reversing) {
@@ -935,6 +954,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
           playingAsset: _playback.asset,
           playingTitle: _playback.title,
           canvasAlbums: canvasAlbums,
+          overscan: overscan,
         );
       }
       if (_reduceMotion || _albumLayout.snapshot == null) {
@@ -1057,6 +1077,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     _manualRotation.dispose();
     _screensaverDelay.dispose();
     _animatedCovers.dispose();
+    _canvasPerspective.dispose();
     _playback.dispose();
     unawaited(_demoPlayback?.dispose());
     _colorOrganization.dispose();
@@ -1150,6 +1171,11 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
           onClearCache: _clearCaches,
           screensaverDelay: _screensaverDelay,
           animatedCovers: _animatedCovers,
+          canvasPerspective: _canvasPerspective,
+          onCanvasPerspectiveChanged: (angle) {
+            _canvasPerspective.value = angle;
+            _session?.captureCanvas();
+          },
           curvedWall: _curvedWall,
           xeroxEnabled: _artworkMode.enabledListenable,
           onXeroxChanged: _setXeroxMode,
@@ -1269,6 +1295,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
       return AlbumLayoutTransition(
         albums: _albumLayout.flowAlbums ?? albums,
         snapshot: _albumLayout.snapshot!,
+        canvasPerspective: _canvasPerspective.value,
         position: _albumLayout.flowPosition,
         tilt: _albumLayout.flowTilt,
         gridOffset: _albumLayout.gridOffset,
@@ -1315,6 +1342,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
       playback: _playback,
       xerox: _artworkMode.enabled,
       tileMotionEnabled: _animatedCovers.enabled.value,
+      perspective: _canvasPerspective.value,
       curvedWall: _curvedWall,
       interactionBlocked:
           _sourceTransition.preparing ||
@@ -1349,6 +1377,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
         _renderedSource,
         _artworkMode.enabled,
         _artworkMode.palette.value,
+        _canvasPerspective.value,
       ),
       child: canvas,
     );

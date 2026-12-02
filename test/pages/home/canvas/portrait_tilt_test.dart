@@ -17,40 +17,46 @@ void main() {
     ]) {
       final center = size.center(Offset.zero);
       final screen = Offset.zero & size;
-      final padding = PortraitTilt.viewportPadding(size);
-      final painted = Rect.fromLTRB(
-        -padding.dx,
-        -padding.dy,
-        size.width + padding.dx,
-        size.height + padding.dy,
-      ).inflate(1e-6);
-      for (var direction = 0; direction < 360; direction += 5) {
-        final angle = Offset.fromDirection(
-          direction * math.pi / 180,
-          PortraitTiltMotion.maxAngle,
+      for (final base in [0.0, PortraitTilt.maxBaseAngle]) {
+        final padding = PortraitTilt.viewportPadding(
+          size,
+          baseAngle: Offset(base, 0),
         );
-        final projection = PortraitTilt.projection(angle, size);
-        final polygon = Path()
-          ..addPolygon([
-            for (final corner in [
-              painted.topLeft,
-              painted.topRight,
-              painted.bottomRight,
-              painted.bottomLeft,
-            ])
-              MatrixUtils.transformPoint(projection, corner - center) + center,
-          ], true);
-        for (final corner in [
-          screen.topLeft,
-          screen.topRight,
-          screen.bottomRight,
-          screen.bottomLeft,
-        ]) {
-          expect(
-            polygon.contains(corner),
-            isTrue,
-            reason: '$size at $direction degrees leaves $corner uncovered',
+        final painted = Rect.fromLTRB(
+          -padding.dx,
+          -padding.dy,
+          size.width + padding.dx,
+          size.height + padding.dy,
+        ).inflate(1e-6);
+        for (var direction = 0; direction < 360; direction += 5) {
+          final angle = Offset.fromDirection(
+            direction * math.pi / 180,
+            PortraitTiltMotion.maxAngle + base,
           );
+          final projection = PortraitTilt.projection(angle, size);
+          final polygon = Path()
+            ..addPolygon([
+              for (final corner in [
+                painted.topLeft,
+                painted.topRight,
+                painted.bottomRight,
+                painted.bottomLeft,
+              ])
+                MatrixUtils.transformPoint(projection, corner - center) +
+                    center,
+            ], true);
+          for (final corner in [
+            screen.topLeft,
+            screen.topRight,
+            screen.bottomRight,
+            screen.bottomLeft,
+          ]) {
+            expect(
+              polygon.contains(corner),
+              isTrue,
+              reason: '$size at $direction degrees leaves $corner uncovered',
+            );
+          }
         }
       }
     }

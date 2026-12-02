@@ -38,6 +38,7 @@ class SheetDragUpdateResult {
 SheetDragUpdateResult applySheetDragUpdate({
   required double dragStartY,
   required double translationY,
+  BottomSheetDetent? maxDragDetent,
   required int activeDetentIndex,
   required List<BottomSheetDetent> effectiveSnapPoints,
   required double screenHeight,
@@ -55,7 +56,7 @@ SheetDragUpdateResult applySheetDragUpdate({
     sheetTranslateY = nextY.clamp(closedY, maxY);
   } else {
     final minY = getDetentTranslateY(
-      BottomSheetDetent.full,
+      maxDragDetent ?? BottomSheetDetent.full,
       screenHeight,
       topInset,
       detents,

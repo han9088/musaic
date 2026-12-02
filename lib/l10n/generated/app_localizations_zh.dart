@@ -435,6 +435,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsAlbums => '专辑';
 
   @override
+  String get settingsCanvasPerspective => '画布透视';
+
+  @override
+  String get settingsCanvasPerspectiveReset => '回正';
+
+  @override
+  String get settingsCanvasPitch => '俯仰';
+
+  @override
+  String get settingsCanvasYaw => '左右';
+
+  @override
   String get settingsOrganizeAlbumsByColor => '按色系整理专辑';
 
   @override

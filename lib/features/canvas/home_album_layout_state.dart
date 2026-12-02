@@ -143,9 +143,10 @@ class HomeAlbumLayoutState {
     Size? size,
     Matrix4 transform, {
     List<Map<String, dynamic>>? canvasAlbums,
+    double overscan = 0,
   }) {
     if (albums == null || albums.isEmpty || size == null) return;
-    final next = AlbumGridSnapshot.capture(size, transform);
+    final next = AlbumGridSnapshot.capture(size, transform, overscan: overscan);
     if (next.cells.isEmpty) return;
     snapshot = next;
     collapseReplacements.clear();
@@ -171,10 +172,15 @@ class HomeAlbumLayoutState {
     required String? playingAsset,
     required String? playingTitle,
     List<Map<String, dynamic>>? canvasAlbums,
+    double overscan = 0,
   }) {
     final albums = flowAlbums ?? catalog;
     if (albums == null || albums.isEmpty) return;
-    snapshot ??= AlbumGridSnapshot.capture(viewport, transform);
+    snapshot ??= AlbumGridSnapshot.capture(
+      viewport,
+      transform,
+      overscan: overscan,
+    );
     final captured = snapshot!;
     gridOffset = flowPosition.round() - captured.focus;
     resetGrid();

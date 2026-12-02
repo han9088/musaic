@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
+import '../../app/bottom_sheet_host.dart';
 import '../../features/settings/settings_back_scroll_view.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../ui/bottom_sheet/bottom_sheet.dart';
@@ -21,6 +22,7 @@ PageRoute<void> pushSettingsPage({
   Widget? fixedFooter,
   bool desktop = false,
   bool allowForwardPop = false,
+  bool hostNestedSheet = false,
 }) {
   if (desktop) {
     final route = PageRouteBuilder<void>(
@@ -48,19 +50,22 @@ PageRoute<void> pushSettingsPage({
     settings: RouteSettings(name: path),
     animate: !MediaQuery.disableAnimationsOf(source),
     allowForwardPop: allowForwardPop,
-    builder: (context) => SettingsPage(
-      title: title(AppLocalizations.of(context)),
-      body: body,
-      bodyIsSliver: bodyIsSliver,
-      footer: footer,
-      fixedFooter: fixedFooter,
-      backIcon: PhosphorIcons.caretDownBold,
-      pullToDismiss: (
-        distance: distance,
-        onPull: route.updateDismissGesture,
-        onRelease: route.finishDismissGesture,
-      ),
-    ),
+    builder: (context) {
+      final page = SettingsPage(
+        title: title(AppLocalizations.of(context)),
+        body: body,
+        bodyIsSliver: bodyIsSliver,
+        footer: footer,
+        fixedFooter: fixedFooter,
+        backIcon: PhosphorIcons.caretDownBold,
+        pullToDismiss: (
+          distance: distance,
+          onPull: route.updateDismissGesture,
+          onRelease: route.finishDismissGesture,
+        ),
+      );
+      return hostNestedSheet ? AppBottomSheetHost(child: page) : page;
+    },
   );
   unawaited(navigator.push(route));
   final restoreSheet = sheet.slideOutForRoute(

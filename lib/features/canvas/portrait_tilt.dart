@@ -64,21 +64,35 @@ class PortraitTilt extends StatefulWidget {
     required this.child,
     this.events,
     this.paused = false,
+    this.baseAngle = Offset.zero,
     this.onProjection,
   });
 
   // 先额外绘制视口周边的专辑，再执行倾斜投影；只在屏幕边界进行裁剪。
   /// 执行当前模块中的overscan操作，用于专辑墙无限画布的布局、视口与交互状态。
-  static double overscan(Size size) => size.longestSide * 0.15 + 16;
+  static double overscan(Size size, {Offset baseAngle = Offset.zero}) {
+    final original = size.longestSide * 0.15 + 16;
+    if (baseAngle == Offset.zero) return original;
+    final padding = viewportPadding(size, baseAngle: baseAngle);
+    return math.max(original, math.max(padding.dx, padding.dy));
+  }
+
+  static const maxBaseAngle = 28 * math.pi / 180;
+
+  static Offset limitBaseAngle(Offset angle) {
+    final length = angle.distance;
+    if (!length.isFinite) return Offset.zero;
+    return length > maxBaseAngle ? angle * (maxBaseAngle / length) : angle;
+  }
 
   static double _perspective(Size size) =>
       math.min(0.0007, 0.6 / size.longestSide);
 
   /// Bounds the inverse projection for every supported tilt angle.
-  static Offset viewportPadding(Size size) {
+  static Offset viewportPadding(Size size, {Offset baseAngle = Offset.zero}) {
     if (size.isEmpty) return Offset.zero;
     final half = size.center(Offset.zero);
-    final maxAngle = PortraitTiltMotion.maxAngle;
+    final maxAngle = PortraitTiltMotion.maxAngle + baseAngle.distance;
     final inverseCosine = 1 / math.cos(maxAngle);
     final tangent = math.tan(maxAngle);
     // Inverse projection divides by 1 minus a linear function of screen x/y.
@@ -92,12 +106,14 @@ class PortraitTilt extends StatefulWidget {
   }
 
   /// 执行当前模块中的projection操作，用于专辑墙无限画布的布局、视口与交互状态。
-  static Matrix4 projection(Offset angle, Size size) => Matrix4.identity()
-    ..setEntry(3, 2, _perspective(size))
-    ..rotateX(angle.dx)
-    ..rotateY(angle.dy);
+  static Matrix4 projection(Offset angle, Size size, {double scale = 1}) =>
+      Matrix4.identity()
+        ..setEntry(3, 2, _perspective(size) / scale)
+        ..rotateX(angle.dx)
+        ..rotateY(angle.dy);
 
   final Widget child;
+  final Offset baseAngle;
   final Stream<AccelerometerEvent>? events;
   final bool paused;
   final ValueChanged<Matrix4?>? onProjection;
@@ -361,7 +377,8 @@ class _PortraitTiltState extends State<PortraitTilt>
               : Duration.zero,
           curve: Curves.easeOutCubic,
           child: _TiltHitArea(child: RepaintBoundary(child: widget.child)),
-          builder: (context, angle, child) {
+          builder: (context, motionAngle, child) {
+            final angle = widget.baseAngle + motionAngle;
             final projection = PortraitTilt.projection(
               angle,
               constraints.biggest,

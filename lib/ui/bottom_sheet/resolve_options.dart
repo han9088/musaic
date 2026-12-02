@@ -115,6 +115,7 @@ ResolvedBottomSheetOptions resolveBottomSheetOptions({
     mode: mode,
     pushDirection: pushDirection,
     snapPoints: resolvedSnapPoints,
+    maxDragDetent: options?.maxDragDetent ?? providerDefaults?.maxDragDetent,
     index: resolvedSnapPoints.isNotEmpty
         ? clampIndex(rawIndex, resolvedSnapPoints.length)
         : 0,
@@ -142,6 +143,10 @@ ResolvedBottomSheetOptions resolveBottomSheetOptions({
         providerDefaults?.keyboardBlurBehavior ??
         BottomSheetKeyboardBlurBehavior.restore,
     showHandle: options?.showHandle ?? providerDefaults?.showHandle ?? true,
+    extendBodyBehindHandle:
+        options?.extendBodyBehindHandle ??
+        providerDefaults?.extendBodyBehindHandle ??
+        false,
     onDismiss: options?.onDismiss ?? providerDefaults?.onDismiss,
     onChange: options?.onChange ?? providerDefaults?.onChange,
     onAnimate: options?.onAnimate ?? providerDefaults?.onAnimate,

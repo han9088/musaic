@@ -238,6 +238,10 @@ class _BottomSheetOverlayState extends State<BottomSheetOverlay>
             ),
           );
 
+          final body = _ContentPanWrapper(
+            controller: _controller,
+            child: widget.sheet.content,
+          );
           Widget panel = Material(
             color: theme.sheetBackgroundColor,
             borderRadius: borderRadius,
@@ -257,18 +261,26 @@ class _BottomSheetOverlayState extends State<BottomSheetOverlay>
                     : panelHeight,
                 child: Opacity(
                   opacity: panelTallEnough ? 1 : 0,
-                  child: Column(
-                    children: [
-                      if (!isTopPush) handle,
-                      Expanded(
-                        child: _ContentPanWrapper(
-                          controller: _controller,
-                          child: widget.sheet.content,
+                  child: options.extendBodyBehindHandle
+                      ? Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            body,
+                            Align(
+                              alignment: isTopPush
+                                  ? Alignment.bottomCenter
+                                  : Alignment.topCenter,
+                              child: SizedBox(width: 80, child: handle),
+                            ),
+                          ],
+                        )
+                      : Column(
+                          children: [
+                            if (!isTopPush) handle,
+                            Expanded(child: body),
+                            if (isTopPush) handle,
+                          ],
                         ),
-                      ),
-                      if (isTopPush) handle,
-                    ],
-                  ),
                 ),
               ),
             ),

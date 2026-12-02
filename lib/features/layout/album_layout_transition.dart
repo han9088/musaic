@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../artwork/artwork_renderer.dart';
 import '../artwork/model/artwork_identity.dart';
 import '../canvas/album_grid_snapshot.dart';
+import '../canvas/portrait_tilt.dart';
 import '../coverflow/coverflow_geometry.dart';
 
 /// 封装或定义专辑布局过渡相关类型与行为，负责专辑墙布局切换及过渡效果。
@@ -23,6 +24,7 @@ class AlbumLayoutTransition extends StatelessWidget {
     this.collapseReplacements = const {},
     this.retainLandscapeAlignment = false,
     this.xerox = false,
+    this.canvasPerspective = Offset.zero,
   });
 
   final List<Map<String, dynamic>> albums;
@@ -34,6 +36,7 @@ class AlbumLayoutTransition extends StatelessWidget {
   final Map<int, Map<String, dynamic>> collapseReplacements;
   final bool retainLandscapeAlignment;
   final bool xerox;
+  final Offset canvasPerspective;
 
   @override
   Widget build(BuildContext context) {
@@ -88,17 +91,38 @@ class AlbumLayoutTransition extends StatelessWidget {
                       Positioned.fill(
                         child: AnimatedBuilder(
                           animation: progress,
-                          builder: (context, child) => Transform(
-                            alignment: alignment,
-                            transform: Matrix4.identity()
-                              ..setEntry(
-                                3,
-                                2,
-                                0.88 / constraints.maxWidth * progress.value,
-                              )
-                              ..rotateY(tilt * progress.value),
-                            child: child,
-                          ),
+                          builder: (context, child) {
+                            final flow = Transform(
+                              alignment: alignment,
+                              transform: Matrix4.identity()
+                                ..setEntry(
+                                  3,
+                                  2,
+                                  0.88 / constraints.maxWidth * progress.value,
+                                )
+                                ..rotateY(tilt * progress.value),
+                              child: child,
+                            );
+                            if (canvasPerspective == Offset.zero ||
+                                progress.value == 1) {
+                              return flow;
+                            }
+                            final viewport = Size(
+                              constraints.maxWidth + padding.horizontal,
+                              constraints.maxHeight + padding.vertical,
+                            );
+                            final center =
+                                viewport.center(Offset.zero) -
+                                Offset(padding.left, padding.top);
+                            return Transform(
+                              origin: center,
+                              transform: PortraitTilt.projection(
+                                canvasPerspective * (1 - progress.value),
+                                viewport,
+                              ),
+                              child: flow,
+                            );
+                          },
                           child: Stack(
                             clipBehavior: Clip.none,
                             children: [
