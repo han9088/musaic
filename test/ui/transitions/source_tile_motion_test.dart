@@ -6,6 +6,30 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:musaic/ui/transitions/source_tile_motion.dart';
 
 void main() {
+  testWidgets(
+    'idle canvas covers skip per-cell paint layers and keep their element through a flip',
+    (tester) async {
+      final cover = UniqueKey();
+      Widget tile(bool moving) => SourceTileMotion.wrap(
+        timeline: const AlwaysStoppedAnimation(0),
+        frame: moving
+            ? (_) => (transform: Matrix4.rotationY(.4), alpha: .5)
+            : null,
+        child: SizedBox(key: cover, width: 100, height: 100),
+      );
+      await tester.pumpWidget(tile(false));
+      final original = tester.element(find.byKey(cover));
+      expect(find.byType(Transform), findsNothing);
+      expect(tester.allRenderObjects.whereType<RenderOpacity>(), isEmpty);
+      await tester.pumpWidget(tile(true));
+      expect(tester.element(find.byKey(cover)), same(original));
+      expect(find.byType(Transform), findsOneWidget);
+      await tester.pumpWidget(tile(false));
+      expect(tester.element(find.byKey(cover)), same(original));
+      expect(find.byType(Transform), findsNothing);
+    },
+  );
+
   testWidgets('tile opacity matches Flutter through layer changes', (
     tester,
   ) async {

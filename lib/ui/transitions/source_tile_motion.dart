@@ -20,25 +20,12 @@ class SourceTileMotion {
   final Rect rect;
   final double startMs;
 
-  static final _identityTransform = Matrix4.identity();
-
   /// Keep the cover mounted when a transition starts or stops.
   static Widget wrap({
     required Animation<double> timeline,
     required Widget child,
     required ({Matrix4 transform, double alpha}) Function(BuildContext)? frame,
-  }) => AnimatedBuilder(
-    animation: frame == null ? const AlwaysStoppedAnimation(0.0) : timeline,
-    child: child,
-    builder: (context, child) {
-      final value = frame?.call(context);
-      return Transform(
-        alignment: Alignment.center,
-        transform: value?.transform ?? _identityTransform,
-        child: _TileOpacity(opacity: value?.alpha ?? 1, child: child),
-      );
-    },
-  );
+  }) => _TileTransition(timeline: timeline, frame: frame, child: child);
 
   static ({Map<(int, int), SourceTileMotion> tiles, double durationMs}) exit(
     List<({int row, int column, Rect rect})> cells,
@@ -155,6 +142,44 @@ class SourceTileMotion {
     ..translateByDouble(hinge, 0, 0, 1)
     ..rotateY(angle)
     ..translateByDouble(-hinge, 0, 0, 1);
+}
+
+class _TileTransition extends StatefulWidget {
+  const _TileTransition({
+    required this.timeline,
+    required this.frame,
+    required this.child,
+  });
+  final Animation<double> timeline;
+  final ({Matrix4 transform, double alpha}) Function(BuildContext)? frame;
+  final Widget child;
+
+  @override
+  State<_TileTransition> createState() => _TileTransitionState();
+}
+
+class _TileTransitionState extends State<_TileTransition> {
+  // One cover element survives insertion/removal of the animated paint layers.
+  final _coverKey = GlobalKey();
+
+  @override
+  Widget build(BuildContext context) {
+    final cover = KeyedSubtree(key: _coverKey, child: widget.child);
+    final frame = widget.frame;
+    if (frame == null) return cover;
+    return AnimatedBuilder(
+      animation: widget.timeline,
+      child: cover,
+      builder: (context, child) {
+        final value = frame(context);
+        return Transform(
+          alignment: Alignment.center,
+          transform: value.transform,
+          child: _TileOpacity(opacity: value.alpha, child: child),
+        );
+      },
+    );
+  }
 }
 
 class _TileOpacity extends SingleChildRenderObjectWidget {

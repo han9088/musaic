@@ -171,7 +171,13 @@ void main() {
       (scenePoint.dy / albumGridExtent).floor(),
       (scenePoint.dx / albumGridExtent).floor(),
     );
-    final source = find.byKey(ValueKey(cell));
+    final source = find.byWidgetPredicate(
+      (widget) =>
+          widget is Positioned &&
+          widget.key is UniqueKey &&
+          widget.left == cell.$2 * albumGridExtent &&
+          widget.top == cell.$1 * albumGridExtent,
+    );
     final selected = find.byKey(ValueKey(('selected-cover', cell)));
     final originalWidth = tester.getRect(source).width;
     final selectedPosition = controller.value.clone();

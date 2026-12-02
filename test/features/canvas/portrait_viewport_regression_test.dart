@@ -547,7 +547,12 @@ void main() {
     await tester.pump();
 
     // A cover near the screen edge is most sensitive to perspective changes.
-    final tile = find.byKey(const ValueKey((20, 4)));
+    final tile = find.byWidgetPredicate(
+      (widget) =>
+          widget is Positioned &&
+          widget.left == 4 * albumGridExtent &&
+          widget.top == 20 * albumGridExtent,
+    );
     var previousY = tester.getCenter(tile).dy;
     var largestReverse = 0.0;
     const frame = Duration(microseconds: 8333);

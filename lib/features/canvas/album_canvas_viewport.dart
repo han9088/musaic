@@ -30,6 +30,7 @@ import 'album_tile_motion.dart';
 import 'album_tile_motion_artwork.dart';
 import 'canvas_drift.dart';
 import 'canvas_interaction_state.dart';
+import 'canvas_tile_window.dart';
 import 'curved_wall/curved_wall_artwork.dart';
 import 'curved_wall/curved_wall_controller.dart';
 import 'curved_wall/curved_wall_view.dart';
@@ -94,6 +95,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
   final _atlasGeneration = ValueNotifier(0);
   bool _atlasRequested = false;
   int _risingCovers = 0;
+  final _tileWindow = CanvasTileWindow();
   CanvasArtworkAtlas? _motionAtlas;
   Matrix4? _tiltProjection;
   Size _motionViewport = Size.zero;
@@ -233,6 +235,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _tileMotion.pause();
+    CustomArtworkScope.watch(context);
     _syncAtlas();
     _syncLift();
     final sheets = BottomSheetScope.maybeOf(context)?.sheetStore;
@@ -558,25 +561,18 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
     }
   }
 
-  Widget _tile(int row, int column) {
-    final album = widget.layout.albumAt(row, column, widget.albums);
+  Positioned _tile(CanvasTileSlot slot, int row, int column) {
+    final album = slot.album;
     final identity = _artworkIdentityFor(album);
     final asset = album['asset'] as String;
     final title = album['title'] as String;
-    return Positioned(
-      key: ValueKey((row, column)),
-      left: column * albumGridExtent,
-      top: row * albumGridExtent,
-      width: albumGridExtent,
-      height: albumGridExtent,
-      child: widget.animateSourceTile(
-        row,
-        column,
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => _selectFlatTile(row, column),
-          onLongPressStart: customArtworkMenuAction(context, asset, identity),
-          child: albumArtwork(
+    final store = CustomArtworkScope.read(context);
+    final missing =
+        asset.startsWith('local:') &&
+        store?.revisionOf(identity?.value ?? asset) == null;
+    final artwork = slot.artwork ??= missing
+        ? Semantics(label: title, child: const ArtworkPlaceholder.canvasTile())
+        : albumArtwork(
             asset,
             artworkIdentity: identity,
             fit: BoxFit.cover,
@@ -611,6 +607,25 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
                     }
                     return artwork;
                   },
+          );
+    return Positioned(
+      key: slot.key,
+      left: column * albumGridExtent,
+      top: row * albumGridExtent,
+      width: albumGridExtent,
+      height: albumGridExtent,
+      child: widget.animateSourceTile(
+        row,
+        column,
+        Listener(
+          onPointerDown: slot.down,
+          onPointerCancel: slot.up,
+          onPointerUp: slot.up,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => _selectFlatTile(row, column),
+            onLongPressStart: customArtworkMenuAction(context, asset, identity),
+            child: artwork,
           ),
         ),
       ),
@@ -722,6 +737,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
           }
           final tiltPadding = PortraitTilt.viewportPadding(constraints.biggest);
           var tiles = const <Widget>[];
+          if (batch != null) _tileWindow.clear();
           ({int left, int right, int top, int bottom})? previousBounds;
           (int, int)? previousSelection;
           bool? previousFloorOwnsLift;
@@ -839,31 +855,19 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
                           }
                           if (batch == null &&
                               (bounds != previous || changed.isNotEmpty)) {
-                            // The previous window is stored in row-major order.
-                            final previousTiles = tiles;
-                            final previousWidth = previous == null
-                                ? 0
-                                : previous.right - previous.left + 1;
-                            tiles = [
-                              for (var row = top; row <= bottom; row++)
-                                for (
-                                  var column = left;
-                                  column <= right;
-                                  column++
-                                )
-                                  if (!changed.contains((row, column)) &&
-                                      previous != null &&
-                                      row >= previous.top &&
-                                      row <= previous.bottom &&
-                                      column >= previous.left &&
-                                      column <= previous.right)
-                                    previousTiles[(row - previous.top) *
-                                            previousWidth +
-                                        column -
-                                        previous.left]
-                                  else
-                                    _tile(row, column),
-                            ];
+                            tiles = _tileWindow.update(
+                              bounds: bounds,
+                              changed: changed,
+                              refresh: previous == null,
+                              recycle:
+                                  !widget.interactionBlocked &&
+                                  _risingCovers == 0 &&
+                                  _lifts.isEmpty &&
+                                  popup == null,
+                              albumAt: (r, c) =>
+                                  widget.layout.albumAt(r, c, widget.albums),
+                              build: _tile,
+                            );
                           }
                           previousBounds = bounds;
                           previousSelection = selected;
