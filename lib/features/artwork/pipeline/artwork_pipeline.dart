@@ -1,5 +1,6 @@
 // 文件职责：统一协调 Artwork 资源解析、LOD 规划、缓存请求与 Xerox 后台预处理。
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -34,22 +35,86 @@ class ArtworkDisplayPlan {
 }
 
 class ArtworkResourceLease {
-  ArtworkResourceLease._(this.future, {this._release, this.isMissing = false});
+  ArtworkResourceLease._(
+    this.future,
+    this._entry,
+    this._release, {
+    this.isMissing = false,
+  });
 
   final Future<ArtworkResource?> future;
-
-  /// A previous display request confirmed there is no artwork for this source.
   final bool isMissing;
+  final _DisplayedArtwork _entry;
   VoidCallback? _release;
+  VoidCallback? _onRetry;
+
+  bool failedToRender(int resolution, bool xerox) =>
+      _entry.failedRenders.contains((resolution, xerox));
+
+  void requestRetry(VoidCallback onRetry, {(int, bool)? render}) {
+    if (_release == null) return;
+    if (render != null) _entry.failedRenders.add(render);
+    _onRetry = onRetry;
+    _entry.scheduleRetry(onRetry);
+  }
 
   void release() {
+    final onRetry = _onRetry;
+    if (onRetry != null) _entry.removeRetry(onRetry);
     _release?.call();
     _release = null;
   }
 }
 
 class _DisplayedArtwork {
-  _DisplayedArtwork(Future<ArtworkResource?> resolution) {
+  _DisplayedArtwork(this.resolve) {
+    _read();
+  }
+
+  final Future<ArtworkResource?> Function() resolve;
+  final failedRenders = <(int, bool)>{};
+  final _waiters = <VoidCallback>{};
+  Timer? _retry;
+  int _attempt = 0;
+  bool get retrying => _retry != null || _attempt > 0;
+  static const _delays = [
+    Duration(seconds: 1),
+    Duration(seconds: 4),
+    Duration(seconds: 12),
+  ];
+
+  void scheduleRetry(VoidCallback onRetry) {
+    if (_attempt >= _delays.length) return;
+    _waiters.add(onRetry);
+    if (_retry != null) return;
+    _retry = Timer(_delays[_attempt], () {
+      _retry = null;
+      _attempt++;
+      failedRenders.clear();
+      _read();
+      // FutureBuilder attaches on the next frame, after all copies are notified.
+      pending.ignore();
+      final waiters = _waiters.toList(growable: false);
+      _waiters.clear();
+      for (final notify in waiters) {
+        notify();
+      }
+    });
+  }
+
+  void removeRetry(VoidCallback listener) {
+    _waiters.remove(listener);
+    if (_waiters.isEmpty) {
+      _retry?.cancel();
+      _retry = null;
+    }
+  }
+
+  void _read() {
+    failed = false;
+    completed = false;
+    resource = null;
+    final resolution = resolve();
     pending = resolution.then(
       (value) {
         completed = true;
@@ -63,7 +128,7 @@ class _DisplayedArtwork {
     );
   }
 
-  late final Future<ArtworkResource?> pending;
+  late Future<ArtworkResource?> pending;
   ArtworkResource? resource;
   bool completed = false;
   bool failed = false;
@@ -167,16 +232,19 @@ class ArtworkPipeline {
     required int directoryRevision,
   }) {
     final key = _displayKey(request, directories, directoryRevision);
-    // Repeated canvas tiles share a confirmed absence until the last tile leaves.
-    final reuseMissing = request.source.startsWith('media-store:');
+    final reuseMissing =
+        request.source.startsWith('media-store:') ||
+        request.source.startsWith('directory:');
     var entry = _displayed[key];
     if (entry == null ||
-        entry.failed ||
-        (entry.completed && entry.resource == null && !reuseMissing)) {
-      entry = _DisplayedArtwork(resolve(request, directories: directories));
-      if (entry.completed && entry.resource == null && !reuseMissing) {
-        return ArtworkResourceLease._(entry.pending);
-      }
+        (!entry.retrying &&
+            (entry.failed ||
+                (entry.completed &&
+                    entry.resource == null &&
+                    !reuseMissing)))) {
+      entry = _DisplayedArtwork(
+        () => resolve(request, directories: directories),
+      );
       _displayed[key] = entry;
     }
     final displayed = entry;
@@ -186,7 +254,8 @@ class ArtworkPipeline {
               displayed.pending is SynchronousFuture<ArtworkResource?>
           ? displayed.pending
           : SynchronousFuture(displayed.resource),
-      release: _retainDisplayed(key, displayed),
+      displayed,
+      _retainDisplayed(key, displayed),
       isMissing:
           reuseMissing &&
           displayed.completed &&

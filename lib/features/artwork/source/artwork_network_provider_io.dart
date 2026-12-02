@@ -47,7 +47,20 @@ class _CachedNetworkArtwork extends ImageProvider<_CachedNetworkArtwork> {
       identity: identity,
       version: version,
     );
-    return decode(await ui.ImmutableBuffer.fromFilePath(file.path));
+    try {
+      return await decode(await ui.ImmutableBuffer.fromFilePath(file.path));
+    } catch (_) {
+      // A successful HTTP response can still contain a truncated image.
+      // Drop only this file so that a later display attempt fetches it again.
+      final cache = OriginalArtworkCache.instance;
+      try {
+        final current = await cache.getFileFromCache(_cacheKey);
+        if (current?.file.path == file.path) await cache.removeFile(_cacheKey);
+      } catch (_) {
+        // Keep the decode error when the disk cache is unavailable.
+      }
+      rethrow;
+    }
   }
 
   @override

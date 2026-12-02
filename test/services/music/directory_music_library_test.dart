@@ -344,6 +344,19 @@ void main() {
       expect(native.artworkCalls, 2);
     },
   );
+  test(
+    'a temporarily missing directory image is read again on retry',
+    () async {
+      await library.refresh();
+      native.artworkGates.add(Completer<String?>()..complete(null));
+      final track = library.tracks.value.first;
+      expect(await library.artwork(track), isNull);
+      expect(await library.artwork(track), 'file:///cover.jpg');
+      expect(await library.artwork(track), 'file:///cover.jpg');
+      expect(native.artworkCalls, 2);
+    },
+  );
+
   test('artwork cache hits at capacity retain request coalescing', () async {
     await library.refresh();
     final track = library.tracks.value.first;

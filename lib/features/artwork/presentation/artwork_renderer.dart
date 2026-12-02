@@ -27,6 +27,8 @@ class ArtworkRenderer extends StatelessWidget {
     required this.placeholder,
     this.processedImage,
     this.originalFrameBuilder,
+    this.onOriginalFrame,
+    this.onOriginalError,
   });
 
   final ArtworkResource resource;
@@ -41,6 +43,8 @@ class ArtworkRenderer extends StatelessWidget {
   final Widget placeholder;
   final ui.Image? processedImage;
   final ImageFrameBuilder? originalFrameBuilder;
+  final VoidCallback? onOriginalFrame;
+  final VoidCallback? onOriginalError;
 
   ImageProvider<Object> get originalImageProvider =>
       _resize(plan.originalDecodeResolution);
@@ -68,6 +72,7 @@ class ArtworkRenderer extends StatelessWidget {
     return _originalImage(
       originalImageProvider,
       frameBuilder: (context, child, frame, synchronous) {
+        if (frame != null) onOriginalFrame?.call();
         final cached = frame == null ? _cachedOriginal(context) : null;
         if (cached != null) {
           final fallback = _originalImage(cached);
@@ -122,7 +127,10 @@ class ArtworkRenderer extends StatelessWidget {
     semanticLabel: semanticLabel,
     excludeFromSemantics: excludeFromSemantics || frameBuilder == null,
     gaplessPlayback: true,
-    errorBuilder: (_, _, _) => placeholder,
+    errorBuilder: (_, _, _) {
+      if (frameBuilder != null) onOriginalError?.call();
+      return placeholder;
+    },
     frameBuilder: frameBuilder,
   );
 }

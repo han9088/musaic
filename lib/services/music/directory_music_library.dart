@@ -493,7 +493,12 @@ final class DirectoryMusicLibrary {
       _artwork[key] = request;
     }
     try {
-      return await request;
+      final uri = await request;
+      // A remote file provider may expose the track before its cover is readable.
+      if ((uri == null || uri.isEmpty) && identical(_artwork[key], request)) {
+        _artwork.remove(key);
+      }
+      return uri;
     } catch (_) {
       if (identical(_artwork[key], request)) _artwork.remove(key);
       rethrow;

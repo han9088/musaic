@@ -68,6 +68,14 @@ class _ArtworkSourceViewState extends State<ArtworkSourceView> {
   int? _xeroxResolution;
   XeroxRasterKey? _lastBackgroundKey;
 
+  void _retry() {
+    if (mounted) setState(_resolve);
+  }
+
+  void _failed({(int, bool)? render}) {
+    _resourceLease?.requestRetry(_retry, render: render);
+  }
+
   void _resolve() {
     _resourceRevision++;
     _customArtworkRevision = _pipeline.customArtworkRevision(widget.request);
@@ -138,6 +146,11 @@ class _ArtworkSourceViewState extends State<ArtworkSourceView> {
     ArtworkDisplayPlan plan, {
     ui.Image? processedImage,
   }) {
+    final resolution = widget.xerox
+        ? plan.xeroxRequest.resolution
+        : plan.originalDecodeResolution;
+    final revision = _resourceRevision;
+    final xerox = widget.xerox;
     final artwork = ArtworkRenderer(
       resource: resource,
       plan: plan,
@@ -151,6 +164,16 @@ class _ArtworkSourceViewState extends State<ArtworkSourceView> {
       placeholder: widget.placeholder,
       processedImage: processedImage,
       originalFrameBuilder: widget.originalFrameBuilder,
+      onOriginalFrame: () {
+        if (revision == _resourceRevision &&
+            widget.prepareXerox &&
+            widget.request.previewResolution == null) {
+          _scheduleBackgroundXerox(plan);
+        }
+      },
+      onOriginalError: () {
+        if (revision == _resourceRevision) _failed(render: (resolution, xerox));
+      },
     );
     return _compose(artwork, image: artwork);
   }
@@ -158,11 +181,12 @@ class _ArtworkSourceViewState extends State<ArtworkSourceView> {
   Widget _compose(Widget child, {ArtworkRenderer? image}) {
     final builder = widget.accentBuilder;
     if (builder == null) return child;
+    if (image == null) return builder(context, child, null);
     final width = widget.width;
     final height = widget.height;
     return ArtworkAccent(
-      sourceKey: image?.resource.sourceKey,
-      image: image?.originalImageProvider,
+      sourceKey: image.resource.sourceKey,
+      image: image.originalImageProvider,
       size: width == null || height == null ? null : Size(width, height),
       builder: builder,
       child: child,
@@ -175,7 +199,10 @@ class _ArtworkSourceViewState extends State<ArtworkSourceView> {
         future: _resourceLease?.future,
         builder: (context, snapshot) {
           final resource = snapshot.data;
-          if (resource == null) return _compose(widget.placeholder);
+          if (resource == null) {
+            if (snapshot.connectionState == ConnectionState.done) _failed();
+            return _compose(widget.placeholder);
+          }
 
           final plan = _pipeline.createDisplayPlan(
             resource: resource,
@@ -192,8 +219,12 @@ class _ArtworkSourceViewState extends State<ArtworkSourceView> {
           );
           _originalDecodeResolution = plan.originalDecodeResolution;
           _xeroxResolution = plan.xeroxRequest.resolution;
-          if (widget.prepareXerox && widget.request.previewResolution == null) {
-            _scheduleBackgroundXerox(plan);
+          final resolution = widget.xerox
+              ? plan.xeroxRequest.resolution
+              : plan.originalDecodeResolution;
+          if (_resourceLease!.failedToRender(resolution, widget.xerox)) {
+            _failed();
+            return _compose(widget.placeholder);
           }
 
           if (!widget.xerox) return _render(resource, plan);
@@ -201,15 +232,26 @@ class _ArtworkSourceViewState extends State<ArtworkSourceView> {
           return XeroxRasterResource(
             request: plan.xeroxRequest,
             pipeline: _pipeline,
-            builder: (image, _) =>
-                _render(resource, plan, processedImage: image),
+            builder: (image, error) {
+              if (error != null && image == null) {
+                _failed(render: (resolution, true));
+              }
+              return _render(resource, plan, processedImage: image);
+            },
           );
         },
       );
 
   @override
   Widget build(BuildContext context) {
-    if (_resourceLease?.isMissing == true) return _compose(widget.placeholder);
+    final fixed = _fixedResolution;
+    final lease = _resourceLease;
+    if (lease != null &&
+        (lease.isMissing ||
+            (fixed != null && lease.failedToRender(fixed, widget.xerox)))) {
+      _failed();
+      return _compose(widget.placeholder);
+    }
     final dpr = MediaQuery.devicePixelRatioOf(context);
     if (_fixedResolution != null) {
       return _resourceView(dpr, Size.zero);

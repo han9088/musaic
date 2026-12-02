@@ -1,6 +1,6 @@
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -29,6 +29,55 @@ class _Resolver extends ArtworkResolver {
     ArtworkRequest request, {
     required DirectoryMusicLibrary? directories,
   }) async => resource;
+}
+
+class _RecoveringResolver extends ArtworkResolver {
+  int calls = 0;
+  bool available = false;
+
+  @override
+  Future<ArtworkResource?> resolveRequest(
+    ArtworkRequest request, {
+    required DirectoryMusicLibrary? directories,
+  }) async {
+    calls++;
+    if (!available) return null;
+    return const ArtworkResource(
+      identity: 'track',
+      sourceKey: 'track',
+      image: AssetImage('assets/albums/02_rooms_without_echo.jpg'),
+    );
+  }
+}
+
+class _InterruptedCover extends ImageProvider<_InterruptedCover> {
+  bool online = false;
+  int loads = 0;
+
+  @override
+  Future<_InterruptedCover> obtainKey(ImageConfiguration configuration) =>
+      SynchronousFuture(this);
+
+  @override
+  ImageStreamCompleter loadImage(
+    _InterruptedCover key,
+    ImageDecoderCallback decode,
+  ) {
+    loads++;
+    if (!online) {
+      return OneFrameImageStreamCompleter(
+        Future<ImageInfo>.error(StateError('HTTP 503')),
+      );
+    }
+    final recorder = ui.PictureRecorder();
+    ui.Canvas(recorder).drawColor(const Color(0xffff0000), ui.BlendMode.src);
+    final picture = recorder.endRecording();
+    final image = picture.toImageSync(10, 10);
+    picture.dispose();
+    return OneFrameImageStreamCompleter(
+      SynchronousFuture(ImageInfo(image: image)),
+    );
+  }
 }
 
 class _NoBackgroundProcessing extends XeroxBackgroundProcessor {
@@ -95,6 +144,138 @@ Future<MemoryImage> _wideImage({Color color = const Color(0xffffffff)}) async {
 }
 
 void main() {
+  testWidgets('visible copies recover a temporary local miss together', (
+    tester,
+  ) async {
+    final resolver = _RecoveringResolver();
+    final pipeline = ArtworkPipeline(
+      resolver: resolver,
+      backgroundProcessor: _NoBackgroundProcessing(),
+    );
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: MediaQuery(
+          data: const MediaQueryData(),
+          child: Row(
+            children: [
+              for (var i = 0; i < 3; i++)
+                ArtworkSourceView(
+                  request: const ArtworkRequest(
+                    source: 'media-store:42',
+                    fixedResolution: 256,
+                  ),
+                  pipeline: pipeline,
+                  placeholder: const SizedBox.shrink(),
+                  width: 100,
+                  height: 100,
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(resolver.calls, 1);
+    resolver.available = true;
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump();
+    expect(find.byType(ArtworkRenderer), findsNWidgets(3));
+    expect(resolver.calls, 2);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+  testWidgets('a failed network image retries once for all mounted tiles', (
+    tester,
+  ) async {
+    final provider = _InterruptedCover();
+    final pipeline = ArtworkPipeline(
+      resolver: _Resolver(
+        ArtworkResource(
+          identity: 'audius:catalog:track:1',
+          sourceKey: 'cover',
+          image: provider,
+        ),
+      ),
+      backgroundProcessor: _NoBackgroundProcessing(),
+    );
+    Widget grid(int copies) => Directionality(
+      textDirection: TextDirection.ltr,
+      child: MediaQuery(
+        data: const MediaQueryData(),
+        child: Row(
+          children: [
+            for (var i = 0; i < copies; i++)
+              ArtworkSourceView(
+                request: const ArtworkRequest(
+                  source: 'https://example.test/cover',
+                  fixedResolution: 256,
+                ),
+                pipeline: pipeline,
+                placeholder: const SizedBox.shrink(),
+                width: 40,
+                height: 40,
+              ),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpWidget(grid(2));
+    await tester.pump();
+    await tester.pump();
+    expect(provider.loads, 1);
+    await tester.pumpWidget(grid(3));
+    expect(provider.loads, 1);
+    provider.online = true;
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    await tester.pump();
+    expect(provider.loads, 2);
+    expect(
+      tester
+          .widgetList<RawImage>(find.byType(RawImage))
+          .where((image) => image.image != null),
+      hasLength(3),
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('permanent misses back off and leaving cancels pending retries', (
+    tester,
+  ) async {
+    final resolver = _RecoveringResolver();
+    final pipeline = ArtworkPipeline(resolver: resolver);
+    Future<void> show(String id) async {
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: MediaQuery(
+            data: const MediaQueryData(),
+            child: ArtworkSourceView(
+              request: ArtworkRequest(
+                source: 'media-store:$id',
+                fixedResolution: 256,
+              ),
+              pipeline: pipeline,
+              placeholder: const SizedBox.shrink(),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+    }
+
+    await show('1');
+    for (final delay in [1, 4, 12, 60]) {
+      await tester.pump(Duration(seconds: delay));
+      await tester.pump();
+    }
+    expect(resolver.calls, 4);
+    await show('2');
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 20));
+    expect(resolver.calls, 5);
+  });
+
   testWidgets('the artwork accent uses the original color in Xerox mode', (
     tester,
   ) async {
