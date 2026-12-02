@@ -1,0 +1,5 @@
+name: musaic_extension_api
+version: 0.1.0
+publish_to: none
+environment:
+  sdk: ^3.12.0

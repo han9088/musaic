@@ -1,0 +1,6 @@
+analyzer:
+  exclude:
+    - test_host/**
+    - examples/audius_app/**
+    - .lab/**
+    - build/**

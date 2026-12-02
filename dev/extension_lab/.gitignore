@@ -1,0 +1,13 @@
+.dart_tool/
+build/
+**/.dart_tool/
+**/build/
+.lab/
+*.iml
+.idea/
+test_host/assets/*.musaic
+test_host/assets/trust.pub
+test_host/assets/*.json
+
+examples/audius_app/assets/*.musaic
+examples/audius_app/assets/trust.pub

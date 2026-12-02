@@ -1,0 +1,124 @@
+import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:analyzer/dart/ast/ast.dart';
+import 'package:musaic_extension_api/configuration.dart';
+import 'package:musaic_extension_runtime/musaic_extension_runtime.dart';
+
+const publicSdk = 'package:musaic_extension_sdk/musaic_extension_sdk.dart';
+CompilationUnit parseDart(String text) {
+  final parsed = parseString(content: text, throwIfDiagnostics: false);
+  if (parsed.errors.isNotEmpty)
+    throw FormatException(parsed.errors.first.toString());
+  return parsed.unit;
+}
+
+ExtensionConfig readConfig(String source) {
+  final unit = parseDart(source);
+  if (unit.directives.length != 1 ||
+      unit.directives.single.toSource() != "import '$publicSdk';" &&
+          unit.directives.single.toSource() != 'import "$publicSdk";' ||
+      unit.declarations.length != 1) {
+    throw const FormatException('Expected one SDK import and one constant');
+  }
+  final declaration = unit.declarations.single;
+  if (declaration is! TopLevelVariableDeclaration ||
+      !declaration.variables.isConst ||
+      declaration.variables.variables.length != 1 ||
+      declaration.variables.variables.single.name.lexeme != 'config') {
+    throw const FormatException('Expected const config');
+  }
+  final f = _fields(
+    declaration.variables.variables.single.initializer,
+    'ExtensionConfig',
+    {
+      'id',
+      'name',
+      'version',
+      'author',
+      'entrypoint',
+      'apiVersion',
+      'capabilities',
+      'permissions',
+    },
+  );
+  final version = f['apiVersion'];
+  if (version != null && version is! IntegerLiteral)
+    throw const FormatException('Expected literal API version');
+  final config = ExtensionConfig(
+    id: _string(f['id']),
+    name: _string(f['name']),
+    version: _string(f['version']),
+    author: _string(f['author']),
+    entrypoint: _string(f['entrypoint']),
+    apiVersion: (version as IntegerLiteral?)?.value ?? 1,
+    capabilities: _list(
+      f['capabilities'],
+    ).map((n) => _enum(n, 'MusicCapability', MusicCapability.values)).toList(),
+    permissions: _list(f['permissions']).map((node) {
+      final p = _fields(node, 'NetworkPermission', {
+        'origin',
+        'methods',
+        'paths',
+      });
+      return NetworkPermission(
+        origin: _string(p['origin']),
+        methods: _list(
+          p['methods'],
+        ).map((n) => _enum(n, 'HttpMethod', HttpMethod.values)).toList(),
+        paths: _list(p['paths']).map(_string).toList(),
+      );
+    }).toList(),
+  );
+  validateConfig(config);
+  return config;
+}
+
+Map<String, Expression> _fields(
+  AstNode? node,
+  String type,
+  Set<String> allowed,
+) {
+  final ArgumentList args;
+  if (node is InstanceCreationExpression &&
+      node.keyword?.lexeme != 'new' &&
+      node.constructorName.toSource() == type) {
+    args = node.argumentList;
+  } else if (node is MethodInvocation &&
+      node.target == null &&
+      node.methodName.name == type &&
+      node.typeArguments == null) {
+    args = node.argumentList;
+  } else {
+    throw FormatException('Expected literal $type');
+  }
+  final fields = <String, Expression>{};
+  for (final arg in args.arguments) {
+    if (arg is! NamedArgument ||
+        !allowed.contains(arg.name.lexeme) ||
+        fields.containsKey(arg.name.lexeme))
+      throw FormatException('Invalid field in $type');
+    fields[arg.name.lexeme] = arg.argumentExpression;
+  }
+  return fields;
+}
+
+String _string(AstNode? node) {
+  if (node is! SimpleStringLiteral)
+    throw const FormatException('Expected string literal');
+  return node.value;
+}
+
+List<AstNode> _list(AstNode? node) {
+  if (node == null) return [];
+  if (node is! ListLiteral || node.typeArguments != null)
+    throw const FormatException('Expected untyped literal list');
+  return node.elements;
+}
+
+T _enum<T extends Enum>(AstNode node, String name, List<T> values) {
+  if (node is! PrefixedIdentifier || node.prefix.name != name)
+    throw FormatException('Expected $name literal');
+  return values.firstWhere(
+    (e) => e.name == node.identifier.name,
+    orElse: () => throw FormatException('Unknown $name'),
+  );
+}

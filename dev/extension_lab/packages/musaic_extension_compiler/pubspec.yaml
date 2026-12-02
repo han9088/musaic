@@ -1,0 +1,13 @@
+name: musaic_extension_compiler
+version: 0.1.0
+publish_to: none
+environment:
+  sdk: ^3.12.0
+dependencies:
+  musaic_extension_api:
+    path: ../musaic_extension_api
+  musaic_extension_runtime:
+    path: ../musaic_extension_runtime
+  analyzer: '>=13.3.0 <15.0.0'
+  musaic_extension_sdk:
+    path: ../musaic_extension_sdk

@@ -1,0 +1,114 @@
+{
+  "date": "2026-12-02",
+  "flutter": "3.50.1",
+  "dart": "3.14.0",
+  "dart_eval": "1.0.1",
+  "artifacts": [
+    {
+      "file": "catalog.musaic",
+      "bytes": 49438,
+      "sha256": "85d61b4d547f7d65413384035902833fb119704557568134a297a037589f936f"
+    },
+    {
+      "file": "hello.musaic",
+      "bytes": 42023,
+      "sha256": "bee0b592e51c2135a8fca42a3e375e2fcbda6528a0c76f8878d862a522946cd3"
+    },
+    {
+      "file": "update.musaic",
+      "bytes": 42017,
+      "sha256": "2c334f273a388b5fbfa08e9bf57de9448c42090195bda6707110187cc88d3864"
+    },
+    {
+      "file": "audius.musaic",
+      "bytes": 95827,
+      "sha256": "47c5fb793704d5ccc08f02f06d652369f5fea6bec700d8f9b89a7608fa5b4c50"
+    }
+  ],
+  "receipts": [
+    {
+      "run": "1e6172b6-44a7-44ee-b127-4136fb5e0b3c",
+      "platform": "android",
+      "release": true,
+      "passed": true,
+      "checks": [
+        "undeclared network",
+        "instance and identity-bound logger",
+        "synchronous guest method",
+        "asynchronous guest method",
+        "asynchronous host platform",
+        "guest exception",
+        "concurrent calls and independent instances",
+        "unload",
+        "updated package loaded from disk",
+        "music search and source identity",
+        "ungranted network",
+        "reviewed fixture permission",
+        "granted network through bridge",
+        "path denied",
+        "origin denied",
+        "method denied",
+        "redirect denied",
+        "revoked network",
+        "denied requests never reached transport"
+      ],
+      "error": null
+    },
+    {
+      "run": "26cc6d51-e64d-4f23-b865-ea98864e280a",
+      "platform": "ios",
+      "release": false,
+      "passed": true,
+      "checks": [
+        "undeclared network",
+        "instance and identity-bound logger",
+        "synchronous guest method",
+        "asynchronous guest method",
+        "asynchronous host platform",
+        "guest exception",
+        "concurrent calls and independent instances",
+        "unload",
+        "updated package loaded from disk",
+        "music search and source identity",
+        "ungranted network",
+        "reviewed fixture permission",
+        "granted network through bridge",
+        "path denied",
+        "origin denied",
+        "method denied",
+        "redirect denied",
+        "revoked network",
+        "denied requests never reached transport"
+      ],
+      "error": null
+    },
+    {
+      "run": "0c300492-fdf7-4c9c-9c19-36c4759790b0",
+      "platform": "macos",
+      "release": true,
+      "passed": true,
+      "checks": [
+        "undeclared network",
+        "instance and identity-bound logger",
+        "synchronous guest method",
+        "asynchronous guest method",
+        "asynchronous host platform",
+        "guest exception",
+        "concurrent calls and independent instances",
+        "unload",
+        "updated package loaded from disk",
+        "music search and source identity",
+        "ungranted network",
+        "reviewed fixture permission",
+        "granted network through bridge",
+        "path denied",
+        "origin denied",
+        "method denied",
+        "redirect denied",
+        "revoked network",
+        "denied requests never reached transport"
+      ],
+      "error": null
+    }
+  ]
+}

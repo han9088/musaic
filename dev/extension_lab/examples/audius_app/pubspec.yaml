@@ -1,0 +1,30 @@
+name: audius_example
+description: Audius public music source running from a signed Musaic extension.
+publish_to: none
+version: 0.1.0+1
+environment:
+  sdk: ^3.14.0
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.1.0
+  phosphoricons_flutter: 1.1.1
+  just_audio: ^0.10.5
+  path_provider: ^2.1.5
+  cryptography: ^2.7.0
+  musaic_extension_api:
+    path: ../../packages/musaic_extension_api
+  musaic_extension_runtime:
+    path: ../../packages/musaic_extension_runtime
+  musaic_extension_runtime_flutter_eval:
+    path: ../../packages/musaic_extension_runtime_flutter_eval
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/audius.musaic
+    - assets/trust.pub

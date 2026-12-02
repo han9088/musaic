@@ -1,0 +1,6 @@
+
+PRODUCT_NAME = extension_lab_host
+
+PRODUCT_BUNDLE_IDENTIFIER = com.deskbtm.musaic.lab.extensionLabHost
+
+PRODUCT_COPYRIGHT = Copyright © 2026 com.deskbtm.musaic.lab. All rights reserved.
