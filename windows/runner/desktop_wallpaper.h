@@ -28,6 +28,7 @@ class DesktopWallpaper {
   void Restore();
   bool AttachViewToWindow();
   void CloseHost();
+  void HandleDesktopKey(HRAWINPUT input);
 
   const HWND window_;
   const HWND view_;
@@ -36,6 +37,8 @@ class DesktopWallpaper {
   std::shared_ptr<int> lifetime_ = std::make_shared<int>(0);
   const UINT taskbar_created_;
   HWND host_ = nullptr;
+  bool keyboard_registered_ = false;
+  bool space_down_ = false;
   bool preparing_ = false;
   bool close_to_background_ = false;
   bool tray_ready_ = false;

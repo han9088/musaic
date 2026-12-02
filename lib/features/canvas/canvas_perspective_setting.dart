@@ -5,26 +5,32 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:signals_flutter/signals_flutter.dart';
 
 import '../../l10n/generated/app_localizations.dart';
+import '../../storage/settings/canvas_perspective_preference.dart';
 import '../../ui/bottom_sheet/bottom_sheet.dart';
 import '../../ui/theme/app_colors.dart';
 import '../../ui/theme/app_theme.dart';
+import '../../ui/widgets/app_selection_dot.dart';
+import '../../ui/widgets/settings_section_heading.dart';
 import 'portrait_tilt.dart';
 
 class CanvasPerspectiveSetting extends StatelessWidget {
   const CanvasPerspectiveSetting({
     super.key,
+    required this.preference,
     required this.angle,
     required this.onChanged,
   });
 
   static const _height = BottomSheetDetent.fraction(.38);
 
+  final CanvasPerspectivePreference preference;
   final ReadonlySignal<Offset> angle;
   final ValueChanged<Offset> onChanged;
 
   void _open(BuildContext context) {
     final host = DeskBottomSheet.of(context);
     if (host.isPresented) return;
+    preference.setFollowsSensor(false);
     final initial = angle.value;
     var draft = initial;
     var closed = false;
@@ -61,10 +67,43 @@ class CanvasPerspectiveSetting extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => ListTile(
-    title: Text(AppLocalizations.of(context).settingsCanvasPerspective),
-    trailing: const Icon(PhosphorIcons.caretUp, size: settingsItemArrowSize),
-    onTap: () => _open(context),
+  Widget build(BuildContext context) => SignalBuilder(
+    builder: (context) {
+      final l10n = AppLocalizations.of(context);
+      final followsSensor = preference.followsSensor.value;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SettingsSectionHeading(l10n.settingsPerspective),
+          ListTile(
+            selected: followsSensor,
+            title: AppSelectionTitle(
+              selected: followsSensor,
+              child: Text(l10n.settingsSensorPerspective),
+            ),
+            onTap: () => preference.setFollowsSensor(true),
+          ),
+          ListTile(
+            selected: !followsSensor,
+            titleAlignment: ListTileTitleAlignment.center,
+            title: Text(l10n.settingsStaticPerspective),
+            subtitle: Text(
+              l10n.settingsStaticPerspectiveDescription,
+              style: const TextStyle(fontSize: 12, color: Colors.white60),
+            ),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: settingsItemTitleGap,
+              children: [
+                if (!followsSensor) const AppSelectionDot(),
+                const Icon(PhosphorIcons.caretUp, size: settingsItemArrowSize),
+              ],
+            ),
+            onTap: () => _open(context),
+          ),
+        ],
+      );
+    },
   );
 }
 

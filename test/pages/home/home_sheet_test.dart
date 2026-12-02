@@ -24,6 +24,7 @@ import 'package:musaic/pages/settings/settings_page.dart';
 import 'package:musaic/services/app_icon_service.dart';
 import 'package:musaic/services/diagnostics/diagnostic_log.dart';
 import 'package:musaic/services/music/music_source_controller.dart';
+import 'package:musaic/storage/settings/album_movement_speed_preference.dart';
 import 'package:musaic/storage/settings/app_language_preference.dart';
 import 'package:musaic/storage/settings/screensaver_delay_preference.dart';
 import 'package:musaic/storage/settings/usage_guide_preference.dart';
@@ -363,6 +364,76 @@ void main() {
     expect(page, findsNothing);
     expect(entry.hitTestable(), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Music settings fine-tune and restore album movement speed', (
+    tester,
+  ) async {
+    final preference = AlbumMovementSpeedPreference();
+    addTearDown(preference.dispose);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.binding.setSurfaceSize(const Size(320, 680));
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('zh'),
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: AppBottomSheetHost(
+          child: HomeSheet(
+            albumMovementSpeed: preference,
+            child: const SizedBox.expand(),
+          ),
+        ),
+      ),
+    );
+    await tester.drag(capsule, const Offset(0, -140));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ListTile, '音乐'));
+    await tester.pumpAndSettle();
+
+    final title = find.text('专辑移动速率');
+    final wheel = find.descendant(
+      of: find.widgetWithText(ListTile, '专辑移动速率'),
+      matching: find.byType(HorizontalSelectionWheel),
+    );
+    expect(find.text('专辑'), findsOneWidget);
+    expect(find.text('1.0'), findsOneWidget);
+    expect(preference.rate, 1);
+    for (final width in [320.0, 390.0, 900.0]) {
+      await tester.binding.setSurfaceSize(Size(width, 680));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(title).right, lessThan(tester.getRect(wheel).left));
+      expect(tester.takeException(), isNull);
+    }
+
+    await tester.sendEventToBinding(
+      PointerScrollEvent(
+        kind: PointerDeviceKind.mouse,
+        position: tester.getCenter(wheel),
+        scrollDelta: const Offset(0, 20),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('1.01'), findsOneWidget);
+    expect(preference.rate, 1.01);
+
+    await tester.fling(wheel, const Offset(-160, 0), 800);
+    await tester.pumpAndSettle();
+    expect(find.text('1.1'), findsOneWidget);
+    expect(preference.rate, 1.10);
+
+    await tester.fling(wheel, const Offset(300, 0), 800);
+    await tester.pumpAndSettle();
+    expect(find.text('0.9'), findsOneWidget);
+    expect(preference.rate, 0.90);
+
+    final restored = AlbumMovementSpeedPreference();
+    addTearDown(restored.dispose);
+    await restored.restore();
+    expect(restored.rate, 0.90);
   });
 
   testWidgets('Music settings embed a compact wheel that snaps and restores', (

@@ -33,6 +33,22 @@ void main() {
     },
   );
 
+  test('drift scales idle movement without changing its direction', () {
+    final controller = TransformationController();
+    addTearDown(controller.dispose);
+    final drift = CanvasDrift()..velocity = const Offset(12, 0);
+
+    drift.advance(Duration.zero, controller, enabled: true);
+    drift.advance(
+      const Duration(milliseconds: 50),
+      controller,
+      enabled: true,
+      movementRate: 1.1,
+    );
+    expect(controller.value.entry(0, 3), closeTo(0.66, 1e-9));
+    expect(controller.value.entry(1, 3), 0);
+  });
+
   test('layout state resets album placement without changing catalog', () {
     final layout = HomeAlbumLayoutState();
     final catalog = [

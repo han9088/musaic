@@ -1,5 +1,7 @@
 #include "desktop_wallpaper.h"
 
+#include <dwmapi.h>
+#include <hidusage.h>
 #include <flutter/method_result_functions.h>
 #include <flutter/standard_method_codec.h>
 #include <utility>
@@ -64,6 +66,38 @@ DesktopLayer FindDesktopLayer() {
   WorkerSearch search{shell_process};
   EnumWindows(FindClassicWorker, reinterpret_cast<LPARAM>(&search));
   return {search.worker, nullptr};
+}
+
+bool HasClass(HWND window, const wchar_t* name) {
+  wchar_t actual[64]{};
+  return GetClassNameW(window, actual, 64) && lstrcmpW(actual, name) == 0;
+}
+
+struct DesktopWindows {
+  HWND shell;
+  DWORD shell_pid;
+};
+
+BOOL CALLBACK CheckVisibleWindow(HWND window, LPARAM data) {
+  const auto& desktop = *reinterpret_cast<const DesktopWindows*>(data);
+  if (window == desktop.shell || !IsWindowVisible(window) || IsIconic(window))
+    return TRUE;
+  DWORD pid = 0;
+  GetWindowThreadProcessId(window, &pid);
+  if (pid == desktop.shell_pid &&
+      (HasClass(window, L"WorkerW") || HasClass(window, L"Shell_TrayWnd") ||
+       HasClass(window, L"Shell_SecondaryTrayWnd")))
+    return TRUE;
+  DWORD cloaked = 0;
+  RECT rect{};
+  if ((SUCCEEDED(DwmGetWindowAttribute(window, DWMWA_CLOAKED, &cloaked,
+                                       sizeof(cloaked))) &&
+       cloaked) ||
+      !GetWindowRect(window, &rect) || IsRectEmpty(&rect) ||
+      !MonitorFromRect(&rect, MONITOR_DEFAULTTONULL))
+    return TRUE;
+  // Abort enumeration as soon as a visible application window is found.
+  return FALSE;
 }
 
 }  // namespace
@@ -201,6 +235,11 @@ bool DesktopWallpaper::Show() {
   }
   ShowWindow(window_, SW_HIDE);
   ShowWindow(host_, SW_SHOWNOACTIVATE);
+  // The wallpaper receives copies of keyboard input without taking focus.
+  RAWINPUTDEVICE keyboard{HID_USAGE_PAGE_GENERIC, HID_USAGE_GENERIC_KEYBOARD,
+                          RIDEV_INPUTSINK, host_};
+  keyboard_registered_ =
+      RegisterRawInputDevices(&keyboard, 1, sizeof(keyboard)) != FALSE;
   controller_.ForceRedraw();
   return true;
 }
@@ -236,7 +275,71 @@ void DesktopWallpaper::RestoreWindow() {
   }
 }
 
+void DesktopWallpaper::HandleDesktopKey(HRAWINPUT input) {
+  const HWND front = GetForegroundWindow();
+  const HWND shell = GetShellWindow();
+  if (!front || !shell ||
+      (front != shell &&
+       !(HasClass(front, L"WorkerW") &&
+         FindWindowExW(front, nullptr, kDesktopIcons, nullptr)))) {
+    space_down_ = false;
+    return;
+  }
+  DWORD shell_pid = 0, front_pid = 0;
+  GetWindowThreadProcessId(shell, &shell_pid);
+  const DWORD thread = GetWindowThreadProcessId(front, &front_pid);
+  GUITHREADINFO gui{sizeof(GUITHREADINFO)};
+  if (front_pid != shell_pid || !GetGUIThreadInfo(thread, &gui) || gui.flags ||
+      (gui.hwndFocus && HasClass(gui.hwndFocus, L"Edit")))
+    return;
+  RAWINPUT raw{};
+  UINT size = sizeof(raw);
+  if (GetRawInputData(input, RID_INPUT, &raw, &size, sizeof(RAWINPUTHEADER)) ==
+          UINT(-1) ||
+      raw.header.dwType != RIM_TYPEKEYBOARD)
+    return;
+  const auto key = raw.data.keyboard.VKey;
+  const bool released = (raw.data.keyboard.Flags & RI_KEY_BREAK) != 0;
+  if (key == VK_SPACE) {
+    const bool held = space_down_;
+    space_down_ = !released;
+    if (held) return;
+  }
+  if (released || ((GetAsyncKeyState(VK_CONTROL) | GetAsyncKeyState(VK_MENU) |
+                    GetAsyncKeyState(VK_SHIFT) | GetAsyncKeyState(VK_LWIN) |
+                    GetAsyncKeyState(VK_RWIN)) &
+                   0x8000))
+    return;
+  const char* action;
+  switch (key) {
+    case VK_LEFT:
+      action = "left";
+      break;
+    case VK_RIGHT:
+      action = "right";
+      break;
+    case VK_UP:
+      action = "up";
+      break;
+    case VK_DOWN:
+      action = "down";
+      break;
+    case VK_SPACE:
+      action = "space";
+      break;
+    default:
+      return;
+  }
+  const DesktopWindows desktop{shell, shell_pid};
+  if (EnumWindows(CheckVisibleWindow, reinterpret_cast<LPARAM>(&desktop)) &&
+      front == GetForegroundWindow()) {
+    channel_.InvokeMethod("wallpaperKey",
+                          std::make_unique<flutter::EncodableValue>(action));
+  }
+}
+
 void DesktopWallpaper::CloseHost() {
+  space_down_ = false;
   if (const HWND host = std::exchange(host_, nullptr)) DestroyWindow(host);
 }
 
@@ -249,9 +352,21 @@ LRESULT CALLBACK DesktopWallpaper::HostProc(HWND window, UINT message,
   }
   auto* wallpaper = reinterpret_cast<DesktopWallpaper*>(
       GetWindowLongPtrW(window, GWLP_USERDATA));
+  if (wallpaper && message == WM_INPUT && wallpaper->host_ == window) {
+    wallpaper->HandleDesktopKey(reinterpret_cast<HRAWINPUT>(lparam));
+  }
   if (wallpaper && (message == WM_SHOWWINDOW || message == WM_DESTROY)) {
     // Keep the engine's visible-window state in sync with the wallpaper host.
-    wallpaper->controller_.HandleTopLevelWindowProc(window, message, wparam, lparam);
+    wallpaper->controller_.HandleTopLevelWindowProc(window, message, wparam,
+                                                    lparam);
+    if (message == WM_DESTROY && wallpaper->keyboard_registered_) {
+      RAWINPUTDEVICE keyboard{HID_USAGE_PAGE_GENERIC,
+                              HID_USAGE_GENERIC_KEYBOARD, RIDEV_REMOVE,
+                              nullptr};
+      RegisterRawInputDevices(&keyboard, 1, sizeof(keyboard));
+      wallpaper->keyboard_registered_ = false;
+      wallpaper->space_down_ = false;
+    }
     if (message == WM_DESTROY && wallpaper->host_ == window) {
       wallpaper->host_ = nullptr;
       wallpaper->AttachViewToWindow();

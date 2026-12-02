@@ -11,10 +11,10 @@ import '../music/playback/album_playback.dart';
 
 enum DesktopShortcut {
   playPause(PhysicalKeyboardKey.keyP),
-  seekBackward(PhysicalKeyboardKey.arrowLeft),
-  seekForward(PhysicalKeyboardKey.arrowRight),
-  previousTrack(PhysicalKeyboardKey.arrowUp),
-  nextTrack(PhysicalKeyboardKey.arrowDown),
+  seekBackward(PhysicalKeyboardKey.keyJ),
+  seekForward(PhysicalKeyboardKey.keyK),
+  previousTrack(PhysicalKeyboardKey.keyH),
+  nextTrack(PhysicalKeyboardKey.keyL),
   restoreWindow(PhysicalKeyboardKey.keyR),
   embedWindow(PhysicalKeyboardKey.keyE);
 
@@ -22,11 +22,12 @@ enum DesktopShortcut {
 
   final PhysicalKeyboardKey defaultKey;
 
-  HotKey get defaultBinding => binding(defaultKey, [
-    if (_isMac) HotKeyModifier.meta else HotKeyModifier.control,
-    HotKeyModifier.alt,
-    HotKeyModifier.shift,
-  ]);
+  HotKey get defaultBinding => binding(
+    defaultKey,
+    _isMac
+        ? const [HotKeyModifier.control, HotKeyModifier.meta]
+        : const [HotKeyModifier.alt, HotKeyModifier.shift],
+  );
 
   HotKey binding(PhysicalKeyboardKey key, List<HotKeyModifier> modifiers) =>
       HotKey(identifier: 'musaic.$name', key: key, modifiers: modifiers);

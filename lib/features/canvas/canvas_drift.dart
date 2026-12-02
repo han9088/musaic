@@ -21,12 +21,15 @@ class CanvasDrift {
     Duration elapsed,
     TransformationController transform, {
     required bool enabled,
+    double movementRate = 1,
   }) {
     final previous = lastTick;
     lastTick = elapsed;
     if (previous == null || !enabled) return;
 
-    final dt = ((elapsed - previous).inMicroseconds / 1000000).clamp(0.0, 0.05);
+    final dt =
+        ((elapsed - previous).inMicroseconds / 1000000).clamp(0.0, 0.05) *
+        movementRate;
     final speed = velocity.distance;
     const decay = 2.2;
     final attenuation = math.exp(-decay * dt);

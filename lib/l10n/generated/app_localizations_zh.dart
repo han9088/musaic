@@ -118,6 +118,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get desktopShortcutsPlayback => '播放控制';
 
   @override
+  String get desktopWallpaperKeys => '设置为壁纸后，桌面上没有应用窗口时，用方向键选择专辑，按空格播放或暂停。';
+
+  @override
+  String get desktopWallpaperKeysMac =>
+      '设为壁纸后，桌面上没有应用窗口时，可用方向键选择专辑，按空格播放或暂停。在访达桌面使用时，请允许 Musaic 进行输入监控。';
+
+  @override
   String get desktopShortcutsWindow => '窗口控制';
 
   @override
@@ -263,6 +270,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsSupport => '支持';
+
+  @override
+  String get settingsPluginDeveloperDocs => '插件开发文档';
 
   @override
   String get settingsRateApp => '为Musaic评分';
@@ -435,6 +445,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsAlbums => '专辑';
 
   @override
+  String get settingsPerspective => '透视';
+
+  @override
+  String get settingsSensorPerspective => '传感器跟随';
+
+  @override
+  String get settingsStaticPerspective => '静态透视';
+
+  @override
+  String get settingsStaticPerspectiveDescription => '画布边缘会显示阴影';
+
+  @override
   String get settingsCanvasPerspective => '画布透视';
 
   @override
@@ -451,6 +473,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsAnimatedCovers => '动态封面';
+
+  @override
+  String get settingsAlbumMovementSpeed => '专辑移动速率';
 
   @override
   String get settingsScreensaver => '息屏显示';

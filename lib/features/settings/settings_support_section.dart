@@ -222,6 +222,9 @@ class _SettingsSupportSectionState extends State<SettingsSupportSection> {
           l10n.settingsContactUs,
           _showContactDialog,
         ),
+        _action(PhosphorIcons.code, l10n.settingsPluginDeveloperDocs, () {
+          // shortcut: Open the documentation once the site goes live.
+        }),
       ],
     );
   }

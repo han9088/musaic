@@ -5,12 +5,12 @@ import 'package:musaic/ui/bottom_sheet/widgets/bottom_sheet_host.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-Widget _host({required int mode}) {
+Widget _host({required int mode, double sheetTopY = 400}) {
   return MaterialApp(
     home: BottomSheetHost(
       hostLayoutMode: ValueNotifier(mode),
       progress: ValueNotifier(1),
-      sheetTopY: ValueNotifier(400),
+      sheetTopY: ValueNotifier(sheetTopY),
       pushProgressOpenY: ValueNotifier(400),
       pushSheetHeight: ValueNotifier(400),
       topInset: 50,
@@ -32,6 +32,29 @@ int _transformAncestorCount(WidgetTester tester, Finder finder) {
 }
 
 void main() {
+  testWidgets('closing a push sheet restores the native window outline', (
+    tester,
+  ) async {
+    for (final top in [800.0, 400.0, 798.0, 800.0]) {
+      await tester.pumpWidget(
+        _host(mode: HostLayoutMode.pushBottom, sheetTopY: top),
+      );
+      final clip = tester.widget<ClipRRect>(
+        find.ancestor(
+          of: find.byKey(const Key('host-content')),
+          matching: find.byType(ClipRRect),
+        ),
+      );
+      final radius = (clip.borderRadius as BorderRadius).bottomLeft.x;
+      if (top == 798) {
+        expect(radius, inExclusiveRange(0, kBottomSheetCornerRadius));
+      } else {
+        expect(radius, top == 800 ? 0 : kBottomSheetCornerRadius);
+      }
+      expect((clip.borderRadius as BorderRadius).bottomRight.x, radius);
+    }
+  });
+
   testWidgets('presentation clips the transformed host edge', (tester) async {
     await tester.pumpWidget(_host(mode: HostLayoutMode.presentation));
 

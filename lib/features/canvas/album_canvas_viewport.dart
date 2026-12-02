@@ -17,6 +17,7 @@ import '../artwork/presentation/custom_artwork_menu.dart';
 import '../artwork/presentation/custom_artwork_scope.dart';
 import '../artwork/presentation/directory_artwork.dart';
 import '../artwork/presentation/xerox_palette.dart';
+import '../desktop_wallpaper/desktop_wallpaper.dart';
 import '../music/catalog/album_catalog_mapper.dart';
 import '../music/catalog/album_track_list.dart';
 import '../music/playback/album_playback.dart';
@@ -38,6 +39,12 @@ import 'home_album_layout_state.dart';
 import 'portrait_tilt.dart';
 import 'selected_album.dart';
 
+typedef _CoverLift = ({
+  AnimationController controller,
+  Animation<double> scale,
+  Animation<Offset> slide,
+});
+
 /// 封装或定义专辑画布视口相关类型与行为，负责专辑墙无限画布的布局、视口与交互状态。
 class AlbumCanvasViewport extends StatefulWidget {
   const AlbumCanvasViewport({
@@ -50,6 +57,7 @@ class AlbumCanvasViewport extends StatefulWidget {
     required this.xerox,
     required this.interactionBlocked,
     this.sourceEntering = false,
+    this.wallpaperKeys,
     required this.onViewportSizeChanged,
     required this.onTileSelected,
     required this.animateSourceTile,
@@ -57,6 +65,7 @@ class AlbumCanvasViewport extends StatefulWidget {
     this.artworkFamilyOf,
     this.tileMotionEnabled = false,
     this.perspective = Offset.zero,
+    this.sensorEnabled = true,
     this.curvedWall,
     this.onViewportSettled,
   });
@@ -73,8 +82,10 @@ class AlbumCanvasViewport extends StatefulWidget {
   final bool xerox;
   final bool interactionBlocked;
   final bool sourceEntering;
+  final Stream<WallpaperKey>? wallpaperKeys;
   final bool tileMotionEnabled;
   final Offset perspective;
+  final bool sensorEnabled;
   final CurvedWallController? curvedWall;
   final ValueChanged<Size> onViewportSizeChanged;
   final VoidCallback? onViewportSettled;
@@ -116,10 +127,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
     familyOf: (album) => widget.artworkFamilyOf?.call(album),
     isProtected: (cell) =>
         cell == widget.layout.selectedAlbum ||
-        (_lifts.isNotEmpty &&
-            _lifts.containsKey(
-              _albumKey(widget.layout.albumAt(cell.$1, cell.$2, widget.albums)),
-            )),
+        (_lifts.isNotEmpty && _lifts.containsKey(_cellLiftKey(cell))),
     borrowCover: _borrowMotionCover,
     isCurrent: () =>
         _motionAllowed && _motionGridGeneration == widget.layout.gridGeneration,
@@ -127,20 +135,99 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
         widget.layout.setMotionAlbum(cell, album, widget.albums),
   );
 
-  final _lifts =
-      <Object, ({AnimationController controller, Animation<double> scale})>{};
+  final _lifts = <Object, _CoverLift>{};
+  StreamSubscription<WallpaperKey>? _wallpaperKeys;
+  Offset _liftDirection = Offset.zero;
   Object? _liftedAlbum;
   ({Object album, AnimationController lift})? _returningCurvedCover;
 
   Object _albumKey(Map<String, dynamic> album) =>
       (album['id'] as String?) ?? (album['asset'], album['title']);
 
+  Object _cellLiftKey(AlbumGridCell cell) => widget.wallpaperKeys != null
+      ? cell
+      : _albumKey(widget.layout.albumAt(cell.$1, cell.$2, widget.albums));
+
+  void _handleWallpaperKey(WallpaperKey key) {
+    if (widget.interactionBlocked ||
+        widget.albums.isEmpty ||
+        _motionViewport.isEmpty) {
+      return;
+    }
+    final viewportCenter = _motionViewport.center(Offset.zero);
+    final scene = widget.transform.toScene(viewportCenter);
+    final current =
+        widget.layout.selectedAlbum ??
+        (
+          (scene.dy / albumGridExtent).floor(),
+          (scene.dx / albumGridExtent).floor(),
+        );
+    final (dr, dc) = switch (key) {
+      WallpaperKey.left => (0, -1),
+      WallpaperKey.right => (0, 1),
+      WallpaperKey.up => (-1, 0),
+      WallpaperKey.down => (1, 0),
+      WallpaperKey.space => (0, 0),
+    };
+    final cell = (current.$1 + dr, current.$2 + dc);
+    if (dr != 0 || dc != 0) {
+      _liftDirection = Offset(dc * 0.06, dr * 0.06 - 0.035);
+    }
+    widget.onTileSelected(cell.$1, cell.$2);
+    _revealWallpaperCell(cell);
+    if (key == WallpaperKey.space) {
+      final album = widget.layout.albumAt(cell.$1, cell.$2, widget.albums);
+      widget.playback.toggle(
+        album['asset'] as String,
+        album['title'] as String,
+        artist: album['artist'] as String?,
+      );
+    }
+  }
+
+  void _revealWallpaperCell(AlbumGridCell cell) {
+    final transform = widget.transform;
+    final projection = _tiltProjection;
+    final rect = albumGridRect(cell);
+    // Include the lifted edge and slide when keeping a cover in view.
+    final raised = rect.inflate(albumGridExtent * .15);
+    final matrix = projection == null
+        ? transform.value
+        : projection.multiplied(transform.value);
+    final bounds = MatrixUtils.transformRect(matrix, raised);
+    final viewport = Offset.zero & _motionViewport;
+    widget.interaction.cancelFocus();
+    if (viewport.intersect(bounds) == bounds) return;
+
+    // Pan only far enough to reveal the neighbor. Center on a tilted plane,
+    // where a screen-space translation would have a different perspective.
+    var destination = viewport.center;
+    if (projection == null &&
+        bounds.width < viewport.width &&
+        bounds.height < viewport.height) {
+      destination = Offset(
+        bounds.center.dx.clamp(
+          bounds.width / 2,
+          viewport.width - bounds.width / 2,
+        ),
+        bounds.center.dy.clamp(
+          bounds.height / 2,
+          viewport.height - bounds.height / 2,
+        ),
+      );
+    }
+    widget.interaction.centerOn(
+      rect.center,
+      destination,
+      transform,
+      animate: !MediaQuery.disableAnimationsOf(context),
+    );
+  }
+
   Object? get _selectedAlbumKey {
     final selected = widget.layout.selectedAlbum;
     if (selected == null || widget.albums.isEmpty) return null;
-    return _albumKey(
-      widget.layout.albumAt(selected.$1, selected.$2, widget.albums),
-    );
+    return _cellLiftKey(selected);
   }
 
   void _syncLift() {
@@ -186,6 +273,10 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
       );
       return (
         controller: controller,
+        slide: Tween<Offset>(
+          begin: Offset.zero,
+          end: widget.wallpaperKeys == null ? Offset.zero : _liftDirection,
+        ).animate(controller),
         scale: controller.drive(
           Tween<double>(begin: 1, end: albumGridLiftScale),
         ),
@@ -221,6 +312,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
   @override
   void initState() {
     super.initState();
+    _wallpaperKeys = widget.wallpaperKeys?.listen(_handleWallpaperKey);
     _motionGridGeneration = widget.layout.gridGeneration;
     _motionColorOrganized = widget.layout.colorOrganized;
     _appResumed = switch (WidgetsBinding.instance.lifecycleState) {
@@ -262,6 +354,10 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
   @override
   void didUpdateWidget(covariant AlbumCanvasViewport oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.wallpaperKeys != widget.wallpaperKeys) {
+      _wallpaperKeys?.cancel();
+      _wallpaperKeys = widget.wallpaperKeys?.listen(_handleWallpaperKey);
+    }
     if (oldWidget.curvedWall != widget.curvedWall) {
       oldWidget.curvedWall?.active.removeListener(_syncTileMotion);
       widget.curvedWall?.active.addListener(_syncTileMotion);
@@ -308,6 +404,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
 
   @override
   void dispose() {
+    _wallpaperKeys?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     customArtworkMenuVisible.removeListener(_syncTileMotion);
     widget.transform.removeListener(_syncTileMotion);
@@ -647,6 +744,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
     int row,
     int column,
     Animation<double> scale, {
+    required Animation<Offset> slide,
     required bool acceptsInput,
   }) => Positioned(
     key: ValueKey(('selected', (row, column))),
@@ -656,7 +754,12 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
     height: albumGridExtent,
     child: IgnorePointer(
       ignoring: !acceptsInput,
-      child: _selectedCover(row, column, scale),
+      child: widget.wallpaperKeys == null
+          ? _selectedCover(row, column, scale)
+          : SlideTransition(
+              position: slide,
+              child: _selectedCover(row, column, scale),
+            ),
     ),
   );
 
@@ -719,6 +822,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
           child: canvas,
           builder: (_, child) => PortraitTilt(
             baseAngle: widget.perspective,
+            sensorEnabled: widget.sensorEnabled,
             paused: menuVisible || wall?.active.value == true,
             onProjection: (projection) {
               _tiltProjection = projection;
@@ -890,12 +994,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
                                 column++
                               ) {
                                 if ((row, column) == popup) continue;
-                                final album = widget.layout.albumAt(
-                                  row,
-                                  column,
-                                  widget.albums,
-                                );
-                                final key = _albumKey(album);
+                                final key = _cellLiftKey((row, column));
                                 final lift = _lifts[key];
                                 if (lift == null) continue;
                                 final isSelected = key == _liftedAlbum;
@@ -910,6 +1009,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
                                         row,
                                         column,
                                         lift.scale,
+                                        slide: lift.slide,
                                         acceptsInput: acceptsInput,
                                       ),
                                     );

@@ -16,6 +16,21 @@ void main() {
     expect(motion.tilt, 0);
   });
 
+  test('movement rate scales scrolling, dragging and release velocity', () {
+    final motion = CoverFlowMotion(position: 0, tilt: 0, movementRate: 1.1);
+    const stride = 112.0;
+
+    motion.scroll(100, Duration.zero, stride);
+    expect(motion.position, closeTo(1.1, 1e-9));
+    motion.endScroll();
+
+    motion.startDrag(Duration.zero);
+    motion.updateDrag(-100, const Duration(milliseconds: 100), stride);
+    expect(motion.position, closeTo(2.2, 1e-9));
+    motion.endDrag(-1000, stride);
+    expect(motion.velocity, closeTo(11 * (0.65 * 0.65 + 0.35), 1e-9));
+  });
+
   test('short swipe detection remains direction and cadence sensitive', () {
     final motion = CoverFlowMotion(position: 0, tilt: 0);
     motion.dragDistance = 30;

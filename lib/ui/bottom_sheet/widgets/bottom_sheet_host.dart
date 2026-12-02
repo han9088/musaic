@@ -136,13 +136,12 @@ class BottomSheetHost extends StatelessWidget {
       pushProgress,
       targetInset: layout.push.hostHorizontalInset,
     );
-    // 圆角保持固定值，不随进度插值，确保完全展开时与弹层圆角一致。
-    // 裁剪必须位于变换内部，否则宿主移动时圆角仍停留在屏幕边缘，
-    // 展开后视觉上会出现方角。
+    // Only round the exposed edge as the sheet pushes the host away from
+    // the window. At rest the native window supplies its own outline.
     final corners = getPushHostCornerRadiusStyle(
       1,
       pushDirectionJs,
-      maxRadius: layout.presentation.cornerRadius,
+      maxRadius: hostOffset.abs().clamp(0.0, layout.presentation.cornerRadius),
     );
     final alignment = pushDirectionJs == PushDirectionJs.top
         ? Alignment.topCenter

@@ -39,6 +39,7 @@ import '../../services/music/apple_music_provider.dart';
 import '../../services/music/audius_music_provider.dart';
 import '../../services/music/music_models.dart';
 import '../../services/music/music_source_controller.dart';
+import '../../storage/settings/album_movement_speed_preference.dart';
 import '../../storage/settings/app_language_preference.dart';
 import '../../storage/settings/animated_covers_preference.dart';
 import '../../storage/settings/developer_options_preference.dart';
@@ -76,8 +77,8 @@ class HomeSheet extends StatefulWidget {
     this.onClearCache,
     this.screensaverDelay,
     this.animatedCovers,
+    this.albumMovementSpeed,
     this.canvasPerspective,
-    this.onCanvasPerspectiveChanged,
     this.curvedWall,
     this.xeroxEnabled,
     this.onXeroxChanged,
@@ -109,8 +110,8 @@ class HomeSheet extends StatefulWidget {
   final Future<void> Function(Set<CacheKind>)? onClearCache;
   final ScreensaverDelayPreference? screensaverDelay;
   final AnimatedCoversPreference? animatedCovers;
-  final ReadonlySignal<Offset>? canvasPerspective;
-  final ValueChanged<Offset>? onCanvasPerspectiveChanged;
+  final AlbumMovementSpeedPreference? albumMovementSpeed;
+  final CanvasPerspectiveSetting? canvasPerspective;
   final CurvedWallController? curvedWall;
   final ValueListenable<bool>? xeroxEnabled;
   final FutureOr<void> Function(bool enabled)? onXeroxChanged;
@@ -350,7 +351,7 @@ class _HomeSheetState extends State<HomeSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (widget.animatedCovers != null ||
-                widget.canvasPerspective != null ||
+                widget.albumMovementSpeed != null ||
                 widget.manualRotation != null ||
                 (widget.colorIndex != null &&
                     widget.colorOrganizeEnabled != null &&
@@ -360,12 +361,8 @@ class _HomeSheetState extends State<HomeSheet> {
               ),
             if (widget.animatedCovers case final preference?)
               AnimatedCoversSetting(preference: preference),
-            if ((widget.canvasPerspective, widget.onCanvasPerspectiveChanged)
-                case (final perspective?, final onChanged?))
-              CanvasPerspectiveSetting(
-                angle: perspective,
-                onChanged: onChanged,
-              ),
+            if (widget.albumMovementSpeed case final preference?)
+              AlbumMovementSpeedSetting(preference: preference),
             if ((
                   widget.colorIndex,
                   widget.colorOrganizeEnabled,
@@ -381,6 +378,7 @@ class _HomeSheetState extends State<HomeSheet> {
               ),
             if (widget.manualRotation case final rotation?)
               LayoutSwitchSetting(preference: rotation),
+            ?widget.canvasPerspective,
             if (widget.screensaverDelay case final delay?)
               ScreensaverSettings(screensaverDelay: delay),
           ],

@@ -65,6 +65,18 @@ class _DesktopShortcutsSettingsState extends State<DesktopShortcutsSettings> {
             SettingsSectionHeading(l10n.desktopShortcutsWindow),
             row(DesktopShortcut.restoreWindow, l10n.desktopWallpaperRestore),
             row(DesktopShortcut.embedWindow, l10n.desktopWallpaperSet),
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: settingsContentInset,
+                vertical: 8,
+              ),
+              child: Text(
+                defaultTargetPlatform == TargetPlatform.macOS
+                    ? l10n.desktopWallpaperKeysMac
+                    : l10n.desktopWallpaperKeys,
+                style: const TextStyle(color: Colors.white60),
+              ),
+            ),
             if (loaded && shortcuts.isRegistered(DesktopShortcut.restoreWindow))
               Padding(
                 padding: const EdgeInsets.fromLTRB(

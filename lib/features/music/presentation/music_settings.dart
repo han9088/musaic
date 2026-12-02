@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:signals_flutter/signals_flutter.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
+import '../../../storage/settings/album_movement_speed_preference.dart';
 import '../../../storage/settings/animated_covers_preference.dart';
 import '../../../storage/settings/screensaver_delay_preference.dart';
 import '../../../ui/theme/app_theme.dart';
@@ -24,6 +25,59 @@ class AnimatedCoversSetting extends StatelessWidget {
       onChanged: preference.setEnabled,
     ),
   );
+}
+
+class AlbumMovementSpeedSetting extends StatelessWidget {
+  const AlbumMovementSpeedSetting({super.key, required this.preference});
+
+  static const _minPercent = AlbumMovementSpeedPreference.minPercent;
+  static final _labels = [
+    for (
+      var percent = _minPercent;
+      percent <= AlbumMovementSpeedPreference.maxPercent;
+      percent++
+    )
+      (percent / 100).toStringAsFixed(percent % 10 == 0 ? 1 : 2),
+  ];
+
+  final AlbumMovementSpeedPreference preference;
+
+  @override
+  Widget build(BuildContext context) {
+    final title = AppLocalizations.of(context).settingsAlbumMovementSpeed;
+    final theme = Theme.of(context);
+    final foreground =
+        theme.listTileTheme.textColor ?? theme.colorScheme.onSurface;
+
+    return LayoutBuilder(
+      builder: (context, constraints) => ListTile(
+        title: Text(title),
+        trailing: SizedBox(
+          width: math.min(
+            136,
+            math.max(0, constraints.maxWidth - settingsItemPadding.horizontal) *
+                0.40,
+          ),
+          child: SignalBuilder(
+            builder: (context) => HorizontalSelectionWheel(
+              labels: _labels,
+              selectedIndex: preference.percent - _minPercent,
+              onSettled: (index) =>
+                  unawaited(preference.select(_minPercent + index)),
+              semanticLabel: title,
+              semanticValue: (index) => _labels[index],
+              showTickMarks: true,
+              textStyle: theme.textTheme.bodyMedium!.copyWith(
+                color: foreground,
+                fontWeight: FontWeight.w600,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class ScreensaverSettings extends StatelessWidget {

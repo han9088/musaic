@@ -1,12 +1,227 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:musaic/features/canvas/canvas_perspective_shadow.dart';
 import 'package:musaic/features/canvas/portrait_tilt.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 
 void main() {
+  testWidgets('static perspective shades the full rim by local depth', (
+    tester,
+  ) async {
+    const width = 240;
+    const height = 360;
+    const rasterScale = 3;
+    tester.view.physicalSize = const Size(240, 360);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final viewport = GlobalKey();
+    final events = StreamController<AccelerometerEvent>.broadcast();
+    addTearDown(events.close);
+
+    Future<ByteData> sample(Offset angle, {bool sensorEnabled = false}) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: RepaintBoundary(
+            key: viewport,
+            child: PortraitTilt(
+              baseAngle: angle,
+              sensorEnabled: sensorEnabled,
+              events: events.stream,
+              child: const OverflowBox(
+                minWidth: 480,
+                maxWidth: 480,
+                minHeight: 720,
+                maxHeight: 720,
+                child: ColoredBox(color: Colors.white),
+              ),
+            ),
+          ),
+        ),
+      );
+      return (await tester.runAsync(() async {
+        final boundary =
+            viewport.currentContext!.findRenderObject()!
+                as RenderRepaintBoundary;
+        final image = await boundary.toImage(
+          pixelRatio: rasterScale.toDouble(),
+        );
+        try {
+          return await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+        } finally {
+          image.dispose();
+        }
+      }))!;
+    }
+
+    // Compare a logical pixel's coverage at phone resolution.
+    int light(ByteData pixels, int x, int y) {
+      var total = 0;
+      for (var row = 0; row < rasterScale; row++) {
+        final start = ((y * rasterScale + row) * width + x) * rasterScale;
+        for (var column = 0; column < rasterScale; column++) {
+          total += pixels.getUint8((start + column) * 4);
+        }
+      }
+      return (total / (rasterScale * rasterScale)).round();
+    }
+
+    // Measure visible width from a chosen boundary inward on the white plane.
+    int reach(
+      ByteData pixels,
+      int x,
+      int y,
+      int dx,
+      int dy, {
+      int lightness = 253,
+    }) {
+      var distance = 0;
+      while (distance < width ~/ 2 &&
+          light(pixels, x + distance * dx, y + distance * dy) < lightness) {
+        distance++;
+      }
+      return distance;
+    }
+
+    final flat = await sample(Offset.zero);
+    final flatWidth = reach(flat, 0, height ~/ 2, 1, 0);
+    expect(flatWidth, inInclusiveRange(22, 26));
+    expect(reach(flat, width - 1, height ~/ 2, -1, 0), flatWidth);
+    expect(reach(flat, width ~/ 2, 0, 0, 1), closeTo(flatWidth, 1));
+    expect(reach(flat, width ~/ 2, height - 1, 0, -1), closeTo(flatWidth, 1));
+    final rim = light(flat, 0, height ~/ 2);
+    expect(rim, inInclusiveRange(33, 41));
+    // The lit opening is convex through each bend. Separate circular corner
+    // spots leave a darker patch halfway between these two edge samples.
+    for (final (x, y, dx, dy) in [
+      (0, 0, 1, 1),
+      (width - 1, 0, -1, 1),
+      (0, height - 1, 1, -1),
+      (width - 1, height - 1, -1, -1),
+    ]) {
+      int corner(int u, int v) => light(flat, x + dx * u, y + dy * v);
+      expect(
+        corner(22, 22),
+        greaterThan(math.max(corner(8, 36), corner(36, 8))),
+      );
+      expect(corner(12, 16), greaterThan(corner(4, 4)));
+      expect(corner(12, 16), closeTo(corner(16, 12), 2));
+      expect(corner(12, 16), lessThan(corner(24, 24)));
+      expect(corner(50, 50), 255);
+      // Follow one circular contour from the horizontal tangent through
+      // its 45-degree point to the vertical tangent.
+      final radius = dy > 0 ? 24 : 27;
+      final tangent = corner(4 + radius, 4);
+      for (final degrees in [22.5, 44.0, 46.0, 67.5, 90.0]) {
+        final angle = degrees * math.pi / 180;
+        final u = 4 + (radius * (1 - math.sin(angle))).round();
+        final v = 4 + (radius * (1 - math.cos(angle))).round();
+        expect(corner(u, v), closeTo(tangent, 11), reason: '$x,$y at $degrees');
+      }
+    }
+    for (final (x, dx) in [(0, 1), (width - 1, -1)]) {
+      final upper = reach(flat, x, 0, dx, 1, lightness: 128);
+      final lower = reach(flat, x, height - 1, dx, -1, lightness: 128);
+      expect(lower, greaterThanOrEqualTo(upper + 2));
+    }
+    expect(light(flat, width ~/ 2, height ~/ 2), 255);
+
+    final left = await sample(const Offset(0, .45));
+    final farWidth = reach(left, 0, height ~/ 2, 1, 0);
+    final nearWidth = reach(left, width - 1, height ~/ 2, -1, 0);
+    expect(farWidth, greaterThan(flatWidth * 1.65));
+    expect(nearWidth, inInclusiveRange(1, flatWidth - 1));
+    expect(light(left, 5, height ~/ 2), lessThan(65));
+    expect(light(left, width - 6, height ~/ 2), greaterThan(140));
+    // The first logical pixel includes more of the falloff on the narrow side.
+    expect(light(left, 0, height ~/ 2), closeTo(rim, 6));
+    expect(light(left, width - 1, height ~/ 2), closeTo(rim, 11));
+    final right = await sample(const Offset(0, -.45));
+    expect(reach(right, width - 1, height ~/ 2, -1, 0), closeTo(farWidth, 1));
+    expect(reach(right, 0, height ~/ 2, 1, 0), closeTo(nearWidth, 1));
+
+    // On a diagonal even a single edge has a changing depth along its length.
+    final diagonal = await sample(const Offset(-.28, -.37));
+    // Stay clear of the side bands when measuring the top edge inward.
+    final xs = [width ~/ 4, width ~/ 2, 3 * width ~/ 4];
+    final widths = [for (final x in xs) reach(diagonal, x, 0, 0, 1)];
+    expect(widths[0], lessThan(widths[1]));
+    expect(widths[1], lessThan(widths[2]));
+    expect(light(diagonal, xs[1], 0), closeTo(rim, 5));
+    // A few pixels inside every straight side there must still be a visible
+    // bridge between corners, even when the recessed corner changes sides.
+    for (final pixels in [
+      flat,
+      left,
+      right,
+      diagonal,
+      await sample(const Offset(.28, .37)),
+    ]) {
+      for (final fraction in [.25, .5, .75]) {
+        final x = (width * fraction).round();
+        final y = (height * fraction).round();
+        for (final (edge, inside) in [
+          (light(pixels, x, 0), light(pixels, x, 2)),
+          (light(pixels, x, height - 1), light(pixels, x, height - 3)),
+          (light(pixels, 0, y), light(pixels, 2, y)),
+          (light(pixels, width - 1, y), light(pixels, width - 3, y)),
+        ]) {
+          expect(edge, lessThan(49));
+          expect(inside, inInclusiveRange(edge, 102));
+        }
+      }
+    }
+    // All four corners share the same peak, including the raised corner.
+    for (final (x, y, dx, dy) in [
+      (0, 0, 1, 1),
+      (width - 1, 0, -1, 1),
+      (0, height - 1, 1, -1),
+      (width - 1, height - 1, -1, -1),
+    ]) {
+      expect(light(diagonal, x + dx, y), closeTo(255 - 245, 6));
+      expect(light(diagonal, x, y + dy), closeTo(255 - 245, 6));
+    }
+    expect(light(diagonal, width ~/ 2, height ~/ 2), 255);
+    // The recessed corner casts farther into the canvas than the raised one.
+    expect(light(diagonal, width - 25, 24), lessThan(155));
+    expect(light(diagonal, 24, height - 25), greaterThan(245));
+
+    // Repainting the canvas transform must reuse the static shadow picture.
+    final shadow = tester.renderObject<RenderCustomPaint>(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is CustomPaint &&
+            widget.painter is CanvasPerspectiveShadowPainter,
+      ),
+    );
+    final boundary = shadow.parent! as RenderRepaintBoundary;
+    final picture = (boundary.debugLayer!.firstChild! as PictureLayer).picture;
+    expect(picture, isNotNull);
+    final plane = tester.renderObject<RenderTransform>(
+      find.byKey(const ValueKey('portrait-sensor-plane')),
+    );
+    for (var frame = 0; frame < 60; frame++) {
+      plane.markNeedsPaint();
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(
+        (boundary.debugLayer!.firstChild! as PictureLayer).picture,
+        same(picture),
+      );
+    }
+
+    final sensor = await sample(Offset.zero, sensorEnabled: true);
+    for (final (x, y) in [(0, 0), (0, height ~/ 2), (width - 1, height - 1)]) {
+      expect(light(sensor, x, y), 255);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   test('overscanned album plane covers every screen corner at every tilt', () {
     for (final size in [
       const Size(390, 844),
@@ -67,7 +282,9 @@ void main() {
     for (final x in [-5.0, 0.0, 5.0]) {
       for (final z in [-5.0, 0.0, 5.0]) {
         final motion = PortraitTiltMotion();
-        expect(motion.update(0, 9.81, 0), Offset.zero);
+        for (var i = 0; i < 4; i++) {
+          expect(motion.update(0, 9.81, 0), Offset.zero);
+        }
         final y = math.sqrt(9.81 * 9.81 - x * x - z * z);
         var angle = Offset.zero;
         for (var i = 0; i < 40; i++) {
@@ -89,7 +306,9 @@ void main() {
 
   test('calibrates flat devices, rejects shakes and recalibrates', () {
     final motion = PortraitTiltMotion();
-    expect(motion.update(0, 0, 9.81), Offset.zero);
+    for (var i = 0; i < 4; i++) {
+      expect(motion.update(0, 0, 9.81), Offset.zero);
+    }
     final angle = motion.update(0, 4, 8.96)!;
     expect(angle.dx, greaterThan(0));
     expect(motion.update(double.nan, 0, 0), isNull);
@@ -97,6 +316,37 @@ void main() {
     expect(motion.update(30, 30, 30), isNull);
     motion.reset();
     expect(motion.update(0, 4, 8.96), Offset.zero);
+  });
+
+  test('keeps following when the device is already moving on return', () {
+    final motion = PortraitTiltMotion();
+    Offset angle = Offset.zero;
+    for (var degree = 0; degree <= 100; degree += 4) {
+      final radians = degree * math.pi / 180;
+      angle = motion.update(
+        0,
+        9.81 * math.cos(radians),
+        9.81 * math.sin(radians),
+      )!;
+    }
+    expect(angle.distance, greaterThan(.03));
+    final settled = 100 * math.pi / 180;
+    for (var i = 0; i < 30; i++) {
+      angle = motion.update(
+        0,
+        9.81 * math.cos(settled),
+        9.81 * math.sin(settled),
+      )!;
+    }
+    expect(
+      angle,
+      Offset.zero,
+      reason: 'a long return must not anchor mid-turn',
+    );
+    for (var i = 0; i < 30; i++) {
+      angle = motion.update(0, 9.81, 0)!;
+    }
+    expect(angle.distance, greaterThan(.1));
   });
 
   testWidgets('a held tilt stays still through tiny sensor fluctuations', (
@@ -135,7 +385,9 @@ void main() {
         .transform
         .entry(2, 1);
 
-    await sample(60);
+    for (var i = 0; i < 4; i++) {
+      await sample(60);
+    }
     for (var i = 0; i < 60; i++) {
       await sample(74);
     }
@@ -193,8 +445,10 @@ void main() {
             find.byKey(const ValueKey('portrait-sensor-plane')),
           )
           .transform;
-      sample(0, 9.81, 0);
-      await tester.pump();
+      for (var i = 0; i < 4; i++) {
+        sample(0, 9.81, 0);
+        await tester.pump(const Duration(milliseconds: 32));
+      }
       for (var i = 0; i < 12; i++) {
         sample(4, 8, 4);
         await tester.pump(const Duration(milliseconds: 32));

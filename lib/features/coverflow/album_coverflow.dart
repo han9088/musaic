@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import '../artwork/artwork_renderer.dart';
 import '../artwork/model/artwork_identity.dart';
 import '../artwork/presentation/custom_artwork_menu.dart';
+import '../desktop_wallpaper/desktop_wallpaper.dart';
 import 'camera/coverflow_camera_intro.dart';
 import 'coverflow_flip_card.dart';
 import 'coverflow_input.dart';
@@ -30,13 +31,17 @@ class AlbumCoverFlow extends StatefulWidget {
     this.playback,
     this.xerox = false,
     this.initialPosition = 0,
+    this.movementRate = 1,
+    this.wallpaperKeys,
     this.initialTilt = 0,
     this.onMotionChanged,
     this.wrapArtwork,
     this.retainedLandscapeViewport,
   });
 
+  final Stream<WallpaperKey>? wallpaperKeys;
   final double initialPosition;
+  final double movementRate;
   final double initialTilt;
   final void Function(double position, double tilt)? onMotionChanged;
   final Size? retainedLandscapeViewport;
@@ -60,6 +65,7 @@ class _AlbumCoverFlowState extends State<AlbumCoverFlow>
   late final AnimationController _flip;
   late final AlbumHaptics _haptics;
   late final CoverFlowMotion _motion;
+  StreamSubscription<WallpaperKey>? _wallpaperKeys;
   Size? _flipViewport;
   bool _flipCanStart = false;
   bool _flipDragging = false;
@@ -73,9 +79,11 @@ class _AlbumCoverFlowState extends State<AlbumCoverFlow>
   @override
   void initState() {
     super.initState();
+    _wallpaperKeys = widget.wallpaperKeys?.listen(_handleWallpaperKey);
     _motion = CoverFlowMotion(
       position: widget.initialPosition,
       tilt: widget.initialTilt,
+      movementRate: widget.movementRate,
     );
     _hapticIndex = _motion.position.round();
     _ticker = createTicker(_tick);
@@ -104,6 +112,40 @@ class _AlbumCoverFlowState extends State<AlbumCoverFlow>
       _syncFlipState();
     }
     _flipViewport = viewport;
+  }
+
+  @override
+  void didUpdateWidget(covariant AlbumCoverFlow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _motion.movementRate = widget.movementRate;
+    if (oldWidget.wallpaperKeys != widget.wallpaperKeys) {
+      _wallpaperKeys?.cancel();
+      _wallpaperKeys = widget.wallpaperKeys?.listen(_handleWallpaperKey);
+      if (widget.wallpaperKeys != null) {
+        _motion.cancelDrag();
+        _flipDragging = false;
+        _flipTarget = 0;
+        _flip.reset();
+      }
+    }
+  }
+
+  void _handleWallpaperKey(WallpaperKey key) {
+    if (widget.albums.isEmpty || _flipEngaged) return;
+    final target = (_motion.target ?? _motion.position).round();
+    switch (key) {
+      case WallpaperKey.left || WallpaperKey.up:
+        _settle(target - 1.0);
+      case WallpaperKey.right || WallpaperKey.down:
+        _settle(target + 1.0);
+      case WallpaperKey.space:
+        final album = widget.albums[target % widget.albums.length];
+        widget.playback?.toggle(
+          album['asset'] as String,
+          album['title'] as String,
+          artist: album['artist'] as String?,
+        );
+    }
   }
 
   void _startFlip(DragStartDetails details) {
@@ -228,6 +270,7 @@ class _AlbumCoverFlowState extends State<AlbumCoverFlow>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     if (widget.haptics == null) unawaited(_haptics.dispose());
+    _wallpaperKeys?.cancel();
     _flip.dispose();
     _ticker.dispose();
     super.dispose();

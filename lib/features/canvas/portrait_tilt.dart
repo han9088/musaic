@@ -10,13 +10,20 @@ import 'package:sensors_plus/sensors_plus.dart';
 
 import '../../services/diagnostics/diagnostic_log.dart';
 import '../../ui/bottom_sheet/bottom_sheet.dart';
+import 'canvas_perspective_shadow.dart';
 
 /// 封装或定义纵向倾斜动效相关类型与行为，负责专辑墙无限画布的布局、视口与交互状态。
 class PortraitTiltMotion {
   static const maxAngle = 12 * math.pi / 180;
+  static const _calibrationTolerance = 2 * math.pi / 180;
+  Offset? _candidate;
+  int _stableSamples = 0;
+  int _calibrationSamples = 0;
   Offset? _neutral;
   Offset _smoothedTarget = Offset.zero;
   Offset _filtered = Offset.zero;
+
+  bool get hasReference => _neutral != null;
 
   /// Returns null when the reading is unsuitable for estimating gravity.
   Offset? update(double x, double y, double z) {
@@ -27,18 +34,10 @@ class PortraitTiltMotion {
       math.atan2(y, z),
       math.atan2(x, math.sqrt(y * y + z * z)),
     );
+    if (_neutral == null || _candidate != null) _calibrate(angles);
     final neutral = _neutral;
-    if (neutral == null) {
-      _neutral = angles;
-      return Offset.zero;
-    }
-    final pitch = angles.dx - neutral.dx;
-    var target =
-        Offset(
-          math.atan2(math.sin(pitch), math.cos(pitch)),
-          -(angles.dy - neutral.dy),
-        ) *
-        0.38;
+    if (neutral == null) return Offset.zero;
+    var target = _relativeAngles(angles, neutral) * 0.38;
     // Approach the limit smoothly so large tilts still respond to movement.
     final normalizedAngle = target.distance / maxAngle;
     target /= math.sqrt(1 + normalizedAngle * normalizedAngle);
@@ -49,8 +48,43 @@ class PortraitTiltMotion {
     return _filtered;
   }
 
+  void _calibrate(Offset angles) {
+    final candidate = _candidate;
+    if (candidate == null ||
+        _relativeAngles(angles, candidate).distanceSquared >
+            _calibrationTolerance * _calibrationTolerance) {
+      _candidate = angles;
+      _stableSamples = 0;
+    }
+    _stableSamples++;
+    if (_stableSamples >= 4) {
+      // Four close readings span about 100 ms. Lock this grip as the
+      // reference until the next return, even when the user holds a tilt.
+      _neutral = angles;
+      _candidate = null;
+      _smoothedTarget = Offset.zero;
+      _filtered = Offset.zero;
+    } else if (_neutral == null) {
+      // During a long rotation start following after about half a second,
+      // but only commit the neutral pose once the hand has settled.
+      _calibrationSamples++;
+      if (_calibrationSamples == 16) _neutral = angles;
+    }
+  }
+
+  static Offset _relativeAngles(Offset angles, Offset reference) {
+    final pitch = angles.dx - reference.dx;
+    return Offset(
+      math.atan2(math.sin(pitch), math.cos(pitch)),
+      reference.dy - angles.dy,
+    );
+  }
+
   /// 移除、清理或重置相关状态与资源，用于专辑墙无限画布的布局、视口与交互状态。
   void reset() {
+    _candidate = null;
+    _stableSamples = 0;
+    _calibrationSamples = 0;
     _neutral = null;
     _smoothedTarget = Offset.zero;
     _filtered = Offset.zero;
@@ -64,6 +98,7 @@ class PortraitTilt extends StatefulWidget {
     required this.child,
     this.events,
     this.paused = false,
+    this.sensorEnabled = true,
     this.baseAngle = Offset.zero,
     this.onProjection,
   });
@@ -116,6 +151,7 @@ class PortraitTilt extends StatefulWidget {
   final Offset baseAngle;
   final Stream<AccelerometerEvent>? events;
   final bool paused;
+  final bool sensorEnabled;
   final ValueChanged<Matrix4?>? onProjection;
 
   @override
@@ -137,7 +173,7 @@ class _PortraitTiltState extends State<PortraitTilt>
   bool _canReconnect = true;
   Offset _target = Offset.zero;
   bool _resumed = true;
-  bool _enabled = false;
+  bool _motionAllowed = false;
   bool _unavailable = false;
   bool _routeCurrent = true;
   bool _covered = false;
@@ -146,6 +182,8 @@ class _PortraitTiltState extends State<PortraitTilt>
   BottomSheetSheetStore? _sheets;
   DiagnosticEvent? _lastSampleIssue;
   int _generation = 0;
+
+  bool get _enabled => widget.sensorEnabled && _motionAllowed;
 
   @override
   void initState() {
@@ -159,7 +197,7 @@ class _PortraitTiltState extends State<PortraitTilt>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _enabled =
+    _motionAllowed =
         !MediaQuery.disableAnimationsOf(context) &&
         MediaQuery.orientationOf(context) == Orientation.portrait;
     _routeCurrent = ModalRoute.isCurrentOf(context) != false;
@@ -195,7 +233,12 @@ class _PortraitTiltState extends State<PortraitTilt>
     _sheetPresented = sheetPresented;
     _covered = covered;
     if (!revealed || !_enabled || !_resumed) return;
-    if (_hasUsableSamples) return;
+    if (_hasUsableSamples) {
+      // The stream may be healthy even though the user changed their grip
+      // behind a sheet or route. Keep the listener and rebase the pose.
+      _resetTilt();
+      return;
+    }
     // A return to the canvas can recover a failed stream or a spent retry.
     diagnosticLog.record(DiagnosticEvent.canvasTiltReturnRetry);
     _unavailable = false;
@@ -207,7 +250,9 @@ class _PortraitTiltState extends State<PortraitTilt>
   @override
   void didUpdateWidget(covariant PortraitTilt oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.events != widget.events) {
+    if (oldWidget.events != widget.events ||
+        oldWidget.sensorEnabled != widget.sensorEnabled) {
+      _waitingForMotionAfterReturn = false;
       _stop();
       _unavailable = false;
       _canReconnect = true;
@@ -334,8 +379,9 @@ class _PortraitTiltState extends State<PortraitTilt>
   }
 
   void _resetTilt() {
+    final hadReference = _motion.hasReference;
     _motion.reset();
-    if (_target != Offset.zero && mounted) {
+    if (mounted && (hadReference || _target != Offset.zero)) {
       setState(() => _target = Offset.zero);
     }
   }
@@ -372,13 +418,15 @@ class _PortraitTiltState extends State<PortraitTilt>
       child: LayoutBuilder(
         builder: (context, constraints) => TweenAnimationBuilder<Offset>(
           tween: Tween(begin: Offset.zero, end: _target),
-          duration: _enabled && _resumed
+          duration: _enabled && _resumed && _motion.hasReference
               ? const Duration(milliseconds: 160)
               : Duration.zero,
           curve: Curves.easeOutCubic,
           child: _TiltHitArea(child: RepaintBoundary(child: widget.child)),
           builder: (context, motionAngle, child) {
-            final angle = widget.baseAngle + motionAngle;
+            final angle =
+                widget.baseAngle +
+                (widget.sensorEnabled ? motionAngle : Offset.zero);
             final projection = PortraitTilt.projection(
               angle,
               constraints.biggest,
@@ -394,11 +442,30 @@ class _PortraitTiltState extends State<PortraitTilt>
                         ..translateByDouble(-center.dx, -center.dy, 0, 1)),
               );
             }
-            return Transform(
-              key: const ValueKey('portrait-sensor-plane'),
-              alignment: Alignment.center,
-              transform: projection,
-              child: child,
+            return Stack(
+              alignment: Alignment.topLeft,
+              fit: StackFit.passthrough,
+              clipBehavior: Clip.none,
+              children: [
+                Transform(
+                  key: const ValueKey('portrait-sensor-plane'),
+                  alignment: Alignment.center,
+                  transform: projection,
+                  child: child,
+                ),
+                if (!widget.sensorEnabled)
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: RepaintBoundary(
+                        child: CustomPaint(
+                          painter: CanvasPerspectiveShadowPainter(
+                            widget.baseAngle,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             );
           },
         ),

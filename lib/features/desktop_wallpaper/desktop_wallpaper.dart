@@ -9,6 +9,8 @@ import 'desktop_capabilities.dart';
 
 export 'desktop_capabilities.dart';
 
+enum WallpaperKey { left, right, up, down, space }
+
 /// 将当前专辑视图移入原生桌面壁纸窗口，或恢复为普通窗口。
 abstract final class DesktopWallpaper {
   static const _channel = OptionalMethodChannel(
@@ -18,6 +20,9 @@ abstract final class DesktopWallpaper {
   static final _capabilityChanges =
       StreamController<DesktopCapabilities>.broadcast();
   static final _trayRestoreChanges = StreamController<bool>.broadcast();
+  static final _keys = StreamController<WallpaperKey>.broadcast(sync: true);
+  static final _keyNames = WallpaperKey.values.asNameMap();
+  static Stream<WallpaperKey> get keys => _keys.stream;
   static Future<bool> Function()? _onPrepare;
   static VoidCallback? _onRestore;
   static bool _handlerInstalled = false;
@@ -95,6 +100,10 @@ abstract final class DesktopWallpaper {
 
   static Future<Object?> _handleNativeCall(MethodCall call) async {
     switch (call.method) {
+      case 'wallpaperKey':
+        final key = _keyNames[call.arguments];
+        if (key != null) _keys.add(key);
+        return null;
       case 'prepare':
         return await _onPrepare?.call() ?? false;
       case 'didRestore':

@@ -4,8 +4,11 @@ import 'dart:math' as math;
 
 /// 封装或定义封面流动动效相关类型与行为，负责Cover Flow 的几何计算、输入处理与动效。
 class CoverFlowMotion {
-  CoverFlowMotion({required this.position, required this.tilt})
-    : gestureTilt = tilt;
+  CoverFlowMotion({
+    required this.position,
+    required this.tilt,
+    this.movementRate = 1,
+  }) : gestureTilt = tilt;
 
   static const friction = 1.8;
   static const dragSensitivity = 1.12;
@@ -16,6 +19,7 @@ class CoverFlowMotion {
   static const rapidSwipeInterval = Duration(milliseconds: 350);
 
   double position;
+  double movementRate;
   double velocity = 0;
   double tilt;
   double dragDistance = 0;
@@ -88,7 +92,7 @@ class CoverFlowMotion {
     velocity = 0;
     updateGestureTilt(-delta, time);
     lastDrag = time;
-    position += delta * dragSensitivity / stride;
+    position += delta * dragSensitivity * movementRate / stride;
   }
 
   /// 控制流程的开始、暂停、取消或结束，用于Cover Flow 的几何计算、输入处理与动效。
@@ -109,7 +113,7 @@ class CoverFlowMotion {
 
   /// 更新相关状态并同步依赖方，用于Cover Flow 的几何计算、输入处理与动效。
   void updateDrag(double deltaX, Duration? time, double stride) {
-    final delta = -deltaX * dragSensitivity / stride;
+    final delta = -deltaX * dragSensitivity * movementRate / stride;
     final previous = lastDrag;
     position += delta;
     updateGestureTilt(deltaX, time);
@@ -120,7 +124,7 @@ class CoverFlowMotion {
           (velocity * dragVelocity < 0
                   ? dragVelocity
                   : velocity * 0.35 + dragVelocity * 0.65)
-              .clamp(-12.0, 12.0);
+              .clamp(-12.0 * movementRate, 12.0 * movementRate);
     }
     lastDrag = time;
   }
@@ -129,10 +133,9 @@ class CoverFlowMotion {
   bool endDrag(double releaseDx, double stride) {
     dragging = false;
     recordShortSwipe();
-    final releaseVelocity = (-releaseDx * dragSensitivity / stride).clamp(
-      -12.0,
-      12.0,
-    );
+    final releaseVelocity =
+        (-releaseDx * dragSensitivity / stride).clamp(-12.0, 12.0) *
+        movementRate;
     // 松手速度估算方向与当前运动相反时，保留近期运动趋势以避免突变。
     if (velocity * releaseVelocity >= 0) {
       velocity = releaseVelocity == 0
@@ -180,11 +183,12 @@ class CoverFlowMotion {
         velocity *= decay;
       } else {
         // 使用原始的临界阻尼收敛公式。
+        final rate = settlingRate * movementRate;
         final error = position - currentTarget;
-        final c = velocity + settlingRate * error;
-        final decay = math.exp(-settlingRate * dt);
+        final c = velocity + rate * error;
+        final decay = math.exp(-rate * dt);
         position = currentTarget + (error + c * dt) * decay;
-        velocity = (velocity - settlingRate * c * dt) * decay;
+        velocity = (velocity - rate * c * dt) * decay;
       }
     }
     final desiredTilt = reduced || target != null ? 0.0 : gestureTilt;

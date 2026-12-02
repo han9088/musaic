@@ -16,6 +16,7 @@ class HorizontalSelectionWheel extends StatefulWidget {
     required this.semanticLabel,
     required this.semanticValue,
     required this.textStyle,
+    this.showTickMarks = false,
     this.haptics,
   }) : assert(selectedIndex >= 0 && selectedIndex < labels.length);
 
@@ -25,6 +26,7 @@ class HorizontalSelectionWheel extends StatefulWidget {
   final String semanticLabel;
   final String Function(int index) semanticValue;
   final TextStyle textStyle;
+  final bool showTickMarks;
   final AlbumHaptics? haptics;
 
   @override
@@ -34,7 +36,7 @@ class HorizontalSelectionWheel extends StatefulWidget {
 
 class _HorizontalSelectionWheelState extends State<HorizontalSelectionWheel>
     with WidgetsBindingObserver {
-  static const _itemExtent = 36.0;
+  double get _itemExtent => widget.showTickMarks ? 11.0 : 36.0;
   static const _hapticInterval = Duration(milliseconds: 40);
   static final _behavior = const MaterialScrollBehavior().copyWith(
     scrollbars: false,
@@ -85,7 +87,8 @@ class _HorizontalSelectionWheelState extends State<HorizontalSelectionWheel>
   void didUpdateWidget(HorizontalSelectionWheel oldWidget) {
     super.didUpdateWidget(oldWidget);
     final selected = widget.selectedIndex;
-    if (selected == oldWidget.selectedIndex || selected == _settledIndex) {
+    if (widget.showTickMarks == oldWidget.showTickMarks &&
+        (selected == oldWidget.selectedIndex || selected == _settledIndex)) {
       return;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -246,65 +249,105 @@ class _HorizontalSelectionWheelState extends State<HorizontalSelectionWheel>
         child: LayoutBuilder(
           builder: (context, constraints) => Listener(
             onPointerSignal: _onPointerSignal,
-            child: NotificationListener<ScrollNotification>(
-              onNotification: _onScroll,
-              child: ScrollConfiguration(
-                behavior: _behavior,
-                child: ListView.builder(
-                  controller: _controller,
-                  primary: false,
-                  scrollDirection: Axis.horizontal,
-                  padding: EdgeInsets.symmetric(
-                    horizontal: ((constraints.maxWidth - _itemExtent) / 2)
-                        .clamp(0.0, double.infinity),
-                  ),
-                  physics: const _WheelScrollPhysics(
-                    itemExtent: _itemExtent,
-                    parent: ClampingScrollPhysics(),
-                  ),
-                  itemExtent: _itemExtent,
-                  itemCount: widget.labels.length,
-                  itemBuilder: (context, index) => GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => _scrollTo(index),
-                    child: Center(
-                      child: AnimatedBuilder(
-                        animation: _controller,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 3),
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              widget.labels[index],
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                _buildWheel(constraints.maxWidth),
+                if (widget.showTickMarks)
+                  Align(
+                    alignment: Alignment.topCenter,
+                    child: IgnorePointer(
+                      child: SizedBox(
+                        height: 22,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: AnimatedBuilder(
+                            animation: _controller,
+                            builder: (_, _) => Text(
+                              widget.labels[_index],
                               style: widget.textStyle,
                             ),
                           ),
                         ),
-                        builder: (context, child) {
-                          final offset = _controller.hasClients
-                              ? _controller.offset
-                              : widget.selectedIndex * _itemExtent;
-                          final distance = (index - offset / _itemExtent).abs();
-                          final emphasis = (1 - distance / 2).clamp(0.0, 1.0);
-                          final edgeFade =
-                              ((constraints.maxWidth / 2 -
-                                          distance * _itemExtent) /
-                                      18)
-                                  .clamp(0.0, 1.0);
-                          return Opacity(
-                            opacity:
-                                (0.22 + 0.78 * emphasis * emphasis) * edgeFade,
-                            child: Transform.scale(
-                              scale: 0.74 + 0.42 * emphasis,
-                              child: child,
-                            ),
-                          );
-                        },
                       ),
                     ),
                   ),
-                ),
-              ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Widget _buildWheel(double width) => NotificationListener<ScrollNotification>(
+    onNotification: _onScroll,
+    child: ScrollConfiguration(
+      behavior: _behavior,
+      child: ListView.builder(
+        controller: _controller,
+        primary: false,
+        scrollDirection: Axis.horizontal,
+        padding: EdgeInsets.symmetric(
+          horizontal: ((width - _itemExtent) / 2).clamp(0.0, double.infinity),
+        ),
+        physics: _WheelScrollPhysics(
+          itemExtent: _itemExtent,
+          parent: const ClampingScrollPhysics(),
+        ),
+        itemExtent: _itemExtent,
+        itemCount: widget.labels.length,
+        itemBuilder: (context, index) => GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _scrollTo(index),
+          child: Center(
+            child: AnimatedBuilder(
+              animation: _controller,
+              child: widget.showTickMarks
+                  ? null
+                  : Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 3),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          widget.labels[index],
+                          style: widget.textStyle,
+                        ),
+                      ),
+                    ),
+              builder: (context, child) {
+                final offset = _controller.hasClients
+                    ? _controller.offset
+                    : widget.selectedIndex * _itemExtent;
+                final distance = (index - offset / _itemExtent).abs();
+                final edgeFade = ((width / 2 - distance * _itemExtent) / 18)
+                    .clamp(0.0, 1.0);
+                if (widget.showTickMarks) {
+                  final selected = index == _index;
+                  final color =
+                      widget.textStyle.color ??
+                      DefaultTextStyle.of(context).style.color ??
+                      Theme.of(context).colorScheme.onSurface;
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 22),
+                    child: Container(
+                      width: selected ? 2 : 1,
+                      height: selected ? 14 : (index % 5 == 0 ? 10 : 6),
+                      color: color.withValues(
+                        alpha: (selected ? 1.0 : 0.38) * edgeFade,
+                      ),
+                    ),
+                  );
+                }
+                final emphasis = (1 - distance / 2).clamp(0.0, 1.0);
+                return Opacity(
+                  opacity: (0.22 + 0.78 * emphasis * emphasis) * edgeFade,
+                  child: Transform.scale(
+                    scale: 0.74 + 0.42 * emphasis,
+                    child: child,
+                  ),
+                );
+              },
             ),
           ),
         ),

@@ -269,8 +269,10 @@ void main() {
         ),
       ),
     );
-    events.add(AccelerometerEvent(0, 0, 9.81, DateTime(2026)));
-    await tester.pump();
+    for (var i = 0; i < 4; i++) {
+      events.add(AccelerometerEvent(0, 0, 9.81, DateTime(2026)));
+      await tester.pump(const Duration(milliseconds: 32));
+    }
     for (var i = 0; i < 20; i++) {
       events.add(AccelerometerEvent(6.4, 2.5, 7, DateTime(2026)));
       await tester.pump(const Duration(milliseconds: 32));
@@ -280,6 +282,7 @@ void main() {
     final missed = <String>[];
     for (final x in [5.0, 18.0, 200.0, 382.0, 395.0]) {
       for (final y in [11.0, 400.0, 722.0]) {
+        events.add(AccelerometerEvent(6.4, 2.5, 7, DateTime(2026)));
         transform.value = Matrix4.diagonal3Values(0.4, 0.4, 0.4);
         await tester.pump(const Duration(milliseconds: 16));
         final touch = await tester.startGesture(Offset(x, y));
@@ -543,8 +546,10 @@ void main() {
 
     void sample(double z) =>
         events.add(AccelerometerEvent(0, 9.81, z, DateTime(2026)));
-    sample(0);
-    await tester.pump();
+    for (var i = 0; i < 4; i++) {
+      sample(0);
+      await tester.pump(const Duration(milliseconds: 32));
+    }
 
     // A cover near the screen edge is most sensitive to perspective changes.
     final tile = find.byWidgetPredicate(
@@ -570,7 +575,11 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
-  for (final transition in ['BottomSheet', 'Cover Flow']) {
+  const mobilePlatforms = TargetPlatformVariant({
+    TargetPlatform.iOS,
+    TargetPlatform.android,
+  });
+  for (final transition in ['BottomSheet', 'Cover Flow', 'screen unlock']) {
     testWidgets('tilt responds after returning from $transition', (
       tester,
     ) async {
@@ -600,32 +609,36 @@ void main() {
       );
       await tester.pump();
 
-      Future<void> holdAt(double degrees) async {
+      Future<void> sample(double degrees) async {
         final radians = degrees * math.pi / 180;
+        events.add(
+          AccelerometerEvent(
+            0,
+            9.81 * math.cos(radians),
+            9.81 * math.sin(radians),
+            DateTime(2026),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 32));
+      }
+
+      Future<void> holdAt(double degrees) async {
         for (var i = 0; i < 24; i++) {
-          events.add(
-            AccelerometerEvent(
-              0,
-              9.81 * math.cos(radians),
-              9.81 * math.sin(radians),
-              DateTime(2026),
-            ),
-          );
-          await tester.pump(const Duration(milliseconds: 32));
+          await sample(degrees);
         }
         await tester.pump(const Duration(milliseconds: 160));
       }
 
-      double pitch() => tester
+      double signedPitch() => tester
           .widget<Transform>(
             find.byKey(const ValueKey('portrait-sensor-plane')),
           )
           .transform
-          .entry(2, 1)
-          .abs();
+          .entry(2, 1);
+      double pitch() => signedPitch().abs();
 
+      await holdAt(0);
       if (transition == 'BottomSheet') {
-        await holdAt(0);
         final sheet = DeskBottomSheet.of(tester.element(find.byType(HomePage)));
         final gesture = await tester.startGesture(
           tester.getCenter(find.byType(NowPlayingCapsule)),
@@ -638,11 +651,12 @@ void main() {
         await holdAt(60);
         final listensUnderSheet = listens;
         sheet.dismiss();
-        await holdAt(60);
-        await tester.pump(const Duration(milliseconds: 200));
+        for (var i = 0; i < 60 && sheet.isPresented; i++) {
+          await sample(60);
+        }
         expect(sheet.isPresented, isFalse);
         expect(listens, listensUnderSheet);
-      } else {
+      } else if (transition == 'Cover Flow') {
         tester
             .widget<HomeSheet>(find.byType(HomeSheet))
             .manualRotation!
@@ -663,20 +677,46 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 550));
         expect(screensaverEnabled(), isTrue);
-        await holdAt(0);
+      } else {
         await holdAt(60);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        await tester.pump();
+        expect(events.hasListener, isFalse);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pump();
       }
 
       expect(events.hasListener, isTrue);
+      await sample(0);
+      await sample(15);
+      await holdAt(30);
+      expect(
+        pitch(),
+        lessThan(0.001),
+        reason: 'canvas level at the returned pose',
+      );
+      await holdAt(90);
+      final outward = signedPitch();
       final steep = pitch();
       expect(steep, greaterThan(0.1));
-      await holdAt(45);
-      expect(pitch(), lessThan(steep - 0.005), reason: '60° → 45°');
-      await holdAt(0);
+      await holdAt(75);
+      expect(pitch(), lessThan(steep - 0.005), reason: '90° → 75°');
+      await holdAt(30);
       expect(pitch(), lessThan(0.001));
 
-      await holdAt(45);
+      await holdAt(0);
       expect(pitch(), greaterThan(0.1));
+      expect(signedPitch() * outward, lessThan(0));
       final listensBeforeStall = listens;
       if (transition == 'BottomSheet') {
         for (var i = 0; i < 40; i++) {
@@ -688,17 +728,18 @@ void main() {
       }
       await tester.pump(const Duration(milliseconds: 200));
       expect(pitch(), 0, reason: 'stale tilt must return to neutral');
-      expect(listens - listensBeforeStall, transition == 'Cover Flow' ? 1 : 0);
+      expect(listens - listensBeforeStall, transition == 'BottomSheet' ? 0 : 1);
       await holdAt(45);
       expect(pitch(), 0, reason: 'the first fresh pose becomes neutral');
       await holdAt(0);
       expect(pitch(), greaterThan(0.1));
       await tester.pumpWidget(const SizedBox.shrink());
-    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+    }, variant: mobilePlatforms);
   }
 
   for (final (showSheet, interruption) in [
     (true, 'error'),
+    (false, 'changed pose'),
     (false, 'silence'),
     (false, 'invalid readings'),
   ]) {
@@ -800,14 +841,15 @@ void main() {
         events.addError(StateError('temporary sensor interruption'));
         await tester.pump();
       }
-      for (var i = 0; i < 80; i++) {
+      final changedPose = interruption == 'changed pose';
+      for (var i = 0; !changedPose && i < 80; i++) {
         if (interruption == 'invalid readings') {
           events.add(AccelerometerEvent(0, 0, 0, DateTime(2026)));
         }
         await tester.pump(const Duration(milliseconds: 32));
       }
       final listensBeforeReturn = listens;
-      stalledSubscription = listensBeforeReturn;
+      if (!changedPose) stalledSubscription = listensBeforeReturn;
       if (showSheet) {
         sheet.dismiss();
       } else {
@@ -819,6 +861,16 @@ void main() {
         i < 60 && (sheet.isPresented || popup.evaluate().isNotEmpty);
         i++
       ) {
+        if (changedPose) {
+          events.add(
+            AccelerometerEvent(
+              0,
+              9.81 / math.sqrt2,
+              9.81 / math.sqrt2,
+              DateTime(2026),
+            ),
+          );
+        }
         await tester.pump(const Duration(milliseconds: 32));
       }
       expect(sheet.isPresented, isFalse);
@@ -828,9 +880,14 @@ void main() {
       expect(pitch(), closeTo(0, 0.001));
       await holdAt(0);
       expect(pitch(), greaterThan(0.1));
-      expect(listens, greaterThan(listensBeforeReturn));
       await holdAt(45);
       expect(pitch(), closeTo(0, 0.001));
+      if (changedPose) {
+        expect(listens, listensBeforeReturn);
+        await tester.pumpWidget(const SizedBox.shrink());
+        return;
+      }
+      expect(listens, greaterThan(listensBeforeReturn));
       final log = (await diagnosticLog.recentEvents()).join('\n');
       final issue = switch (interruption) {
         'error' => 'canvasTiltStreamFailed error=state',
@@ -863,7 +920,7 @@ void main() {
       }
       expect(log, isNot(contains('temporary sensor interruption')));
       await tester.pumpWidget(const SizedBox.shrink());
-    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+    }, variant: mobilePlatforms);
   }
 
   testWidgets('the cover menu freezes canvas drift and tilt until it closes', (
@@ -900,8 +957,10 @@ void main() {
         .widget<Transform>(find.byKey(const ValueKey('portrait-sensor-plane')))
         .transform;
 
-    events.add(AccelerometerEvent(0, 0, 9.81, DateTime(2026)));
-    await tester.pump();
+    for (var i = 0; i < 4; i++) {
+      events.add(AccelerometerEvent(0, 0, 9.81, DateTime(2026)));
+      await tester.pump(const Duration(milliseconds: 32));
+    }
     await tester.flingFrom(const Offset(200, 400), const Offset(0, -160), 2400);
     await tester.longPressAt(const Offset(200, 400));
     await tester.pump();
@@ -922,6 +981,10 @@ void main() {
     expect(tilt(), frozenTilt);
 
     await tester.pump(const Duration(milliseconds: 120));
+    for (var i = 0; i < 8; i++) {
+      events.add(AccelerometerEvent(0, 0, 9.81, DateTime(2026)));
+      await tester.pump(const Duration(milliseconds: 32));
+    }
     for (var i = 0; i < 8; i++) {
       events.add(AccelerometerEvent(7, 0, 7, DateTime(2026)));
       await tester.pump(const Duration(milliseconds: 32));
@@ -1151,8 +1214,10 @@ void main() {
         events.add(AccelerometerEvent(x, y, z, DateTime(2026)));
       }
 
-      emit(0, 9.81, 0);
-      await tester.pump();
+      for (var i = 0; i < 4; i++) {
+        emit(0, 9.81, 0);
+        await tester.pump(const Duration(milliseconds: 32));
+      }
       for (var i = 0; i < 12; i++) {
         emit(4, 8, 4);
         await tester.pump(const Duration(milliseconds: 32));

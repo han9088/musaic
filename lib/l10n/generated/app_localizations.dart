@@ -311,6 +311,18 @@ abstract class AppLocalizations {
   /// **'播放控制'**
   String get desktopShortcutsPlayback;
 
+  /// No description provided for @desktopWallpaperKeys.
+  ///
+  /// In zh, this message translates to:
+  /// **'设置为壁纸后，桌面上没有应用窗口时，用方向键选择专辑，按空格播放或暂停。'**
+  String get desktopWallpaperKeys;
+
+  /// No description provided for @desktopWallpaperKeysMac.
+  ///
+  /// In zh, this message translates to:
+  /// **'设为壁纸后，桌面上没有应用窗口时，可用方向键选择专辑，按空格播放或暂停。在访达桌面使用时，请允许 Musaic 进行输入监控。'**
+  String get desktopWallpaperKeysMac;
+
   /// No description provided for @desktopShortcutsWindow.
   ///
   /// In zh, this message translates to:
@@ -586,6 +598,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'支持'**
   String get settingsSupport;
+
+  /// No description provided for @settingsPluginDeveloperDocs.
+  ///
+  /// In zh, this message translates to:
+  /// **'插件开发文档'**
+  String get settingsPluginDeveloperDocs;
 
   /// No description provided for @settingsRateApp.
   ///
@@ -909,6 +927,30 @@ abstract class AppLocalizations {
   /// **'专辑'**
   String get settingsAlbums;
 
+  /// No description provided for @settingsPerspective.
+  ///
+  /// In zh, this message translates to:
+  /// **'透视'**
+  String get settingsPerspective;
+
+  /// No description provided for @settingsSensorPerspective.
+  ///
+  /// In zh, this message translates to:
+  /// **'传感器跟随'**
+  String get settingsSensorPerspective;
+
+  /// No description provided for @settingsStaticPerspective.
+  ///
+  /// In zh, this message translates to:
+  /// **'静态透视'**
+  String get settingsStaticPerspective;
+
+  /// No description provided for @settingsStaticPerspectiveDescription.
+  ///
+  /// In zh, this message translates to:
+  /// **'画布边缘会显示阴影'**
+  String get settingsStaticPerspectiveDescription;
+
   /// No description provided for @settingsCanvasPerspective.
   ///
   /// In zh, this message translates to:
@@ -944,6 +986,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'动态封面'**
   String get settingsAnimatedCovers;
+
+  /// No description provided for @settingsAlbumMovementSpeed.
+  ///
+  /// In zh, this message translates to:
+  /// **'专辑移动速率'**
+  String get settingsAlbumMovementSpeed;
 
   /// No description provided for @settingsScreensaver.
   ///

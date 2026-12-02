@@ -32,7 +32,7 @@ class _Playback extends AlbumPlayback {
 class _HotKeys extends HotKeyManagerPlatform {
   final events = StreamController<Map<Object?, Object?>>.broadcast(sync: true);
   final registered = <String, HotKey>{};
-  PhysicalKeyboardKey? occupied = PhysicalKeyboardKey.keyR;
+  PhysicalKeyboardKey? occupied = DesktopShortcut.restoreWindow.defaultKey;
 
   @override
   Stream<Map<Object?, Object?>> get onKeyEventReceiver => events.stream;
@@ -89,6 +89,29 @@ void main() {
         const restore = DesktopShortcut.restoreWindow;
         expect(shortcuts.isRegistered(restore), isFalse);
         expect(calls.last.arguments, isFalse);
+        final modifiers = defaultTargetPlatform == TargetPlatform.macOS
+            ? [HotKeyModifier.control, HotKeyModifier.meta]
+            : [HotKeyModifier.alt, HotKeyModifier.shift];
+        const expectedKeys = {
+          DesktopShortcut.playPause: PhysicalKeyboardKey.keyP,
+          DesktopShortcut.previousTrack: PhysicalKeyboardKey.keyH,
+          DesktopShortcut.seekBackward: PhysicalKeyboardKey.keyJ,
+          DesktopShortcut.seekForward: PhysicalKeyboardKey.keyK,
+          DesktopShortcut.nextTrack: PhysicalKeyboardKey.keyL,
+          DesktopShortcut.embedWindow: PhysicalKeyboardKey.keyE,
+          DesktopShortcut.restoreWindow: PhysicalKeyboardKey.keyR,
+        };
+        for (final entry in expectedKeys.entries) {
+          final binding = shortcuts.binding(entry.key);
+          expect(binding.physicalKey, entry.value);
+          expect(binding.modifiers, unorderedEquals(modifiers));
+          if (entry.key != restore) {
+            expect(
+              hotkeys.registered[binding.identifier]?.physicalKey,
+              entry.value,
+            );
+          }
+        }
 
         const playbackActions = [
           DesktopShortcut.playPause,
@@ -119,7 +142,9 @@ void main() {
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             home: Scaffold(
-              body: DesktopShortcutsSettings(shortcuts: shortcuts),
+              body: SingleChildScrollView(
+                child: DesktopShortcutsSettings(shortcuts: shortcuts),
+              ),
             ),
           ),
         );

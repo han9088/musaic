@@ -121,6 +121,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get desktopShortcutsPlayback => 'Playback';
 
   @override
+  String get desktopWallpaperKeys =>
+      'With no app windows on the desktop, use the arrow keys to select an album and Space to play or pause it.';
+
+  @override
+  String get desktopWallpaperKeysMac =>
+      'With no app windows on the desktop, use the arrow keys to select an album and Space to play or pause it. Allow Input Monitoring for Musaic to use these keys on the Finder desktop.';
+
+  @override
   String get desktopShortcutsWindow => 'Window';
 
   @override
@@ -273,6 +281,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsSupport => 'Support';
+
+  @override
+  String get settingsPluginDeveloperDocs => 'Plugin Development Docs';
 
   @override
   String get settingsRateApp => 'Rate Musaic';
@@ -458,6 +469,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsAlbums => 'Albums';
 
   @override
+  String get settingsPerspective => 'Perspective';
+
+  @override
+  String get settingsSensorPerspective => 'Follow device motion';
+
+  @override
+  String get settingsStaticPerspective => 'Static perspective';
+
+  @override
+  String get settingsStaticPerspectiveDescription =>
+      'Adds a shadow around the canvas edges';
+
+  @override
   String get settingsCanvasPerspective => 'Canvas perspective';
 
   @override
@@ -474,6 +498,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsAnimatedCovers => 'Animated Covers';
+
+  @override
+  String get settingsAlbumMovementSpeed => 'Album movement speed';
 
   @override
   String get settingsScreensaver => 'Screensaver';
