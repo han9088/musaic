@@ -5,7 +5,8 @@ import 'package:signals_flutter/signals_flutter.dart';
 
 class AlbumMovementSpeedPreference {
   static const minPercent = 90;
-  static const maxPercent = 110;
+  static const maxPercent = 150;
+  static const stepPercent = 5;
   static const _defaultPercent = 100;
   static const _key = 'settings.album_movement_speed';
 
@@ -25,7 +26,8 @@ class AlbumMovementSpeedPreference {
           stored != null &&
           stored >= minPercent &&
           stored <= maxPercent) {
-        _percent.value = stored;
+        final step = ((stored - minPercent) / stepPercent).round();
+        _percent.value = minPercent + step * stepPercent;
       }
     } on MissingPluginException {
       // Keep the default when the preference store is unavailable.
@@ -38,7 +40,8 @@ class AlbumMovementSpeedPreference {
     if (_disposed ||
         percent == _percent.value ||
         percent < minPercent ||
-        percent > maxPercent) {
+        percent > maxPercent ||
+        (percent - minPercent) % stepPercent != 0) {
       return _pendingWrite;
     }
     _changed = true;

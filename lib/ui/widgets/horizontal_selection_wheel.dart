@@ -36,7 +36,7 @@ class HorizontalSelectionWheel extends StatefulWidget {
 
 class _HorizontalSelectionWheelState extends State<HorizontalSelectionWheel>
     with WidgetsBindingObserver {
-  double get _itemExtent => widget.showTickMarks ? 11.0 : 36.0;
+  double get _itemExtent => widget.showTickMarks ? 8.0 : 36.0;
   static const _hapticInterval = Duration(milliseconds: 40);
   static final _behavior = const MaterialScrollBehavior().copyWith(
     scrollbars: false,

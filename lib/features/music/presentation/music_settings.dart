@@ -31,11 +31,12 @@ class AlbumMovementSpeedSetting extends StatelessWidget {
   const AlbumMovementSpeedSetting({super.key, required this.preference});
 
   static const _minPercent = AlbumMovementSpeedPreference.minPercent;
+  static const _stepPercent = AlbumMovementSpeedPreference.stepPercent;
   static final _labels = [
     for (
       var percent = _minPercent;
       percent <= AlbumMovementSpeedPreference.maxPercent;
-      percent++
+      percent += _stepPercent
     )
       (percent / 100).toStringAsFixed(percent % 10 == 0 ? 1 : 2),
   ];
@@ -61,9 +62,10 @@ class AlbumMovementSpeedSetting extends StatelessWidget {
           child: SignalBuilder(
             builder: (context) => HorizontalSelectionWheel(
               labels: _labels,
-              selectedIndex: preference.percent - _minPercent,
-              onSettled: (index) =>
-                  unawaited(preference.select(_minPercent + index)),
+              selectedIndex: (preference.percent - _minPercent) ~/ _stepPercent,
+              onSettled: (index) => unawaited(
+                preference.select(_minPercent + index * _stepPercent),
+              ),
               semanticLabel: title,
               semanticValue: (index) => _labels[index],
               showTickMarks: true,

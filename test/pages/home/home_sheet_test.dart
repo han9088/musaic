@@ -38,6 +38,7 @@ import 'package:musaic/ui/widgets/horizontal_selection_wheel.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:pub_semver/pub_semver.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:signals_flutter/signals_flutter.dart';
@@ -417,13 +418,13 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('1.01'), findsOneWidget);
-    expect(preference.rate, 1.01);
+    expect(find.text('1.05'), findsOneWidget);
+    expect(preference.rate, 1.05);
 
     await tester.fling(wheel, const Offset(-160, 0), 800);
     await tester.pumpAndSettle();
-    expect(find.text('1.1'), findsOneWidget);
-    expect(preference.rate, 1.10);
+    expect(find.text('1.5'), findsOneWidget);
+    expect(preference.rate, 1.5);
 
     await tester.fling(wheel, const Offset(300, 0), 800);
     await tester.pumpAndSettle();
@@ -434,6 +435,10 @@ void main() {
     addTearDown(restored.dispose);
     await restored.restore();
     expect(restored.rate, 0.90);
+
+    await SharedPreferencesAsync().setInt('settings.album_movement_speed', 103);
+    await restored.restore();
+    expect(restored.rate, 1.05);
   });
 
   testWidgets('Music settings embed a compact wheel that snaps and restores', (
