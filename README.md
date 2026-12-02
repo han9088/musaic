@@ -19,6 +19,10 @@ Settings → Troubleshooting exports a local diagnostic report and can attach it
 to a feedback email. Set `--dart-define=MUSAIC_FEEDBACK_EMAIL=<address>` to
 prefill the recipient in the native mail composer.
 
+## Performance tests
+
+Run the [interaction performance suite](test/performance/README.md) to measure canvas gestures, Cover Flow, Audius source switching under artwork load, layout transitions, and the settings sheet on a device.
+
 ## Audius music source
 
 Choose Audius in Settings → Music source to browse trending public albums.
