@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:musaic/features/canvas/album_cover_popup.dart';
@@ -16,6 +17,17 @@ void main() {
     const tracks = ValueKey('tracks');
     final scroll = ScrollController();
     addTearDown(scroll.dispose);
+    const selectionClick = 'HapticFeedbackType.selectionClick';
+    final haptics = <Object?>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'HapticFeedback.vibrate') {
+          haptics.add(call.arguments);
+        }
+        return null;
+      },
+    );
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -52,6 +64,7 @@ void main() {
       ),
     );
     await tester.tap(find.text('Open album'));
+    expect(haptics, [selectionClick]);
     await tester.pumpAndSettle();
     final trackList = find.byKey(tracks);
 
@@ -181,12 +194,15 @@ void main() {
 
     Future<List<bool>> closeAndReadFaces() async {
       final faces = [find.byKey(front).evaluate().isNotEmpty];
+      final hapticsBeforeClose = [...haptics];
       var previousScale = 1.0;
       await tester.tapAt(const Offset(10, 10));
+      expect(haptics, hapticsBeforeClose);
       await tester.pump();
       final frameCount = faces.first ? 28 : 14;
       for (var frame = 0; frame < frameCount; frame++) {
         await tester.pump(const Duration(milliseconds: 32));
+        expect(haptics, hapticsBeforeClose);
         if (faces.first) {
           final box = tester.renderObject<RenderBox>(popup);
           final bounds = MatrixUtils.transformRect(
@@ -211,6 +227,7 @@ void main() {
       }
       await tester.pumpAndSettle();
       expect(popup, findsNothing);
+      expect(haptics, [...hapticsBeforeClose, selectionClick]);
       return faces;
     }
 

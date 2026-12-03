@@ -56,11 +56,13 @@ Future<void> showAlbumCoverPopup({
     },
   );
   final popped = navigator.push(route);
-  unawaited(HapticFeedback.mediumImpact());
+  unawaited(HapticFeedback.selectionClick());
   diagnosticLog.record(DiagnosticEvent.albumPopupOpened);
   // Restore the grid in the same frame that removes the popup.
   route.animation!.addStatusListener((status) {
-    if (status == AnimationStatus.dismissed) onReturned();
+    if (status != AnimationStatus.dismissed) return;
+    onReturned();
+    unawaited(HapticFeedback.selectionClick());
   });
   await popped;
   await route.completed;
@@ -105,9 +107,7 @@ class _AlbumCoverRoute extends RawDialogRoute<void> {
   @override
   bool didPop(void result) {
     controller?.reverseDuration = reverseTransitionDuration;
-    final popped = super.didPop(null);
-    if (popped) unawaited(HapticFeedback.mediumImpact());
-    return popped;
+    return super.didPop(null);
   }
 }
 
