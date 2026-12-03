@@ -51,3 +51,15 @@ Best practices for a pull request:
 * Check your diffs prior to submission. Try to make your pull request diff reflect only the lines of code that needed to be changed to address the issue at hand. If your diff also changes other things, such as by making superficial changes to code formatting and layout, or checking in superfluous files such as your IDE or other config files, please remove them so that your diff focus on the essential. That helps keep the commit history clean and also makes your pull request easier to review.
 * Try not to introduce multiple unrelated changes in a single pull request. Create individual pull requests so that they can be evaluated and accepted independently.
 * Use meaningful commit messages so that your changes can be more easily browsed and referenced.
+
+## Short sound effect bindings
+
+The native short sound effect interface lives in [pigeons/audio_effect.dart](pigeons/audio_effect.dart). Regenerate the Dart, Java, Objective-C and C++ bindings together after changing it. Run the following commands from this directory.
+
+```sh
+cd pigeons
+dart pub get
+dart run pigeon --input audio_effect.dart
+```
+
+The generator version is pinned in [pigeons/pubspec.yaml](pigeons/pubspec.yaml). Web implements the same operations directly in Dart.

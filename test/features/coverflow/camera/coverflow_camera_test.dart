@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:camera/camera.dart';
@@ -15,6 +14,7 @@ import 'package:musaic/features/coverflow/camera/coverflow_photo_viewer.dart';
 import 'package:musaic/features/onboarding/gesture_guide_spotlight.dart';
 import 'package:musaic/l10n/generated/app_localizations.dart';
 import 'package:musaic/services/album_haptics.dart';
+import 'package:musaic_audio_platform_interface/audio_effect_platform.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
@@ -140,14 +140,42 @@ final class _Gallery extends GalPlatform {
   }
 }
 
+class _Effects extends AudioEffectHostApi {
+  String? shutterId;
+  int shutterPlays = 0;
+  @override
+  Future<void> load(
+    String id,
+    String asset,
+    int maxVoices,
+    Uint8List? encoded,
+  ) async {
+    if (asset == 'assets/sounds/camera_shutter.wav') shutterId = id;
+  }
+
+  @override
+  Future<EffectStart> trigger(String id, double volume) async {
+    if (id == shutterId) shutterPlays++;
+    return EffectStart.accepted;
+  }
+
+  @override
+  Future<void> stop(String id) async {}
+  @override
+  Future<void> dispose(String id) async {}
+}
+
 void main() {
-  const audioChannel = MethodChannel('com.deskbtm.musaic.audio.methods');
+  late _Effects effects;
+  late AudioEffectHostApi previousEffects;
   late CameraPlatform previousCamera;
   late GalPlatform previousGallery;
   late _Camera camera;
   late _Gallery gallery;
 
   setUp(() {
+    previousEffects = AudioEffectPlatform.instance;
+    AudioEffectPlatform.instance = effects = _Effects();
     previousCamera = CameraPlatform.instance;
     previousGallery = GalPlatform.instance;
     CameraPlatform.instance = camera = _Camera();
@@ -155,10 +183,6 @@ void main() {
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(_Gallery.channel, gallery.handle);
-    messenger.setMockMethodCallHandler(audioChannel, (call) async {
-      if (call.method == 'disposeAllPlayers') return <String, Object?>{};
-      throw MissingPluginException();
-    });
   });
   tearDown(() {
     CameraPlatform.instance = previousCamera;
@@ -166,7 +190,7 @@ void main() {
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(_Gallery.channel, null);
-    messenger.setMockMethodCallHandler(audioChannel, null);
+    AudioEffectPlatform.instance = previousEffects;
   });
 
   Future<void> mount(WidgetTester tester) async {
@@ -250,51 +274,6 @@ void main() {
   testWidgets('thumbnail opens the saved photo and delete targets its id', (
     tester,
   ) async {
-    final messenger = tester.binding.defaultBinaryMessenger;
-    const pathProvider = MethodChannel('plugins.flutter.io/path_provider');
-    final cache = Directory.systemTemp.createTempSync('musaic-shutter-test');
-    addTearDown(() {
-      messenger.setMockMethodCallHandler(pathProvider, null);
-      cache.deleteSync(recursive: true);
-    });
-    messenger.setMockMethodCallHandler(pathProvider, (_) async => cache.path);
-    var shutterPlays = 0;
-    var shutterLoaded = false;
-    messenger.setMockMethodCallHandler(audioChannel, (call) async {
-      if (call.method != 'init') return <String, Object?>{};
-      final id = (call.arguments as Map)['id'];
-      final player = MethodChannel('com.deskbtm.musaic.audio.methods.$id');
-      final events = MethodChannel('com.deskbtm.musaic.audio.events.$id');
-      final data = MethodChannel('com.deskbtm.musaic.audio.data.$id');
-      messenger.setMockMethodCallHandler(events, (_) async => null);
-      messenger.setMockMethodCallHandler(data, (_) async => null);
-      messenger.setMockMethodCallHandler(player, (call) async {
-        if (call.method == 'load') {
-          await messenger.handlePlatformMessage(
-            events.name,
-            const StandardMethodCodec().encodeSuccessEnvelope({
-              'processingState': 3,
-              'updateTime': DateTime.now().millisecondsSinceEpoch,
-              'updatePosition': 0,
-              'bufferedPosition': 65000,
-              'duration': 65000,
-              'currentIndex': 0,
-            }),
-            (_) {},
-          );
-          shutterLoaded = true;
-          return {'duration': 65000};
-        }
-        if (call.method == 'play') shutterPlays++;
-        return <String, Object?>{};
-      });
-      addTearDown(() {
-        for (final channel in [player, events, data]) {
-          messenger.setMockMethodCallHandler(channel, null);
-        }
-      });
-      return null;
-    });
     await mount(tester);
     final blue = _image(
       80,
@@ -304,23 +283,24 @@ void main() {
     camera.photo = (await tester.runAsync(() => _png(blue)))!;
     blue.dispose();
     await tester.longPress(find.text('Album'));
-    for (var i = 0; i < 100 && !shutterLoaded; i++) {
+    for (var i = 0; i < 100 && effects.shutterId == null; i++) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 10)),
       );
       await tester.pump();
     }
-    expect(shutterLoaded, isTrue);
-    expect(shutterPlays, 0);
+    expect(effects.shutterId, isNotNull);
+    expect(effects.shutterPlays, 0);
 
     Future<void> openCapture() async {
-      final expectedPlays = shutterPlays + 1;
+      final expectedPlays = effects.shutterPlays + 1;
       await tester.tapAt(const Offset(5, 60));
       final thumbnail = find.byType(CoverFlowPhotoPreview);
       for (
         var i = 0;
         i < 100 &&
-            (thumbnail.evaluate().isEmpty || shutterPlays < expectedPlays);
+            (thumbnail.evaluate().isEmpty ||
+                effects.shutterPlays < expectedPlays);
         i++
       ) {
         await tester.runAsync(
@@ -366,7 +346,7 @@ void main() {
     expect(gallery.deleted, ['photo-2']);
     expect(find.byType(CoverFlowPhotoViewer), findsNothing);
     expect(camera.captures, 2);
-    expect(shutterPlays, 2);
+    expect(effects.shutterPlays, 2);
     await tester.pumpWidget(const SizedBox.shrink());
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 

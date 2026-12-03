@@ -7,9 +7,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:musaic_audio/musaic_audio.dart' show SoundEffect;
 
 import '../../../l10n/generated/app_localizations.dart';
-import '../../../services/audio/musaic_sound.dart';
 import '../../../services/coverflow_photo_library.dart';
 import '../../../services/diagnostics/diagnostic_log.dart';
 import '../../../ui/dialogs/app_notification.dart';
@@ -54,7 +54,7 @@ class _CoverFlowCameraSceneState extends State<CoverFlowCameraScene>
   bool _opening = false;
   bool _saving = false;
   int _generation = 0;
-  Future<MusaicSound?>? _shutter;
+  SoundEffect? _shutter;
 
   bool get _resumed =>
       WidgetsBinding.instance.lifecycleState == null ||
@@ -112,7 +112,14 @@ class _CoverFlowCameraSceneState extends State<CoverFlowCameraScene>
       }
       // AVFoundation already plays the shutter sound on iOS.
       if (defaultTargetPlatform == TargetPlatform.android) {
-        _shutter ??= _prepareShutter();
+        if (_shutter == null) {
+          final shutter = SoundEffect.asset(
+            'assets/sounds/camera_shutter.wav',
+            maxVoices: 1,
+          );
+          _shutter = shutter;
+          unawaited(_prepareShutter(shutter));
+        }
       }
       setState(() {
         _camera = pending;
@@ -210,29 +217,25 @@ class _CoverFlowCameraSceneState extends State<CoverFlowCameraScene>
     }
   }
 
-  Future<MusaicSound?> _prepareShutter() async {
-    final player = MusaicSound();
+  Future<void> _prepareShutter(SoundEffect shutter) async {
     try {
-      await player.prepare('assets/sounds/camera_shutter.wav');
-      return player;
+      await shutter.prepare();
     } catch (error) {
       debugPrint('Cover Flow shutter sound unavailable: $error');
-      await _disposeShutter(player);
-      return null;
     }
   }
 
   Future<void> _playShutter() async {
-    final player = await _shutter;
+    final player = _shutter;
     if (!mounted || !_resumed || _camera == null) return;
     try {
-      await player?.start();
+      await player?.trigger();
     } catch (error) {
       debugPrint('Cover Flow shutter sound: $error');
     }
   }
 
-  Future<void> _disposeShutter(MusaicSound? player) async {
+  Future<void> _disposeShutter(SoundEffect? player) async {
     try {
       await player?.dispose();
     } catch (error) {
@@ -317,7 +320,7 @@ class _CoverFlowCameraSceneState extends State<CoverFlowCameraScene>
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_close());
     if (_shutter case final shutter?) {
-      unawaited(shutter.then(_disposeShutter));
+      unawaited(_disposeShutter(shutter));
     }
     _flash.dispose();
     super.dispose();

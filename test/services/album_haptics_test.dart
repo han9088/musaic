@@ -9,6 +9,8 @@ import 'package:musaic/services/album_haptics.dart';
 import 'package:musaic/services/album_tick_sound.dart';
 import 'package:musaic/ui/widgets/horizontal_selection_wheel.dart';
 
+import 'recording_effect_host.dart';
+
 class SilentSound extends AlbumTickSound {
   final volumes = <double>[];
   bool prepared = false;
@@ -134,83 +136,55 @@ void main() {
     expect(calls, isEmpty);
   });
 
-  test('iOS pairs Pulsar with system ticks without queuing feedback', () async {
+  test('iOS plays a volume-controlled tick sample alongside Pulsar', () async {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
-    final calls = <MethodCall>[];
-    final pending = Completer<void>();
-    final hapticCalls = <MethodCall>[];
-    var handle = 0;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final host = RecordingEffectHost()..install();
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(const MethodChannel('pulsar'), (
-      call,
-    ) async {
-      hapticCalls.add(call);
+    const pulsar = MethodChannel('pulsar');
+    var handles = 0;
+    var vibrations = 0;
+    var releases = 0;
+    messenger.setMockMethodCallHandler(pulsar, (call) async {
       if (call.method == 'Pulsar_hapticSupport') return 3;
-      if (call.method == 'PatternComposer_parsePattern') return ++handle;
+      if (call.method == 'PatternComposer_parsePattern') return ++handles;
+      if (call.method == 'PatternComposer_play') vibrations++;
+      if (call.method == 'PatternComposer_release') releases++;
       return null;
     });
+    addTearDown(() => messenger.setMockMethodCallHandler(pulsar, null));
+    final systemCalls = <MethodCall>[];
     messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
-      calls.add(call);
-      await pending.future;
+      systemCalls.add(call);
       return null;
     });
-    addTearDown(() {
-      messenger.setMockMethodCallHandler(const MethodChannel('pulsar'), null);
-      debugDefaultTargetPlatformOverride = null;
-      messenger.setMockMethodCallHandler(SystemChannels.platform, null);
-    });
-    final sound = SilentSound();
-    final haptics = AlbumHaptics(sound: sound);
-    await haptics.prepare();
-    expect(sound.prepared, isFalse);
-    final first = haptics.tick(movingLeft: true);
-    await haptics.tick(movingLeft: false);
-    expect(calls.single.method, 'SystemSound.play');
-    expect(calls.single.arguments, 'SystemSoundType.tick');
-    expect(
-      hapticCalls.where((c) => c.method == 'PatternComposer_play'),
-      hasLength(1),
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
     );
-    pending.complete();
-    await first;
+    final haptics = AlbumHaptics();
+    await haptics.prepare();
+    await haptics.tick(movingLeft: true, strength: .3);
     await haptics.setActive(false);
     await haptics.tick(movingLeft: true);
-    expect(calls, hasLength(1));
     await haptics.setActive(true);
-    for (var i = 0; i < 256; i++) {
-      await haptics.tick(movingLeft: i.isEven);
-    }
+    await haptics.tick(movingLeft: false, strength: .9);
     await haptics.dispose();
     await haptics.tick(movingLeft: true);
-    expect(calls, hasLength(257));
-    expect(
-      calls.every((call) => call.arguments == 'SystemSoundType.tick'),
-      isTrue,
-    );
-    expect(sound.volumes, isEmpty);
-    expect(
-      hapticCalls.where((c) => c.method == 'PatternComposer_parsePattern'),
-      hasLength(10),
-    );
-    expect(
-      hapticCalls.where((c) => c.method == 'PatternComposer_play'),
-      hasLength(257),
-    );
-    expect(
-      hapticCalls.where((c) => c.method == 'PatternComposer_release'),
-      hasLength(10),
-    );
+    expect(host.assets, ['assets/sounds/ios_wheel_tick.m4a']);
+    expect(host.volumes, [.3, .9]);
+    expect(systemCalls.where((c) => c.method == 'SystemSound.play'), isEmpty);
+    expect((handles, vibrations, releases), (10, 2, 10));
   });
 
-  test('iOS continues system ticks while a haptic reply stalls', () async {
+  test('iOS continues sampled ticks while a haptic reply stalls', () async {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     const pulsar = MethodChannel('pulsar');
     final pending = Completer<void>();
     int hapticPlays = 0;
-    int systemTicks = 0;
+    final host = RecordingEffectHost()..install();
     int handles = 0;
     messenger.setMockMethodCallHandler(pulsar, (call) async {
       if (call.method == 'Pulsar_hapticSupport') return 3;
@@ -220,19 +194,11 @@ void main() {
       }
       return null;
     });
-    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
-      if (call.method == 'SystemSound.play' &&
-          call.arguments == 'SystemSoundType.tick') {
-        systemTicks++;
-      }
-      return null;
-    });
     addTearDown(() {
       messenger.setMockMethodCallHandler(pulsar, null);
-      messenger.setMockMethodCallHandler(SystemChannels.platform, null);
       debugDefaultTargetPlatformOverride = null;
     });
-    final haptics = AlbumHaptics(sound: SilentSound());
+    final haptics = AlbumHaptics();
     await haptics.prepare();
     final first = haptics.tick(movingLeft: true);
     try {
@@ -240,7 +206,7 @@ void main() {
       for (var i = 0; i < 256; i++) {
         await haptics.tick(movingLeft: i.isEven);
       }
-      expect(systemTicks, 257);
+      expect(host.volumes, hasLength(257));
       expect(hapticPlays, 1);
     } finally {
       pending.complete();

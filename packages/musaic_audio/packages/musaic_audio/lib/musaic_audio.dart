@@ -17,7 +17,7 @@ import 'package:uuid/uuid.dart';
 
 import 'src/windows_http_audio.dart';
 
-export 'src/android_sound_pool.dart';
+export 'src/sound_effect.dart';
 
 const _uuid = Uuid();
 

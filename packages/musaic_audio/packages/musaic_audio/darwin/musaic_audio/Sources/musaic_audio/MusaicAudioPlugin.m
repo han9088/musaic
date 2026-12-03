@@ -1,6 +1,7 @@
 #import "./include/musaic_audio/MusaicAudioPlugin.h"
 #import "./include/musaic_audio/AudioPlayer.h"
 #import <AVFoundation/AVFoundation.h>
+#import "AudioEffects.h"
 #include <TargetConditionals.h>
 
 @implementation MusaicAudioPlugin {
@@ -14,6 +15,7 @@
               binaryMessenger:[registrar messenger]];
     MusaicAudioPlugin* instance = [[MusaicAudioPlugin alloc] initWithRegistrar:registrar];
     [registrar addMethodCallDelegate:instance channel:channel];
+    SetUpMSAAudioEffectHostApi(registrar.messenger, [[MSAAudioEffects alloc] initWithRegistrar:registrar]);
 }
 
 - (instancetype)initWithRegistrar:(NSObject<FlutterPluginRegistrar> *)registrar {

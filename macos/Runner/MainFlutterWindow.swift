@@ -34,7 +34,6 @@ class MainFlutterWindow: NSWindow {
     RegisterGeneratedPlugins(registry: flutterViewController)
     ExtensionCookieLogin.register(flutterViewController.engine.binaryMessenger)
     AppIconPlugin.register(with: flutterViewController.registrar(forPlugin: "AppIconPlugin"))
-    MacAlbumTickSoundPlugin.register(with: flutterViewController.registrar(forPlugin: "MacAlbumTickSoundPlugin"))
     desktopWallpaper = DesktopWallpaper(window: self, messenger: flutterViewController.engine.binaryMessenger)
     if supportsMultiView {
       settingsWindow = MacSettingsWindow(engine: engine)

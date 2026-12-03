@@ -7,15 +7,18 @@ import android.os.Handler;
 import android.os.HandlerThread;
 import android.util.Log;
 import io.flutter.embedding.engine.plugins.FlutterPlugin.FlutterPluginBinding;
-import io.flutter.plugin.common.MethodCall;
-import io.flutter.plugin.common.MethodChannel;
+import io.flutter.plugin.common.BinaryMessenger;
+import com.deskbtm.musaic.audio.AudioEffectMessages.AudioEffectHostApi;
+import com.deskbtm.musaic.audio.AudioEffectMessages.EffectStart;
+import com.deskbtm.musaic.audio.AudioEffectMessages.Result;
+import com.deskbtm.musaic.audio.AudioEffectMessages.VoidResult;
 import java.io.IOException;
 import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 
 /** Serializes sound loading, playback and teardown off the UI thread. */
-final class AndroidSoundPools {
-    private final MethodChannel channel;
+final class AndroidSoundPools implements AudioEffectHostApi {
+    private final BinaryMessenger messenger;
     private final AndroidSoundAssets assets;
     private final ScheduledThreadPoolExecutor io = new ScheduledThreadPoolExecutor(1);
     private HandlerThread thread;
@@ -26,60 +29,69 @@ final class AndroidSoundPools {
     AndroidSoundPools(FlutterPluginBinding binding) {
         assets = new AndroidSoundAssets(binding.getApplicationContext(), binding.getFlutterAssets());
         io.setRemoveOnCancelPolicy(true);
-        channel = new MethodChannel(binding.getBinaryMessenger(), "com.deskbtm.musaic.audio.sound_pool");
-        channel.setMethodCallHandler((call, result) -> {
-            if (worker == null) {
-                thread = new HandlerThread("musaic-sound-pool");
-                thread.start();
-                worker = new Handler(thread.getLooper());
+        messenger = binding.getBinaryMessenger();
+        AudioEffectHostApi.setUp(messenger, this);
+    }
+
+    private interface Failure { void report(Throwable error); }
+
+    private void dispatch(Runnable operation, Failure onError) {
+        if (worker == null) {
+            thread = new HandlerThread("musaic-sound-pool");
+            thread.start();
+            worker = new Handler(thread.getLooper());
+        }
+        worker.post(() -> {
+            try {
+                operation.run();
+            } catch (RuntimeException failure) {
+                onError.report(failure);
+            } finally {
+                releaseIfIdle();
             }
-            worker.post(() -> handle(call, result));
         });
     }
 
-    private void handle(MethodCall call, MethodChannel.Result result) {
-        try {
-            String handle = call.argument("id");
-            switch (call.method) {
-                case "load":
-                    ensureBank().prepare(handle, call.argument("asset"), call.argument("maxStreams"), error -> {
-                        if (error == null) result.success(null);
-                        else result.error("soundPoolLoad", error, null);
-                    });
-                    return;
-                case "play":
-                    Number volume = call.argument("volume");
-                    SoundPoolBank.Start start;
-                    try {
-                        start = bank == null ? SoundPoolBank.Start.NEEDS_PREPARE : bank.play(handle, volume.floatValue());
-                    } catch (IllegalStateException invalidPool) {
-                        // Recreate the native output on the next prepare. Existing
-                        // handles will re-register as used, independently of music.
-                        releasePool();
-                        start = SoundPoolBank.Start.NEEDS_PREPARE;
-                    }
-                    if (start != SoundPoolBank.Start.PLAYING) {
-                        result.error(start == SoundPoolBank.Start.REJECTED ? "soundPoolStart" : "soundPoolNotReady",
-                            "SoundPool could not start this effect", null);
-                        return;
-                    }
-                    break;
-                case "stop":
-                    if (bank != null) bank.stop(handle);
-                    break;
-                case "dispose":
-                    if (bank != null) bank.release(handle);
-                    break;
-                default:
-                    result.notImplemented();
-                    return;
+    @Override
+    public void load(String id, String asset, Long maxVoices, byte[] encoded, VoidResult result) {
+        dispatch(() -> ensureBank().prepare(id, asset, maxVoices.intValue(), error -> {
+            if (error == null) result.success();
+            else result.error(new IllegalStateException(error));
+        }), result::error);
+    }
+
+    @Override
+    public void trigger(String id, Double volume, Result<EffectStart> result) {
+        dispatch(() -> {
+            SoundPoolBank.Start start;
+            try {
+                start = bank == null ? SoundPoolBank.Start.NEEDS_PREPARE : bank.play(id, volume.floatValue());
+            } catch (IllegalStateException invalidPool) {
+                releasePool();
+                start = SoundPoolBank.Start.NEEDS_PREPARE;
             }
-            result.success(null);
-        } catch (RuntimeException error) {
-            result.error("soundPool", error.getMessage(), null);
-        } finally {
-            releaseIfIdle();
-        }
+            switch (start) {
+                case PLAYING: result.success(EffectStart.ACCEPTED); break;
+                case REJECTED: result.success(EffectStart.DROPPED); break;
+                case NEEDS_PREPARE: result.success(EffectStart.NEEDS_LOAD); break;
+            }
+        }, result::error);
+    }
+
+    @Override
+    public void stop(String id, VoidResult result) {
+        dispatch(() -> {
+            if (bank != null) bank.stop(id);
+            result.success();
+        }, result::error);
+    }
+
+    @Override
+    public void dispose(String id, VoidResult result) {
+        dispatch(() -> {
+            if (bank != null) bank.release(id);
+            result.success();
+        }, result::error);
     }
 
     private SoundPoolBank ensureBank() {
@@ -155,7 +167,7 @@ final class AndroidSoundPools {
     }
 
     void close() {
-        channel.setMethodCallHandler(null);
+        AudioEffectHostApi.setUp(messenger, null);
         io.shutdownNow();
         if (worker != null) {
             reset();

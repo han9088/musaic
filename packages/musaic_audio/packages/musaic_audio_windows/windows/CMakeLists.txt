@@ -18,6 +18,8 @@ set(PLUGIN_NAME "musaic_audio_windows_plugin")
 
 add_library(${PLUGIN_NAME} SHARED
   "musaic_audio_windows_plugin.cpp"
+  "audio_effects.cpp"
+  "audio_effect_messages.g.cpp"
   "adaptive_source.hpp"
   "platform_thread.hpp"
   "playlist_order.hpp"
@@ -30,7 +32,7 @@ set_target_properties(${PLUGIN_NAME} PROPERTIES
 target_compile_definitions(${PLUGIN_NAME} PRIVATE FLUTTER_PLUGIN_IMPL NOMINMAX)
 target_include_directories(${PLUGIN_NAME} INTERFACE
   "${CMAKE_CURRENT_SOURCE_DIR}/include")
-target_link_libraries(${PLUGIN_NAME} PRIVATE flutter flutter_wrapper_plugin windowsapp)
+target_link_libraries(${PLUGIN_NAME} PRIVATE flutter flutter_wrapper_plugin windowsapp xaudio2 mfplat mfreadwrite mfuuid shlwapi ole32)
 
 # List of absolute paths to libraries that should be bundled with the plugin
 set(musaic_audio_windows_bundled_libraries

@@ -12,6 +12,7 @@
 #include <memory>
 #include <unordered_map>
 
+#include "audio_effects.h"
 #include "player.hpp"
 
 namespace {
@@ -33,7 +34,7 @@ public:
   }
 
   explicit MusaicAudioWindowsPlugin(flutter::BinaryMessenger *messenger)
-      : messenger_(messenger),
+      : messenger_(messenger), effects_(messenger),
         channel_(messenger, kMethods,
                  &flutter::StandardMethodCodec::GetInstance()) {
     channel_.SetMethodCallHandler([this](const auto &call, auto result) {
@@ -90,6 +91,7 @@ private:
   }
 
   flutter::BinaryMessenger *messenger_;
+  musaic_audio::WindowsAudioEffects effects_;
   flutter::MethodChannel<Value> channel_;
   std::shared_ptr<PlatformThreadDispatcher> dispatcher_;
   std::unordered_map<std::string, std::shared_ptr<AudioPlayer>> players_;

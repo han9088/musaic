@@ -1,7 +1,6 @@
 // 文件职责：应用级服务、平台适配与辅助能力。
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:pulsar_haptics/pulsar.dart';
 
 import 'album_tick_sound.dart';
@@ -12,8 +11,6 @@ import 'diagnostics/diagnostic_log.dart';
 class AlbumHaptics {
   AlbumHaptics({AlbumTickSound? sound}) : _sound = sound ?? AlbumTickSound();
 
-  final bool _usesSystemSound =
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
   final AlbumTickSound _sound;
   final bool _supportsHaptics =
       !kIsWeb &&
@@ -30,7 +27,6 @@ class AlbumHaptics {
   bool _active = true;
   bool _disposed = false;
   bool _playing = false;
-  bool _systemTickPending = false;
 
   /// 准备并调度后续任务，用于应用级服务、平台适配与辅助能力。
   Future<void> prepare() => _preparation ??= _prepare();
@@ -39,7 +35,7 @@ class AlbumHaptics {
   Future<void> _prepare() async {
     if (_disposed) return;
     await Future.wait([
-      if (!_usesSystemSound) _sound.prepare(),
+      _sound.prepare(),
       if (_supportsHaptics) _prepareHaptics(),
     ]);
   }
@@ -78,10 +74,7 @@ class AlbumHaptics {
     if (_disposed || active == _active) return;
     _active = active;
     if (active) return;
-    await Future.wait([
-      if (_ready) _stopHaptics(),
-      if (!_usesSystemSound) _sound.stop(),
-    ]);
+    await Future.wait([if (_ready) _stopHaptics(), _sound.stop()]);
   }
 
   Future<void> _stopHaptics() async {
@@ -99,30 +92,9 @@ class AlbumHaptics {
 
   /// 执行当前模块中的刻度音操作，用于应用级服务、平台适配与辅助能力。
   Future<void> tick({required bool movingLeft, double strength = 1}) async {
-    if (!_active || _disposed || _systemTickPending) return;
+    if (!_active || _disposed) return;
     final level = strength.clamp(0.0, 1.0);
-    await Future.wait([
-      _playHaptics(movingLeft, level),
-      _usesSystemSound ? _playSystemTick() : _sound.play(level),
-    ]);
-  }
-
-  Future<void> _playSystemTick() async {
-    // Release the iOS sound as soon as the system has accepted it. Core Haptics
-    // can take longer or stall independently during an interruption.
-    _systemTickPending = true;
-    try {
-      await SystemSound.play(SystemSoundType.tick);
-    } catch (error, stack) {
-      diagnosticLog.record(
-        DiagnosticEvent.albumFeedbackFailed,
-        operation: DiagnosticOperation.playAlbumTickSound,
-        error: error,
-        stack: stack,
-      );
-    } finally {
-      _systemTickPending = false;
-    }
+    await Future.wait([_playHaptics(movingLeft, level), _sound.play(level)]);
   }
 
   Future<void> _playHaptics(bool movingLeft, double level) async {
@@ -153,7 +125,7 @@ class AlbumHaptics {
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
-    await Future.wait([?_preparation, if (!_usesSystemSound) _sound.dispose()]);
+    await Future.wait([?_preparation, _sound.dispose()]);
     for (final composer in _players) {
       try {
         await composer.dispose();

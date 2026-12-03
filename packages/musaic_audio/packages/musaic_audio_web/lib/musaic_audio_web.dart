@@ -5,9 +5,12 @@ import 'dart:math';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_web_plugins/flutter_web_plugins.dart';
+import 'package:musaic_audio_platform_interface/audio_effect_platform.dart';
 import 'package:musaic_audio_platform_interface/musaic_audio_platform_interface.dart';
 import 'package:synchronized/synchronized.dart' as synch;
 import 'package:web/web.dart';
+
+import 'src/web_audio_effects.dart';
 
 /// The web implementation of [MusaicAudioPlatform].
 class MusaicAudioPlugin extends MusaicAudioPlatform {
@@ -16,6 +19,7 @@ class MusaicAudioPlugin extends MusaicAudioPlatform {
   /// The entrypoint called by the generated plugin registrant.
   static void registerWith(Registrar registrar) {
     MusaicAudioPlatform.instance = MusaicAudioPlugin();
+    AudioEffectPlatform.instance = WebAudioEffects();
   }
 
   @override

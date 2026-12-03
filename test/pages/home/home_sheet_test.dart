@@ -49,6 +49,8 @@ import 'package:shared_preferences_platform_interface/shared_preferences_async_p
 import 'package:signals_flutter/signals_flutter.dart';
 import 'package:talker_flutter/talker_flutter.dart';
 
+import '../../services/recording_effect_host.dart';
+
 void main() {
   final capsule = find.byType(NowPlayingCapsule);
   Finder dotIn(Finder item) =>
@@ -614,18 +616,7 @@ void main() {
   testWidgets('Music settings embed a compact wheel that snaps and restores', (
     tester,
   ) async {
-    final haptics = <String>[];
-    final messenger = tester.binding.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
-      if (call.method == 'SystemSound.play' &&
-          call.arguments == 'SystemSoundType.tick') {
-        haptics.add(call.arguments as String);
-      }
-      return null;
-    });
-    addTearDown(
-      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
-    );
+    final ticks = RecordingEffectHost()..install();
 
     final preference = ScreensaverDelayPreference();
     addTearDown(preference.dispose);
@@ -698,14 +689,14 @@ void main() {
       expectCentered(30);
     }
 
-    haptics.clear();
+    ticks.volumes.clear();
     await tester.tap(find.descendant(of: wheel, matching: find.text('40')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 90));
-    expect(haptics, ['SystemSoundType.tick']);
+    expect(ticks.volumes, hasLength(1));
     expect(preference.seconds.value, 30);
     await tester.pumpAndSettle();
-    expect(haptics, ['SystemSoundType.tick']);
+    expect(ticks.volumes, hasLength(1));
     expect(preference.seconds.value, 40);
     expectCentered(40);
 

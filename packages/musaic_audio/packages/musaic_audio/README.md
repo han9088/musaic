@@ -8,6 +8,10 @@ This package is a fork of [just_audio](https://github.com/ryanheise/just_audio) 
 
 ![Screenshot with arrows pointing to features](https://user-images.githubusercontent.com/19899190/125459608-e89cd6d4-9f09-426c-abcc-ed7513d9acfc.png)
 
+### Short sound effects
+
+`SoundEffect.loadAsset` preloads a bundled sample for overlapping, low-latency playback. Android, iOS, macOS, Windows and Web use the same API for volume-controlled tick and shutter samples. See the [short sound effects guide](../../README.md#short-sound-effects) for usage, lifecycle and platform behavior.
+
 ### Quick synopsis
 
 ```dart

@@ -1,0 +1,6 @@
+name: musaic_audio_bindings
+publish_to: none
+environment:
+  sdk: ^3.12.0
+dev_dependencies:
+  pigeon: 30.0.4
