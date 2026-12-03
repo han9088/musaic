@@ -54,6 +54,7 @@ class MainFlutterWindow: NSWindow {
       applyMusaicChrome()
       NSApp.presentationOptions = state.presentation
       setFrame(state.frame, display: true)
+      desktopWallpaper?.notifyTrayWindowChanged()
       return
     }
 
@@ -67,6 +68,7 @@ class MainFlutterWindow: NSWindow {
     styleMask = .borderless
     isMovable = false
     setFrame(screen.frame, display: true)
+    desktopWallpaper?.notifyTrayWindowChanged()
   }
 
   override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {

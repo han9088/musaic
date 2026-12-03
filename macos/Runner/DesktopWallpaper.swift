@@ -53,9 +53,12 @@ final class DesktopWallpaper {
         return
       case "embedWindow": self.embedWindow()
       case "restoreWindow": self.restoreWindow()
-      case "getTrayRestoreNeeded":
-        result(self.trayRestoreNeeded)
+      case "getTrayWindowState":
+        result(self.trayWindowState)
         return
+      case "toggleTrayFullScreen":
+        self.restoreWindow()
+        self.mainWindow.toggleFullScreen(nil)
       case "toggleTrayWindow":
         if self.trayRestoreNeeded {
           self.restoreWindow()
@@ -74,8 +77,12 @@ final class DesktopWallpaper {
 
   private var trayRestoreNeeded: Bool { isActive || NSApp.activationPolicy() == .accessory }
 
-  func notifyTrayRestoreChanged() {
-    channel.invokeMethod("trayRestoreChanged", arguments: trayRestoreNeeded)
+  private var trayWindowState: [String: Bool] {
+    ["restoreNeeded": trayRestoreNeeded, "fullScreen": mainWindow.isCanvasFullScreen]
+  }
+
+  func notifyTrayWindowChanged() {
+    channel.invokeMethod("trayWindowChanged", arguments: trayWindowState)
   }
 
   private var canShow: Bool {
@@ -132,7 +139,7 @@ final class DesktopWallpaper {
     window.setFrame(screen.frame, display: false)
     window.orderFrontRegardless()
     startKeyboardNavigation()
-    notifyTrayRestoreChanged()
+    notifyTrayWindowChanged()
     return true
   }
 
@@ -151,7 +158,7 @@ final class DesktopWallpaper {
     }
     if mainWindow.isMiniaturized { mainWindow.deminiaturize(nil) }
     focusMainWindow()
-    notifyTrayRestoreChanged()
+    notifyTrayWindowChanged()
   }
 
   private func focusMainWindow() {

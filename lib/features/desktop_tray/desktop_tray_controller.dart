@@ -18,13 +18,14 @@ class DesktopTrayController {
   tray.Menu? _menu;
   tray.MenuItem? _wallpaper;
   tray.MenuItem? _restore;
+  tray.MenuItem? _fullScreen;
   tray.MenuItem? _settings;
   tray.MenuItem? _quit;
   AppLocalizations? _localizations;
   DesktopCapabilities? _capabilities;
   StreamSubscription<DesktopCapabilities>? _capabilitySubscription;
-  StreamSubscription<bool>? _trayRestoreSubscription;
-  bool? _trayRestoreNeeded;
+  StreamSubscription<TrayWindowState>? _trayWindowSubscription;
+  TrayWindowState? _trayWindowState;
   int? _trayRevision;
   int _capabilityEvents = 0;
   int _configurationVersion = 0;
@@ -60,32 +61,43 @@ class DesktopTrayController {
   }
 
   void _watchMacWindow() {
-    _trayRestoreSubscription = DesktopWallpaper.trayRestoreChanges.listen(
-      _updateTrayRestore,
+    _trayWindowSubscription = DesktopWallpaper.trayWindowChanges.listen(
+      _updateTrayWindow,
     );
-    unawaited(_readInitialTrayRestore());
+    unawaited(_readInitialTrayWindow());
   }
 
-  Future<void> _readInitialTrayRestore() async {
+  Future<void> _readInitialTrayWindow() async {
     try {
-      final needed = await DesktopWallpaper.getTrayRestoreNeeded();
-      if (_trayRestoreNeeded == null) _updateTrayRestore(needed);
+      final state = await DesktopWallpaper.getTrayWindowState();
+      if (_trayWindowState == null) _updateTrayWindow(state);
     } catch (error) {
       debugPrint('Could not read macOS tray window state: $error');
     }
   }
 
-  void _updateTrayRestore(bool needed) {
-    if (_disposed || _trayRestoreNeeded == needed) return;
-    _trayRestoreNeeded = needed;
+  void _updateTrayWindow(TrayWindowState state) {
+    if (_disposed || _trayWindowState == state) return;
+    _trayWindowState = state;
     if (_localizations case final l10n?) {
       _wallpaper?.label = _wallpaperLabel(l10n);
+      _wallpaper?.isEnabled = _wallpaperEnabled;
+      _fullScreen?.label = _fullScreenLabel(l10n);
     }
   }
 
-  String _wallpaperLabel(AppLocalizations l10n) => _trayRestoreNeeded == true
+  bool get _wallpaperEnabled =>
+      _capabilities?.wallpaper == true && _trayWindowState?.fullScreen != true;
+
+  String _wallpaperLabel(AppLocalizations l10n) =>
+      _trayWindowState?.restoreNeeded == true
       ? l10n.desktopWallpaperRestore
       : l10n.desktopWallpaperSet;
+
+  String _fullScreenLabel(AppLocalizations l10n) =>
+      _trayWindowState?.fullScreen == true
+      ? l10n.exitFullscreen
+      : l10n.enterFullscreen;
 
   void _watchLinuxCapabilities() {
     // 先订阅再读取快照，避免查询期间发生的面板变化被旧结果覆盖。
@@ -161,8 +173,9 @@ class DesktopTrayController {
       await _setTrayReady(true);
     } else {
       _wallpaper?.label = _wallpaperLabel(l10n);
-      _wallpaper?.isEnabled = capabilities.wallpaper;
+      _wallpaper?.isEnabled = _wallpaperEnabled;
       _restore?.label = l10n.desktopWallpaperRestore;
+      _fullScreen?.label = _fullScreenLabel(l10n);
       _settings?.label = l10n.settings;
       _quit?.label = l10n.desktopShortcutsQuit;
       _icon?.setTooltip(l10n.appTitle);
@@ -185,9 +198,15 @@ class DesktopTrayController {
       menu,
       _wallpaperLabel(l10n),
       _isMacOS ? DesktopWallpaper.toggleTrayWindow : _embedWindow,
-      enabled: capabilities.wallpaper,
+      enabled: _wallpaperEnabled,
     );
-    if (!_isMacOS) {
+    if (_isMacOS) {
+      _fullScreen = _addItem(
+        menu,
+        _fullScreenLabel(l10n),
+        DesktopWallpaper.toggleTrayFullScreen,
+      );
+    } else {
       _restore = _addItem(
         menu,
         l10n.desktopWallpaperRestore,
@@ -294,13 +313,14 @@ class DesktopTrayController {
       if (_menu case final menu?) menu.dispose,
       if (_wallpaper case final item?) item.dispose,
       if (_restore case final item?) item.dispose,
+      if (_fullScreen case final item?) item.dispose,
       if (_settings case final item?) item.dispose,
       if (_quit case final item?) item.dispose,
       if (_image case final image?) image.dispose,
     ];
     _icon = null;
     _menu = null;
-    _wallpaper = _restore = _settings = _quit = null;
+    _wallpaper = _restore = _fullScreen = _settings = _quit = null;
     _image = null;
     _trayRevision = null;
     for (final dispose in disposers) {
@@ -319,7 +339,7 @@ class DesktopTrayController {
     final subscription = _capabilitySubscription;
     _capabilitySubscription = null;
     if (subscription != null) unawaited(subscription.cancel());
-    if (_trayRestoreSubscription case final subscription?) {
+    if (_trayWindowSubscription case final subscription?) {
       unawaited(subscription.cancel());
     }
     _scheduleSync();

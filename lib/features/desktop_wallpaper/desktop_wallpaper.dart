@@ -14,6 +14,7 @@ enum WallpaperKey { left, right, up, down, play }
 enum WallpaperPlaybackKey { automatic, shift, off }
 
 typedef WallpaperControls = ({bool arrows, WallpaperPlaybackKey playback});
+typedef TrayWindowState = ({bool restoreNeeded, bool fullScreen});
 
 const defaultWallpaperControls = (
   arrows: true,
@@ -28,7 +29,8 @@ abstract final class DesktopWallpaper {
 
   static final _capabilityChanges =
       StreamController<DesktopCapabilities>.broadcast();
-  static final _trayRestoreChanges = StreamController<bool>.broadcast();
+  static final _trayWindowChanges =
+      StreamController<TrayWindowState>.broadcast();
   static final _keys = StreamController<WallpaperKey>.broadcast(sync: true);
   static final _keyNames = WallpaperKey.values.asNameMap();
   static Stream<WallpaperKey> get keys => _keys.stream;
@@ -51,16 +53,26 @@ abstract final class DesktopWallpaper {
     return _capabilityChanges.stream;
   }
 
-  static Stream<bool> get trayRestoreChanges {
+  static Stream<TrayWindowState> get trayWindowChanges {
     _ensureHandler();
-    return _trayRestoreChanges.stream;
+    return _trayWindowChanges.stream;
   }
 
-  static Future<bool> getTrayRestoreNeeded() async =>
-      await _channel.invokeMethod<bool>('getTrayRestoreNeeded') ?? false;
+  static Future<TrayWindowState> getTrayWindowState() async =>
+      _readTrayWindowState(
+        await _channel.invokeMapMethod<Object?, Object?>('getTrayWindowState'),
+      );
 
   static Future<void> toggleTrayWindow() =>
       _channel.invokeMethod<void>('toggleTrayWindow');
+
+  static Future<void> toggleTrayFullScreen() =>
+      _channel.invokeMethod<void>('toggleTrayFullScreen');
+
+  static TrayWindowState _readTrayWindowState(Map<Object?, Object?>? state) => (
+    restoreNeeded: state?['restoreNeeded'] == true,
+    fullScreen: state?['fullScreen'] == true,
+  );
 
   static Future<DesktopCapabilities> getCapabilities() async {
     if (!isAvailable) return DesktopCapabilities.unavailable;
@@ -127,9 +139,9 @@ abstract final class DesktopWallpaper {
       case 'didRestore':
         _onRestore?.call();
         return null;
-      case 'trayRestoreChanged':
-        if (call.arguments case final bool needed) {
-          _trayRestoreChanges.add(needed);
+      case 'trayWindowChanged':
+        if (call.arguments case final Map<Object?, Object?> state) {
+          _trayWindowChanges.add(_readTrayWindowState(state));
         }
         return null;
       case 'capabilitiesChanged':
