@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:audioplayers/audioplayers.dart' show AudioCache;
 import 'package:path_provider/path_provider.dart';
 
 Future<({int music, int artwork})?> readCacheSizes() async {
@@ -11,7 +10,6 @@ Future<({int music, int artwork})?> readCacheSizes() async {
       'musaic_audius_audio_v1',
       'musaic_audio_cache',
       'musaic_audio_streams',
-      ?AudioCache.instance.cacheId,
     ])
       '${temporary.path}/$name',
     '${cache.path}/musaic_audio_streams',

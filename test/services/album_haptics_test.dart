@@ -178,11 +178,16 @@ void main() {
     await haptics.tick(movingLeft: true);
     expect(calls, hasLength(1));
     await haptics.setActive(true);
-    await haptics.tick(movingLeft: false);
-    expect(calls, hasLength(2));
+    for (var i = 0; i < 256; i++) {
+      await haptics.tick(movingLeft: i.isEven);
+    }
     await haptics.dispose();
     await haptics.tick(movingLeft: true);
-    expect(calls, hasLength(2));
+    expect(calls, hasLength(257));
+    expect(
+      calls.every((call) => call.arguments == 'SystemSoundType.tick'),
+      isTrue,
+    );
     expect(sound.volumes, isEmpty);
     expect(
       hapticCalls.where((c) => c.method == 'PatternComposer_parsePattern'),
@@ -190,12 +195,58 @@ void main() {
     );
     expect(
       hapticCalls.where((c) => c.method == 'PatternComposer_play'),
-      hasLength(2),
+      hasLength(257),
     );
     expect(
       hapticCalls.where((c) => c.method == 'PatternComposer_release'),
       hasLength(10),
     );
+  });
+
+  test('iOS continues system ticks while a haptic reply stalls', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const pulsar = MethodChannel('pulsar');
+    final pending = Completer<void>();
+    int hapticPlays = 0;
+    int systemTicks = 0;
+    int handles = 0;
+    messenger.setMockMethodCallHandler(pulsar, (call) async {
+      if (call.method == 'Pulsar_hapticSupport') return 3;
+      if (call.method == 'PatternComposer_parsePattern') return ++handles;
+      if (call.method == 'PatternComposer_play' && ++hapticPlays == 1) {
+        await pending.future;
+      }
+      return null;
+    });
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'SystemSound.play' &&
+          call.arguments == 'SystemSoundType.tick') {
+        systemTicks++;
+      }
+      return null;
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(pulsar, null);
+      messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+      debugDefaultTargetPlatformOverride = null;
+    });
+    final haptics = AlbumHaptics(sound: SilentSound());
+    await haptics.prepare();
+    final first = haptics.tick(movingLeft: true);
+    try {
+      await Future<void>.delayed(Duration.zero);
+      for (var i = 0; i < 256; i++) {
+        await haptics.tick(movingLeft: i.isEven);
+      }
+      expect(systemTicks, 257);
+      expect(hapticPlays, 1);
+    } finally {
+      pending.complete();
+      await first;
+      await haptics.dispose();
+    }
   });
 
   test('preloads directional ticks once and releases players', () async {

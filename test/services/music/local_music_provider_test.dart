@@ -12,9 +12,11 @@ import 'package:musaic/services/music/local_music_library.dart';
 import 'package:musaic/services/music/music_provider.dart';
 import 'package:musaic/storage/music/music_index.dart';
 import 'package:musaic_query/musaic_query.dart';
+import 'package:musaic_audio/musaic_audio.dart' show PlayerException;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'fake_audio_directories.dart';
+import 'fake_musaic_player.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -291,37 +293,7 @@ void main() {
     () async {
       debugDefaultTargetPlatformOverride = TargetPlatform.windows;
       addTearDown(() => debugDefaultTargetPlatformOverride = null);
-      final messenger =
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-      const playerChannel = MethodChannel('xyz.luan/audioplayers');
-      const globalChannel = MethodChannel('xyz.luan/audioplayers.global');
-      const globalEvents = MethodChannel('xyz.luan/audioplayers.global/events');
-      MethodChannel? playerEvents;
-      final calls = <MethodCall>[];
-      messenger.setMockMethodCallHandler(globalChannel, (_) async => 1);
-      messenger.setMockMethodCallHandler(globalEvents, (_) async => null);
-      messenger.setMockMethodCallHandler(playerChannel, (call) async {
-        calls.add(call);
-        final id = (call.arguments as Map)['playerId'];
-        if (call.method == 'create') {
-          playerEvents = MethodChannel('xyz.luan/audioplayers/events/$id');
-          messenger.setMockMethodCallHandler(playerEvents!, (_) async => null);
-        }
-        if (call.method == 'setSourceUrl' || call.method == 'seek') {
-          // Deliver the native preparation event through the real Dart adapter.
-          await messenger.handlePlatformMessage(
-            playerEvents!.name,
-            const StandardMethodCodec().encodeSuccessEnvelope({
-              'event': call.method == 'seek'
-                  ? 'audio.onSeekComplete'
-                  : 'audio.onPrepared',
-              'value': true,
-            }),
-            (_) {},
-          );
-        }
-        return call.method == 'getDuration' ? 1000 : 1;
-      });
+      final player = FakeMusaicPlayer();
       rows.add({
         '_id': 4,
         'album_id': 30,
@@ -346,7 +318,10 @@ void main() {
         await index.saveSource(root);
         await directories.refresh();
         final album = directories.albums.value.single;
-        final folderOnly = LocalMusicProvider.folderOnly(directories);
+        final folderOnly = LocalMusicProvider.folderOnly(
+          directories,
+          createPlayer: () => player,
+        );
         try {
           await folderOnly.play([album.reference]);
           expect(
@@ -354,58 +329,35 @@ void main() {
             album.tracks!.first.reference,
           );
           expect((await folderOnly.playback.first).isPlaying, isTrue);
-          expect(native.playbackOpened, ['a']);
+          await Future<void>.delayed(Duration.zero);
+          expect(native.playbackOpened, ['a', 'b']);
           expect(scans, 0);
           expect(requests, 0);
 
           await folderOnly.pause();
           await folderOnly.resume();
-          expect(native.playbackOpened, ['a']);
-          expect(native.playbackClosed, isEmpty);
-          const codec = StandardMethodCodec();
-          await messenger.handlePlatformMessage(
-            playerEvents!.name,
-            codec.encodeSuccessEnvelope({'event': 'audio.onComplete'}),
-            (_) {},
-          );
-          await Future<void>.delayed(Duration.zero);
           expect(native.playbackOpened, ['a', 'b']);
-          expect(native.playbackClosed, ['a']);
+          expect(native.playbackClosed, isEmpty);
+          player.completeTrack();
+          await Future<void>.delayed(Duration.zero);
           final nextTrack = await folderOnly.playback.first;
           expect(nextTrack.currentItem, album.tracks!.last.reference);
           expect(nextTrack.isPlaying, isTrue);
-          final opened = calls.firstWhere(
-            (call) => call.method == 'setSourceUrl',
-          );
-          expect((opened.arguments as Map)['url'], '/folder/My song.mp3');
-          expect((opened.arguments as Map)['isLocal'], isTrue);
+          expect(player.urls.first, 'file:///folder/My%20song.mp3');
 
           final duration = folderOnly.playback.firstWhere(
             (state) => state.duration == const Duration(seconds: 42),
           );
-          await messenger.handlePlatformMessage(
-            playerEvents!.name,
-            codec.encodeSuccessEnvelope({
-              'event': 'audio.onDuration',
-              'value': 42000,
-            }),
-            (_) {},
-          );
+          player.duration = const Duration(seconds: 42);
+          player.notify();
           await duration;
 
           var nativeErrors = 0;
           final errors = folderOnly.playback.listen((state) {
-            if (state.error is PlatformException) nativeErrors++;
+            if (state.error is PlayerException) nativeErrors++;
           });
           try {
-            await messenger.handlePlatformMessage(
-              playerEvents!.name,
-              codec.encodeErrorEnvelope(
-                code: 'AndroidAudioError',
-                details: 'MEDIA_ERROR_IO',
-              ),
-              (_) {},
-            );
+            player.errors.add(PlayerException(1, 'MEDIA_ERROR_IO', 1));
             await Future<void>.delayed(Duration.zero);
             expect(nativeErrors, 1);
             expect(native.playbackClosed, ['a', 'b']);
@@ -414,14 +366,15 @@ void main() {
           }
         } finally {
           await folderOnly.dispose();
-          if (playerEvents != null) {
-            messenger.setMockMethodCallHandler(playerEvents!, null);
-          }
         }
         expect(native.playbackClosed, ['a', 'b']);
 
         await provider.dispose();
-        provider = LocalMusicProvider(directories: directories);
+        final mixedPlayer = FakeMusaicPlayer();
+        provider = LocalMusicProvider(
+          directories: directories,
+          createPlayer: () => mixedPlayer,
+        );
         await provider.initialize();
         await provider.requestAuthorization();
         await provider.play([
@@ -435,26 +388,17 @@ void main() {
         expect(native.playbackOpened, ['a', 'b', 'b']);
         await provider.previous();
         expect(native.playbackClosed, ['a', 'b', 'b']);
-        final source = calls.lastWhere((call) => call.method == 'setSourceUrl');
         expect(
-          (source.arguments as Map)['url'],
+          mixedPlayer.loads.last,
           'content://media/external/audio/media/4',
         );
-        expect((source.arguments as Map)['isLocal'], isFalse);
         await provider.pause();
         await provider.seek(const Duration(milliseconds: 200));
-        expect(calls.any((call) => call.method == 'pause'), isTrue);
-        expect(calls.any((call) => call.method == 'seek'), isTrue);
+        expect(mixedPlayer.actions, containsAllInOrder(['pause', 'seek:200']));
       } finally {
         await provider.dispose();
         await directories.dispose();
         rows.removeLast();
-        messenger.setMockMethodCallHandler(playerChannel, null);
-        messenger.setMockMethodCallHandler(globalChannel, null);
-        messenger.setMockMethodCallHandler(globalEvents, null);
-        if (playerEvents != null) {
-          messenger.setMockMethodCallHandler(playerEvents!, null);
-        }
       }
     },
   );
@@ -465,56 +409,10 @@ void main() {
       () async {
         debugDefaultTargetPlatformOverride = TargetPlatform.windows;
         addTearDown(() => debugDefaultTargetPlatformOverride = null);
-        final messenger =
-            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-        const playerChannel = MethodChannel('xyz.luan/audioplayers');
-        const globalChannel = MethodChannel('xyz.luan/audioplayers.global');
-        const globalEvents = MethodChannel(
-          'xyz.luan/audioplayers.global/events',
-        );
-        MethodChannel? events;
-        final opened = Completer<void>();
-        final slow = Completer<Object?>();
-        final urls = <String>[];
-        var resumes = 0;
-        messenger.setMockMethodCallHandler(globalChannel, (_) async => 1);
-        messenger.setMockMethodCallHandler(globalEvents, (_) async => null);
-        messenger.setMockMethodCallHandler(playerChannel, (call) async {
-          final args = call.arguments as Map;
-          if (call.method == 'create') {
-            events = MethodChannel(
-              'xyz.luan/audioplayers/events/${args['playerId']}',
-            );
-            messenger.setMockMethodCallHandler(events!, (_) async => null);
-          }
-          if (call.method == 'resume') resumes++;
-          if (call.method == 'seek') {
-            expect(args['position'], 200);
-            await messenger.handlePlatformMessage(
-              events!.name,
-              const StandardMethodCodec().encodeSuccessEnvelope({
-                'event': 'audio.onSeekComplete',
-              }),
-              (_) {},
-            );
-          }
-          if (call.method == 'setSourceUrl') {
-            urls.add(args['url'] as String);
-            if (urls.length == 1) {
-              opened.complete();
-              return slow.future;
-            }
-            await messenger.handlePlatformMessage(
-              events!.name,
-              const StandardMethodCodec().encodeSuccessEnvelope({
-                'event': 'audio.onPrepared',
-                'value': true,
-              }),
-              (_) {},
-            );
-          }
-          return 1;
-        });
+        final slow = Completer<void>();
+        final player = FakeMusaicPlayer()..prepareGate = slow;
+        await provider.dispose();
+        provider = LocalMusicProvider(createPlayer: () => player);
         rows.addAll([
           {
             '_id': 4,
@@ -536,36 +434,33 @@ void main() {
             LocalMusicLibrary.reference('4', MusicKind.song),
             LocalMusicLibrary.reference('5', MusicKind.song),
           ]);
-          await opened.future;
+          await player.firstLoad.future;
           switch (action) {
             case 'next':
               await provider.next().timeout(const Duration(seconds: 2));
-              expect(urls, ['content://music/4', 'content://music/5']);
+              expect(player.loads, ['content://music/4', 'content://music/5']);
             case 'pause':
               await provider.pause().timeout(const Duration(seconds: 2));
-              expect(resumes, 0);
+              expect(player.actions, isNot(contains('play')));
               await provider.seek(const Duration(milliseconds: 200));
               await provider.resume().timeout(const Duration(seconds: 2));
-              expect(urls, ['content://music/4', 'content://music/4']);
+              expect(player.loads, ['content://music/4', 'content://music/4']);
             case 'dispose':
               await provider.dispose().timeout(const Duration(seconds: 2));
           }
           await play;
           slow.completeError(PlatformException(code: 'cancelled'));
           await Future<void>.delayed(Duration.zero);
-          expect(resumes, action == 'dispose' ? 0 : 1);
+          expect(
+            player.actions.where((a) => a == 'play'),
+            hasLength(action == 'dispose' ? 0 : 1),
+          );
         } finally {
           if (!slow.isCompleted) {
             slow.completeError(PlatformException(code: 'cancelled'));
           }
           await provider.dispose();
           rows.removeRange(3, rows.length);
-          messenger.setMockMethodCallHandler(playerChannel, null);
-          messenger.setMockMethodCallHandler(globalChannel, null);
-          messenger.setMockMethodCallHandler(globalEvents, null);
-          if (events != null) {
-            messenger.setMockMethodCallHandler(events!, null);
-          }
         }
       },
     );

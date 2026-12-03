@@ -2,30 +2,30 @@
 
 import 'dart:async';
 
-import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:musaic_audio/musaic_audio.dart' show AndroidSoundPool;
 
-import 'audio/musaic_audio_platform.dart';
 import 'audio/musaic_sound.dart';
 import 'diagnostics/album_feedback_stall.dart';
 import 'diagnostics/diagnostic_log.dart';
 
-/// 封装或定义专辑刻度音音效相关类型与行为，负责应用级服务、平台适配与辅助能力。
+typedef _StopSound = Future<void> Function();
+
 class AlbumTickSound {
   static const _macChannel = MethodChannel(
     'com.deskbtm.musaic.album_tick_sound',
   );
 
   int? _macPlayer;
-  AudioPool? _pool;
+  AndroidSoundPool? _pool;
   final _sounds = <MusaicSound>[];
   final _available = <MusaicSound>[];
-  final _stops = <StopFunction>{};
+  final _stops = <_StopSound>{};
   final _startStall = AlbumFeedbackStall(
     DiagnosticOperation.playAlbumTickSound,
   );
-  Future<StopFunction>? _starting;
+  Future<_StopSound>? _starting;
   bool _disposed = false;
 
   /// 准备并调度后续任务，用于应用级服务、平台适配与辅助能力。
@@ -41,30 +41,19 @@ class AlbumTickSound {
         }
         return;
       }
-      // Android's SoundPool plays the preloaded sample without a media seek.
-      if (usesMusaicAudio && defaultTargetPlatform != TargetPlatform.android) {
-        _sounds.addAll(List.generate(3, (_) => MusaicSound()));
-        for (final sound in _sounds) {
-          await sound.prepare('assets/sounds/ios_wheel_tick.m4a');
-        }
-        if (!_disposed) _available.addAll(_sounds);
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        final pool = _pool ??= AndroidSoundPool.asset(
+          'assets/sounds/ios_wheel_tick.m4a',
+        );
+        await pool.prepare();
         return;
       }
-      _pool = await AudioPool.create(
-        source: AssetSource('sounds/ios_wheel_tick.m4a'),
-        minPlayers: 3,
-        maxPlayers: 3,
-        playerMode: defaultTargetPlatform == TargetPlatform.macOS
-            ? PlayerMode.mediaPlayer
-            : PlayerMode.lowLatency,
-        audioContext: AudioContext(
-          iOS: AudioContextIOS(category: AVAudioSessionCategory.ambient),
-          android: const AudioContextAndroid(
-            audioFocus: AndroidAudioFocus.none,
-            usageType: AndroidUsageType.assistanceSonification,
-          ),
-        ),
-      );
+      _sounds.addAll(List.generate(3, (_) => MusaicSound()));
+      for (final sound in _sounds) {
+        if (_disposed) return;
+        await sound.prepare('assets/sounds/ios_wheel_tick.m4a');
+      }
+      if (!_disposed) _available.addAll(_sounds);
     } catch (error, stack) {
       diagnosticLog.record(
         DiagnosticEvent.albumFeedbackFailed,
@@ -89,17 +78,25 @@ class AlbumTickSound {
       }
       return;
     }
+    // SoundPool owns stream stealing and completion. A delayed reply for one
+    // tick must never suppress subsequent ticks during a continuous scroll.
+    if (_pool case final pool?) {
+      try {
+        await pool.play(volume: volume);
+      } catch (error, stack) {
+        _recordStartFailure(error, stack);
+      }
+      return;
+    }
     if (_starting != null) {
       _startStall.check();
       return;
     }
     if (_stops.length >= 3) return;
-    final pool = _pool;
-    if (pool == null && _available.isEmpty) return;
+    if (_available.isEmpty) return;
     _startStall.start();
     try {
-      final start = _starting =
-          pool?.start(volume: volume) ?? _startNative(volume);
+      final start = _starting = _startNative(volume);
       final stop = await start;
       _stops.add(stop);
       // 低延迟播放模式不会提供完成回调；音效资源本身时长为 65 毫秒。
@@ -125,7 +122,7 @@ class AlbumTickSound {
     );
   }
 
-  Future<StopFunction> _startNative(double volume) async {
+  Future<_StopSound> _startNative(double volume) async {
     final sound = _available.removeLast();
     try {
       await sound.start(volume: volume);
@@ -148,6 +145,10 @@ class AlbumTickSound {
       await _stopPlayback(() => _macChannel.invokeMethod<void>('stop', player));
       return;
     }
+    if (_pool case final pool?) {
+      await _stopPlayback(pool.stop);
+      return;
+    }
     try {
       await _starting;
     } catch (_) {
@@ -160,7 +161,7 @@ class AlbumTickSound {
     }
   }
 
-  Future<void> _stopPlayback(StopFunction stop) async {
+  Future<void> _stopPlayback(_StopSound stop) async {
     try {
       await stop();
     } catch (error, stack) {
@@ -181,7 +182,7 @@ class AlbumTickSound {
     _macPlayer = null;
     final pool = _pool;
     _pool = null;
-    if (macPlayer == null) await stop();
+    if (macPlayer == null && pool == null) await stop();
     _available.clear();
     try {
       await Future.wait([

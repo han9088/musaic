@@ -1,21 +1,15 @@
 import 'dart:async';
 
-import 'package:audioplayers/audioplayers.dart';
 import 'package:audius_sdk/audius_sdk.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:musaic_audio/musaic_audio.dart' as native;
 
-import '../audio/musaic_audio_platform.dart';
 import 'music_provider.dart';
 import 'musaic_music_queue.dart';
 
 final class AudiusMusicProvider implements RestorableMusicQueue {
-  AudiusMusicProvider({
-    required this._sdk,
-    AudioPlayer Function()? createPlayer,
-  }) : _createPlayer = createPlayer ?? AudioPlayer.new,
-       _usesNativeQueue = createPlayer == null && usesMusaicAudio;
+  AudiusMusicProvider({required this._sdk, this._createPlayer});
 
   static const providerId = 'audius';
   static final _audioCache = CacheManager(
@@ -32,31 +26,14 @@ final class AudiusMusicProvider implements RestorableMusicQueue {
   );
 
   final AudiusSdk _sdk;
-  final AudioPlayer Function() _createPlayer;
-  final bool _usesNativeQueue;
-  late final MusaicMusicQueue? _nativeQueue = _createNativeQueue();
+  final native.AudioPlayer Function()? _createPlayer;
+  late final _player = _createQueue();
   final _summaries = <String, ProviderAlbum>{};
   final _details = <MusicReference, Future<ProviderAlbum>>{};
-  final _events = StreamController<MusicPlayback>.broadcast();
-  final _subscriptions = <StreamSubscription<dynamic>>[];
   Future<void> _pending = Future.value();
   Future<void>? _disposing;
   Completer<void>? _cancelCommand;
-  AudioPlayer? _player;
-  bool _audioContextConfigured = false;
   bool _disposed = false;
-  List<MusicReference> _queue = const [];
-  int _index = 0;
-  int _revision = 0;
-  MusicPlayback _state = (
-    status: MusicPlaybackStatus.idle,
-    currentItem: null,
-    position: Duration.zero,
-    duration: null,
-    isPlaying: false,
-    isBuffering: false,
-    error: null,
-  );
 
   static Future<void> clearAudioCache() async {
     if (!kIsWeb) await _audioCache.emptyCache();
@@ -474,39 +451,43 @@ final class AudiusMusicProvider implements RestorableMusicQueue {
   }
 
   @override
-  Stream<MusicPlayback> get playback =>
-      _nativeQueue?.playback ?? _events.stream;
+  Stream<MusicPlayback> get playback => _player.playback;
 
-  MusaicMusicQueue? _createNativeQueue() {
-    if (!_usesNativeQueue) return null;
-    if (defaultTargetPlatform != TargetPlatform.android) {
+  MusaicMusicQueue _createQueue() {
+    final platform = kIsWeb ? null : defaultTargetPlatform;
+    if (platform == TargetPlatform.iOS || platform == TargetPlatform.macOS) {
       return MusaicMusicQueue(
         _openNativeSource,
+        createPlayer: _createPlayer,
         prepare: (item) =>
             _openNativeSource(item, cacheWait: const Duration(seconds: 4)),
         cachedUri: _cachedAudioUri,
       );
     }
-    return MusaicMusicQueue(
-      _openAndroidStream,
-      includeNextOnLoad: true,
-      audioSource: (item, uri) => native.ProgressiveAudioSource(
-        uri,
-        options: native.ProgressiveAudioSourceOptions(
-          androidCacheKey: 'audius:${item.id}',
+    if (platform == TargetPlatform.android) {
+      return MusaicMusicQueue(
+        _openAndroidStream,
+        createPlayer: _createPlayer,
+        includeNextOnLoad: true,
+        audioSource: (item, uri) => native.ProgressiveAudioSource(
+          uri,
+          options: native.ProgressiveAudioSourceOptions(
+            androidCacheKey: 'audius:${item.id}',
+          ),
         ),
-      ),
-      audioLoadConfiguration: const native.AudioLoadConfiguration(
-        androidPreloadDuration: Duration(seconds: 8),
-        androidLoadControl: native.AndroidLoadControl(
-          minBufferDuration: Duration(seconds: 8),
-          maxBufferDuration: Duration(seconds: 16),
-          bufferForPlaybackDuration: Duration(milliseconds: 350),
-          bufferForPlaybackAfterRebufferDuration: Duration(seconds: 1),
-          prioritizeTimeOverSizeThresholds: true,
+        audioLoadConfiguration: const native.AudioLoadConfiguration(
+          androidPreloadDuration: Duration(seconds: 8),
+          androidLoadControl: native.AndroidLoadControl(
+            minBufferDuration: Duration(seconds: 8),
+            maxBufferDuration: Duration(seconds: 16),
+            bufferForPlaybackDuration: Duration(milliseconds: 350),
+            bufferForPlaybackAfterRebufferDuration: Duration(seconds: 1),
+            prioritizeTimeOverSizeThresholds: true,
+          ),
         ),
-      ),
-    );
+      );
+    }
+    return MusaicMusicQueue(_openStream, createPlayer: _createPlayer);
   }
 
   Future<MusicQueueSource> _openAndroidStream(MusicReference reference) async {
@@ -515,6 +496,14 @@ final class AudiusMusicProvider implements RestorableMusicQueue {
     // initial media items can enter the native playlist without a metadata call.
     final stream = _sdk.tracks.getTrackStream(trackId: reference.id);
     return (uri: stream.uri, close: null);
+  }
+
+  Future<MusicQueueSource> _openStream(MusicReference reference) async {
+    _ensureOpen();
+    final stream = _sdk.tracks.getTrackStream(trackId: reference.id);
+    final uri = await _sdk.tracks.resolveTrackStream(stream);
+    _ensureOpen();
+    return (uri: uri, close: null);
   }
 
   Future<Uri?> _cachedAudioUri(MusicReference reference) async {
@@ -548,29 +537,6 @@ final class AudiusMusicProvider implements RestorableMusicQueue {
     return (uri: uri, close: null);
   }
 
-  void _emit({
-    MusicPlaybackStatus? status,
-    Duration? position,
-    Duration? duration,
-    Object? error,
-    bool reset = false,
-  }) {
-    if (_disposed) return;
-    final next = status ?? _state.status;
-    _state = (
-      status: next,
-      currentItem: _queue.isEmpty ? null : _queue[_index],
-      position: position ?? (reset ? Duration.zero : _state.position),
-      duration: duration ?? (reset ? null : _state.duration),
-      isPlaying: next == MusicPlaybackStatus.playing,
-      isBuffering:
-          next == MusicPlaybackStatus.loading ||
-          next == MusicPlaybackStatus.buffering,
-      error: error ?? (status == null ? _state.error : null),
-    );
-    _events.add(_state);
-  }
-
   void _ensureOpen() {
     if (_disposed) throw StateError('Audius provider is disposed.');
   }
@@ -579,7 +545,7 @@ final class AudiusMusicProvider implements RestorableMusicQueue {
     Future<void> Function() action, {
     bool interrupt = false,
   }) {
-    if (interrupt) _nativeQueue?.interruptLoad();
+    if (interrupt) _player.interruptLoad();
     final task = _pending.then((_) async {
       _ensureOpen();
       final cancelled = _cancelCommand = Completer<void>();
@@ -593,112 +559,11 @@ final class AudiusMusicProvider implements RestorableMusicQueue {
     return task;
   }
 
-  AudioPlayer _audioPlayer() {
-    if (_player case final existing?) return existing;
-    final player = _player = _createPlayer();
-    _subscriptions.add(
-      player.onPositionChanged.listen((position) {
-        if (_state.status == MusicPlaybackStatus.playing) {
-          _emit(position: position);
-        }
-      }),
-    );
-    _subscriptions.add(
-      player.eventStream.listen(
-        (event) {
-          switch (event.eventType) {
-            case AudioEventType.duration:
-              if (_state.status != MusicPlaybackStatus.loading) {
-                _emit(duration: event.duration);
-              }
-            case AudioEventType.complete:
-              final revision = _revision;
-              if (_state.status != MusicPlaybackStatus.playing) return;
-              unawaited(
-                _command(() async {
-                  if (revision != _revision ||
-                      _state.status != MusicPlaybackStatus.playing) {
-                    return;
-                  }
-                  if (_index + 1 < _queue.length) {
-                    _index++;
-                    await _start();
-                  } else {
-                    _emit(
-                      status: MusicPlaybackStatus.completed,
-                      position: _state.duration,
-                    );
-                  }
-                }).catchError((Object error) {
-                  if (!_disposed &&
-                      _state.status != MusicPlaybackStatus.error) {
-                    _emit(status: MusicPlaybackStatus.error, error: error);
-                  }
-                }),
-              );
-            default:
-              break;
-          }
-        },
-        onError: (Object error) {
-          if (_state.status == MusicPlaybackStatus.playing) {
-            _emit(status: MusicPlaybackStatus.error, error: error);
-          }
-        },
-      ),
-    );
-    return player;
-  }
-
-  Future<void> _start({
-    Duration position = Duration.zero,
-    bool autoplay = true,
-  }) async {
-    _revision++;
-    _emit(status: MusicPlaybackStatus.loading, reset: true);
-    try {
-      final player = _audioPlayer();
-      if (!_audioContextConfigured) {
-        await player.setAudioContext(
-          AudioContext(
-            iOS: AudioContextIOS(category: AVAudioSessionCategory.playback),
-            android: const AudioContextAndroid(
-              audioFocus: AndroidAudioFocus.gain,
-              usageType: AndroidUsageType.media,
-              contentType: AndroidContentType.music,
-            ),
-          ),
-        );
-        _audioContextConfigured = true;
-      }
-      _ensureOpen();
-      await player.stop();
-      _ensureOpen();
-      final stream = _sdk.tracks.getTrackStream(trackId: _queue[_index].id);
-      final uri = await _sdk.tracks.resolveTrackStream(stream);
-      _ensureOpen();
-      _emit(status: MusicPlaybackStatus.buffering);
-      await player.setSource(UrlSource(uri.toString()));
-      _ensureOpen();
-      if (position > Duration.zero) await player.seek(position);
-      if (autoplay) await player.resume();
-      _emit(
-        status: autoplay
-            ? MusicPlaybackStatus.playing
-            : MusicPlaybackStatus.paused,
-        position: position,
-      );
-    } catch (error) {
-      _emit(status: MusicPlaybackStatus.error, error: error);
-      rethrow;
-    }
-  }
+  @override
+  List<MusicReference> get sessionQueue => _player.sessionQueue;
 
   @override
-  List<MusicReference> get sessionQueue => _nativeQueue?.sessionQueue ?? _queue;
-
-  @override
-  int get sessionIndex => _nativeQueue?.sessionIndex ?? _index;
+  int get sessionIndex => _player.sessionIndex;
 
   @override
   Future<void> restoreQueue(
@@ -740,97 +605,47 @@ final class AudiusMusicProvider implements RestorableMusicQueue {
         }
       }
       _ensureOpen();
-      if (_nativeQueue case final player?) {
-        if (position == null) {
-          await player.play(queue, index);
-        } else {
-          await player.restore(
-            queue,
-            index,
-            position: position,
-            autoplay: autoplay,
-          );
-        }
-        return;
+      if (position == null) {
+        await _player.play(queue, index);
+      } else {
+        await _player.restore(
+          queue,
+          index,
+          position: position,
+          autoplay: autoplay,
+        );
       }
-      _queue = List.unmodifiable(queue);
-      _index = index;
-      await _start(position: position ?? Duration.zero, autoplay: autoplay);
     }, interrupt: true);
   }
 
   @override
-  Future<void> resume() => _command(() async {
-    if (_nativeQueue case final player?) return player.resume();
-    if (_queue.isEmpty) throw StateError('No Audius playback queue.');
-    if (_state.status == MusicPlaybackStatus.error ||
-        _state.status == MusicPlaybackStatus.completed) {
-      await _start();
-    } else {
-      await _player!.resume();
-      _emit(status: MusicPlaybackStatus.playing);
-    }
-  });
+  Future<void> resume() => _command(_player.resume);
 
   @override
-  Future<void> pause() => _command(() async {
-    if (_nativeQueue case final player?) return player.pause();
-    if (_state.status != MusicPlaybackStatus.playing) return;
-    await _player!.pause();
-    _emit(status: MusicPlaybackStatus.paused);
-  }, interrupt: true);
+  Future<void> pause() => _command(_player.pause, interrupt: true);
 
   @override
-  Future<void> seek(Duration position) => _command(() async {
-    if (_nativeQueue case final player?) return player.seek(position);
-    if (position.isNegative) throw ArgumentError.value(position, 'position');
-    if (_state.status != MusicPlaybackStatus.playing &&
-        _state.status != MusicPlaybackStatus.paused) {
-      return;
-    }
-    final duration = _state.duration;
-    final target = duration != null && position > duration
-        ? duration
-        : position;
-    await _player!.seek(target);
-    _emit(position: target);
-  });
+  Future<void> seek(Duration position) =>
+      _command(() => _player.seek(position));
 
   @override
-  Future<void> next() => _command(() async {
-    if (_nativeQueue case final player?) return player.next();
-    if (_index + 1 >= _queue.length) return;
-    _index++;
-    await _start();
-  }, interrupt: _nativeQueue?.hasNext ?? false);
+  Future<void> next() => _command(_player.next, interrupt: _player.hasNext);
 
   @override
-  Future<void> previous() => _command(() async {
-    if (_nativeQueue case final player?) return player.previous();
-    if (_index == 0) return;
-    _index--;
-    await _start();
-  }, interrupt: _nativeQueue?.hasPrevious ?? false);
+  Future<void> previous() =>
+      _command(_player.previous, interrupt: _player.hasPrevious);
 
   @override
   Future<void> dispose() => _disposing ??= _dispose();
 
   Future<void> _dispose() async {
     _disposed = true;
-    _nativeQueue?.interruptLoad();
+    _player.interruptLoad();
     _sdk.close();
     _cancelCommand?.complete();
     await _pending;
-    for (final subscription in _subscriptions) {
-      await subscription.cancel();
-    }
     _details.clear();
     _summaries.clear();
-    try {
-      await _nativeQueue?.dispose();
-      await _player?.dispose();
-    } finally {
-      unawaited(_events.close());
-    }
+    await _player.dispose();
   }
 }

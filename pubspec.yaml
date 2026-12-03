@@ -44,7 +44,6 @@ dependencies:
   hotkey_manager: ^0.4.1
   tray_manager: ^0.9.1
   pulsar_haptics: 0.1.1
-  audioplayers: 6.8.1
   audio_service: ^0.18.19
   audio_session: ^0.2.2
   musaic_audio:
@@ -80,10 +79,6 @@ dependencies:
   envied: ^1.3.10
   webview_flutter: ^4.14.1
   webview_flutter_android: ^4.14.1
-
-dependency_overrides:
-  audioplayers_android:
-    path: packages/audioplayers_android
 
 dev_dependencies:
   flutter_test:

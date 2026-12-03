@@ -560,11 +560,6 @@ void main() {
   testWidgets(
     'cold Audius startup shows the saved canvas before network refresh',
     (tester) async {
-      // The home canvas prepares its interaction sounds in a widget test.
-      const audioEvents = MethodChannel('xyz.luan/audioplayers.global/events');
-      final messenger = tester.binding.defaultBinaryMessenger;
-      messenger.setMockMethodCallHandler(audioEvents, (_) async => null);
-      addTearDown(() => messenger.setMockMethodCallHandler(audioEvents, null));
       final ProviderAlbum fresh = (
         reference: _Audius.sampleAlbum.reference,
         title: 'Refreshed album',

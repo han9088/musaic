@@ -30,6 +30,7 @@ class AlbumHaptics {
   bool _active = true;
   bool _disposed = false;
   bool _playing = false;
+  bool _systemTickPending = false;
 
   /// 准备并调度后续任务，用于应用级服务、平台适配与辅助能力。
   Future<void> prepare() => _preparation ??= _prepare();
@@ -98,16 +99,34 @@ class AlbumHaptics {
 
   /// 执行当前模块中的刻度音操作，用于应用级服务、平台适配与辅助能力。
   Future<void> tick({required bool movingLeft, double strength = 1}) async {
-    if (!_active || _disposed) return;
+    if (!_active || _disposed || _systemTickPending) return;
     final level = strength.clamp(0.0, 1.0);
     await Future.wait([
       _playHaptics(movingLeft, level),
-      if (!_usesSystemSound) _sound.play(level),
+      _usesSystemSound ? _playSystemTick() : _sound.play(level),
     ]);
   }
 
+  Future<void> _playSystemTick() async {
+    // Release the iOS sound as soon as the system has accepted it. Core Haptics
+    // can take longer or stall independently during an interruption.
+    _systemTickPending = true;
+    try {
+      await SystemSound.play(SystemSoundType.tick);
+    } catch (error, stack) {
+      diagnosticLog.record(
+        DiagnosticEvent.albumFeedbackFailed,
+        operation: DiagnosticOperation.playAlbumTickSound,
+        error: error,
+        stack: stack,
+      );
+    } finally {
+      _systemTickPending = false;
+    }
+  }
+
   Future<void> _playHaptics(bool movingLeft, double level) async {
-    if (!_ready && !_usesSystemSound) return;
+    if (!_ready) return;
     if (_playing) {
       _playStall.check();
       return;
@@ -116,11 +135,7 @@ class AlbumHaptics {
     _playStall.start();
     try {
       // 复用已解析的原生播放器，不为错过的滚动刻度累积待播放音效。
-      await Future.wait([
-        if (_usesSystemSound) SystemSound.play(SystemSoundType.tick),
-        if (_ready)
-          _players[(level * 4).round() * 2 + (movingLeft ? 0 : 1)].play(),
-      ]);
+      await _players[(level * 4).round() * 2 + (movingLeft ? 0 : 1)].play();
     } catch (error, stack) {
       diagnosticLog.record(
         DiagnosticEvent.albumFeedbackFailed,
@@ -138,8 +153,7 @@ class AlbumHaptics {
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
-    await _preparation;
-    if (!_usesSystemSound) await _sound.dispose();
+    await Future.wait([?_preparation, if (!_usesSystemSound) _sound.dispose()]);
     for (final composer in _players) {
       try {
         await composer.dispose();

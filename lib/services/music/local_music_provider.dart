@@ -2,11 +2,8 @@
 
 import 'dart:async';
 
-import 'package:audioplayers/audioplayers.dart';
-import 'package:musaic_query/musaic_query.dart';
+import 'package:musaic_audio/musaic_audio.dart' show AudioPlayer;
 
-import '../audio/musaic_audio_platform.dart';
-import '../diagnostics/diagnostic_log.dart';
 import 'directory_catalog.dart';
 import 'directory_music_library.dart';
 import 'local_music_library.dart';
@@ -15,14 +12,19 @@ import 'musaic_music_queue.dart';
 
 /// 封装或定义本地音乐提供器相关类型与行为，负责音乐源、媒体库、播放及切换流程。
 final class LocalMusicProvider implements RestorableMusicQueue {
-  LocalMusicProvider({LocalMusicLibrary? library, this._directories})
-    : _systemLibrary = library ?? LocalMusicLibrary(),
-      _initialized = false;
+  LocalMusicProvider({
+    LocalMusicLibrary? library,
+    this._directories,
+    this._createPlayer,
+  }) : _systemLibrary = library ?? LocalMusicLibrary(),
+       _initialized = false;
 
-  LocalMusicProvider.folderOnly(DirectoryMusicLibrary directories)
-    : _systemLibrary = null,
-      _directories = directories,
-      _initialized = true;
+  LocalMusicProvider.folderOnly(
+    DirectoryMusicLibrary directories, {
+    this._createPlayer,
+  }) : _systemLibrary = null,
+       _directories = directories,
+       _initialized = true;
 
   final LocalMusicLibrary? _systemLibrary;
   LocalMusicLibrary get _library => _systemLibrary!;
@@ -30,31 +32,16 @@ final class LocalMusicProvider implements RestorableMusicQueue {
   bool get systemLibraryEnabled => _systemLibrary != null;
   Future<void>? _scan;
   bool _loaded = false;
-  late final MusaicMusicQueue? _nativeQueue = usesMusaicAudio
-      ? MusaicMusicQueue(_openNativeSource)
-      : null;
-  AudioPlayer? _player;
-  final _subscriptions = <StreamSubscription<dynamic>>[];
-  final _events = StreamController<MusicPlayback>.broadcast();
+  final AudioPlayer Function()? _createPlayer;
+  late final _player = MusaicMusicQueue(
+    _openNativeSource,
+    createPlayer: _createPlayer,
+  );
   Future<void> _pending = Future.value();
   Future<void>? _initializing;
   Future<void>? _disposing;
   bool _initialized;
   bool _disposed = false;
-  List<MusicReference> _queue = [];
-  AudioPlaybackSource? _scopedAudio;
-  int _index = 0;
-  int _generation = 0;
-  MusicPlayback _state = (
-    status: MusicPlaybackStatus.idle,
-    currentItem: null,
-    position: Duration.zero,
-    duration: null,
-    isPlaying: false,
-    isBuffering: false,
-    error: null,
-  );
-
   @override
   /// 执行当前模块中的id操作，用于音乐源、媒体库、播放及切换流程。
   String get id => LocalMusicLibrary.providerId;
@@ -241,77 +228,19 @@ final class LocalMusicProvider implements RestorableMusicQueue {
 
   @override
   /// 执行当前模块中的播放操作，用于音乐源、媒体库、播放及切换流程。
-  Stream<MusicPlayback> get playback =>
-      _nativeQueue?.playback ??
-      Stream.multi((controller) {
-        if (_disposed) {
-          controller.closeSync();
-          return;
-        }
-        final subscription = _events.stream.listen(
-          controller.addSync,
-          onDone: controller.closeSync,
-        );
-        controller.addSync(_state);
-        controller.onCancel = subscription.cancel;
-      }, isBroadcast: true);
-
-  void _emit({
-    MusicPlaybackStatus? status,
-    Duration? position,
-    Duration? duration,
-    Object? error,
-    bool reset = false,
-  }) {
-    if (_disposed) return;
-    final next = status ?? _state.status;
-    _state = (
-      status: next,
-      currentItem: _queue.isEmpty ? null : _queue[_index],
-      position: position ?? (reset ? Duration.zero : _state.position),
-      duration: reset ? null : (duration ?? _state.duration),
-      isPlaying: next == MusicPlaybackStatus.playing,
-      isBuffering:
-          next == MusicPlaybackStatus.loading ||
-          next == MusicPlaybackStatus.buffering,
-      error: error,
-    );
-    _events.add(_state);
-  }
-
-  Completer<void>? _loadingCancelled;
-  bool _needsSource = true;
-  Duration? _seekOnStart;
-
-  /// 判断当前状态是否满足指定条件，用于音乐源、媒体库、播放及切换流程。
-  Future<void> _cancelLoading() async {
-    if (_nativeQueue case final queue?) {
-      queue.interruptLoad();
-      return;
-    }
-    final cancelled = _loadingCancelled;
-    if (cancelled == null || cancelled.isCompleted) return;
-    cancelled.complete();
-    _needsSource = true;
-    _generation++;
-    await _player?.stop();
-  }
+  Stream<MusicPlayback> get playback => _player.playback;
 
   Future<void> _command(
     Future<void> Function() action, {
     bool interrupt = false,
   }) {
-    final cancellation = interrupt ? _cancelLoading() : Future<void>.value();
-    final task = Future.wait([_pending, cancellation]).then((_) async {
+    if (interrupt) _player.interruptLoad();
+    final task = _pending.then((_) async {
       _requireReady();
       try {
         await action();
       } catch (error) {
-        if (_nativeQueue case final queue?) {
-          queue.reportError(error);
-        } else {
-          _emit(status: MusicPlaybackStatus.error, error: error);
-        }
+        _player.reportError(error);
         rethrow;
       }
     });
@@ -327,181 +256,11 @@ final class LocalMusicProvider implements RestorableMusicQueue {
     return (uri: Uri.parse(_library.source(reference)), close: null);
   }
 
-  AudioPlayer _getPlayer() {
-    if (_player case final player?) return player;
-    final player = _player = AudioPlayer();
-    void failed(Object error, StackTrace stack) {
-      diagnosticLog.record(
-        DiagnosticEvent.playbackPlayerFailed,
-        error: error,
-        stack: stack,
-      );
-      _emit(status: MusicPlaybackStatus.error, error: error);
-      if (_scopedAudio == null || _needsSource) return;
-      final generation = _generation;
-      unawaited(
-        _command(() async {
-          if (generation == _generation) await _releaseScopedAudio(player);
-        }).catchError((Object error, StackTrace stack) {
-          diagnosticLog.record(
-            DiagnosticEvent.playbackPlayerFailed,
-            error: error,
-            stack: stack,
-          );
-        }),
-      );
-    }
-
-    _subscriptions.add(
-      player.onPositionChanged.listen(
-        (value) => _emit(position: value),
-        onError: failed,
-      ),
-    );
-    _subscriptions.add(
-      player.onPlayerStateChanged.listen((value) {
-        if (_state.status == MusicPlaybackStatus.loading) return;
-        if (value == PlayerState.playing) {
-          _emit(status: MusicPlaybackStatus.playing);
-        }
-        if (value == PlayerState.paused) {
-          _emit(status: MusicPlaybackStatus.paused);
-        }
-      }, onError: failed),
-    );
-    _subscriptions.add(
-      player.eventStream.listen((event) {
-        if (event.eventType == AudioEventType.duration) {
-          _emit(duration: event.duration!);
-          return;
-        }
-        if (event.eventType != AudioEventType.complete) return;
-        final generation = _generation;
-        unawaited(
-          _command(() async {
-            if (generation != _generation) return;
-            if (_index + 1 < _queue.length) {
-              _index++;
-              await _start();
-            } else {
-              _emit(status: MusicPlaybackStatus.completed);
-              await _releaseScopedAudio(player);
-            }
-          }).catchError((Object error, StackTrace stack) {
-            diagnosticLog.record(
-              DiagnosticEvent.playbackAdvanceFailed,
-              error: error,
-              stack: stack,
-            );
-          }),
-        );
-      }, onError: failed),
-    );
-    return player;
-  }
-
-  Future<void> _releaseScopedAudio(AudioPlayer player) async {
-    final audio = _scopedAudio;
-    if (audio == null) return;
-    _scopedAudio = null;
-    _needsSource = true;
-    try {
-      await player.release();
-    } finally {
-      await audio.close();
-    }
-  }
-
-  /// 控制流程的开始、暂停、取消或结束，用于音乐源、媒体库、播放及切换流程。
-  Future<void> _start({bool autoplay = true}) async {
-    final player = _getPlayer();
-    final cancelled = _loadingCancelled = Completer<void>();
-    _generation++;
-    _needsSource = true;
-    Future<bool> step(Future<void> operation) async {
-      try {
-        await Future.any([operation, cancelled.future]);
-      } catch (_) {
-        if (!cancelled.isCompleted) rethrow;
-      }
-      return !cancelled.isCompleted && !_disposed;
-    }
-
-    try {
-      if (_scopedAudio == null) {
-        if (!await step(player.stop())) return;
-      } else {
-        await _releaseScopedAudio(player);
-        if (cancelled.isCompleted || _disposed) return;
-      }
-      _emit(status: MusicPlaybackStatus.loading, reset: true);
-      if (!await step(
-        player.setAudioContext(
-          AudioContext(
-            iOS: AudioContextIOS(category: AVAudioSessionCategory.playback),
-            android: const AudioContextAndroid(
-              audioFocus: AndroidAudioFocus.gain,
-              usageType: AndroidUsageType.media,
-              contentType: AndroidContentType.music,
-            ),
-          ),
-        ),
-      )) {
-        return;
-      }
-      final reference = _queue[_index];
-      final audio = reference.provider == directoryMusicProviderId
-          ? await _directories!.openPlayback(reference)
-          : await _library.openPlayback(reference);
-      if (cancelled.isCompleted || _disposed) {
-        await audio?.close();
-        return;
-      }
-      _scopedAudio = audio;
-      final uri = audio?.uri ?? Uri.parse(_library.source(reference));
-      if (!await step(
-        player.setSource(
-          uri.scheme == 'file'
-              ? DeviceFileSource(uri.toFilePath())
-              : UrlSource(uri.toString()),
-        ),
-      )) {
-        return;
-      }
-      final position = _seekOnStart;
-      if (position != null && position > Duration.zero) {
-        if (!await step(player.seek(position))) return;
-      }
-      _seekOnStart = null;
-      if (autoplay && !await step(player.resume())) return;
-      _needsSource = false;
-      _emit(
-        status: autoplay
-            ? MusicPlaybackStatus.playing
-            : MusicPlaybackStatus.paused,
-        position: position,
-      );
-    } catch (_) {
-      try {
-        await _releaseScopedAudio(player);
-      } catch (error, stack) {
-        diagnosticLog.record(
-          DiagnosticEvent.playbackPlayerFailed,
-          error: error,
-          stack: stack,
-        );
-      }
-      rethrow;
-    } finally {
-      if (identical(_loadingCancelled, cancelled)) _loadingCancelled = null;
-    }
-  }
+  @override
+  List<MusicReference> get sessionQueue => _player.sessionQueue;
 
   @override
-  List<MusicReference> get sessionQueue => _nativeQueue?.sessionQueue ?? _queue;
-
-  @override
-  int get sessionIndex => _nativeQueue?.sessionIndex ?? _index;
+  int get sessionIndex => _player.sessionIndex;
 
   @override
   Future<void> restoreQueue(
@@ -534,82 +293,35 @@ final class LocalMusicProvider implements RestorableMusicQueue {
         songs.addAll(_resolve(item));
       }
       if (songs.isEmpty) throw ArgumentError('Empty local queue');
-      if (_nativeQueue case final queue?) {
-        if (position == null) {
-          await queue.play(songs, first);
-        } else {
-          await queue.restore(
-            songs,
-            first,
-            position: position,
-            autoplay: autoplay,
-          );
-        }
-        return;
+      if (position == null) {
+        await _player.play(songs, first);
+      } else {
+        await _player.restore(
+          songs,
+          first,
+          position: position,
+          autoplay: autoplay,
+        );
       }
-      _seekOnStart = position;
-      _queue = List.unmodifiable(songs);
-      _index = first;
-      await _start(autoplay: autoplay);
     }, interrupt: true);
   }
 
   @override
-  Future<void> resume() => _command(() async {
-    if (_nativeQueue case final queue?) return queue.resume();
-    if (_queue.isEmpty) throw StateError('No local playback queue');
-    if (_needsSource ||
-        _state.status == MusicPlaybackStatus.completed ||
-        _state.status == MusicPlaybackStatus.error) {
-      await _start();
-    } else {
-      await _getPlayer().resume();
-      _emit(status: MusicPlaybackStatus.playing);
-    }
-  });
+  Future<void> resume() => _command(_player.resume);
 
   @override
-  Future<void> pause() => _command(() async {
-    if (_nativeQueue case final queue?) return queue.pause();
-    if (_player case final player?) {
-      await player.pause();
-      if (_needsSource) await _releaseScopedAudio(player);
-    }
-    if (_queue.isNotEmpty) _emit(status: MusicPlaybackStatus.paused);
-  }, interrupt: true);
+  Future<void> pause() => _command(_player.pause, interrupt: true);
 
   @override
-  Future<void> seek(Duration position) => _command(() async {
-    if (_nativeQueue case final queue?) return queue.seek(position);
-    if (position.isNegative) throw ArgumentError.value(position, 'position');
-    if (_queue.isEmpty) throw StateError('No local playback queue');
-    if (_needsSource) {
-      _seekOnStart = position;
-    } else {
-      await _getPlayer().seek(position);
-    }
-    _emit(position: position);
-  });
+  Future<void> seek(Duration position) =>
+      _command(() => _player.seek(position));
 
   @override
-  Future<void> next() => _command(() async {
-    if (_nativeQueue case final queue?) return queue.next();
-    if (_index + 1 < _queue.length) {
-      _index++;
-      _seekOnStart = null;
-      await _start();
-    }
-  }, interrupt: _nativeQueue?.hasNext ?? (_index + 1 < _queue.length));
+  Future<void> next() => _command(_player.next, interrupt: _player.hasNext);
 
   @override
-  Future<void> previous() => _command(() async {
-    if (_nativeQueue case final queue?) return queue.previous();
-    if (_index > 0) {
-      _index--;
-      _seekOnStart = null;
-      await _start();
-    }
-  }, interrupt: _nativeQueue?.hasPrevious ?? (_index > 0));
+  Future<void> previous() =>
+      _command(_player.previous, interrupt: _player.hasPrevious);
 
   @override
   Future<void> dispose() => _disposing ??= _dispose();
@@ -621,11 +333,7 @@ final class LocalMusicProvider implements RestorableMusicQueue {
     } catch (_) {
       /* Initialization reports its failure. */
     }
-    try {
-      await _cancelLoading();
-    } catch (_) {
-      // 即使停止播放失败，释放阶段仍必须销毁原生播放器资源。
-    }
+    _player.interruptLoad();
     await _pending;
     try {
       await _scan;
@@ -633,18 +341,6 @@ final class LocalMusicProvider implements RestorableMusicQueue {
       /* Caller receives scan failures. */
     }
     _systemLibrary?.clear();
-    for (final subscription in _subscriptions) {
-      await subscription.cancel();
-    }
-    try {
-      await _nativeQueue?.dispose();
-      await _player?.dispose();
-    } finally {
-      try {
-        await _scopedAudio?.close();
-      } finally {
-        await _events.close();
-      }
-    }
+    await _player.dispose();
   }
 }

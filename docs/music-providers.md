@@ -88,7 +88,7 @@ NSAppleMusicUsageDescription 已声明，不包含云端曲目。
 但系统查询和内存索引仍是全库规模。refreshLibrary 显式重建索引。
 权限被撤回后不再返回缓存列表。文件删除、权限变化、无法解码会正常报错。
 
-复用 audioplayers，第一次 play 才创建一个播放器。支持队列、暂停/恢复、定位、
+本地音乐与 Audius 共用 musaic_audio 队列，首次播放时创建播放器。支持队列、暂停/恢复、定位、
 前后切歌和结束自动下一首；命令串行执行，错误通过 Future 和播放状态反馈。
 startIndex 指向传入的歌曲/专辑项目，专辑展开为可播放曲目。
 受 DRM 保护或没有可播放本地地址的曲目标记 playable=false，单独播放时明确拒绝，
@@ -97,14 +97,8 @@ startIndex 指向传入的歌曲/专辑项目，专辑展开为可播放曲目�
 暂不读取封面图片、动态封面、歌词，不提供系统库写入、锁屏控制或无缝播放。
 真实设备的授权弹窗、iOS ipod-library URL 及 Android 本地文件播放尚未联调。
 测试替身接在 musaic_query 的真实通道，验证权限、DRM、查询合并、分页复用和刷新。系统索引只保留内存快照，不写入目录音乐数据库。
-Android 无文件路径的 content URI 同样可播放。仓库固定使用 `packages/audioplayers_android`
-本地补丁（上游 5.3.0），后台通过 ContentResolver 打开 AssetFileDescriptor，向现有
-MediaPlayer 传入描述符及真实 offset/length。无需查询 `_data`、下载或复制整首音频，
-未知长度使用描述符重载；继续使用异步 prepare。一个工作线程、最多 16 个排队请求，
-同一播放器的新请求替换旧请求；停止、释放、销毁会取消待处理请求，迟到描述符立即关闭。
-当前描述符在切歌或释放时关闭，权限撤回、文件消失和提供者错误正常向调用方报错。
-不响应取消的外部提供者可能延迟后续打开，但不会阻塞 UI 或让旧结果覆盖新歌曲。
-此入口使用 MediaPlayer 模式；不把整首歌曲载入 SoundPool。
+Android 的 Media3 播放器通过 ContentResolver 读取原始 content URI，无需查询文件路径或复制整首音频。
+目录曲目的访问授权随队列条目持有，在移出队列、播放出错或销毁时释放。
 
 ## 首页音乐源入口
 

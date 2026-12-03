@@ -17,6 +17,8 @@ import 'package:uuid/uuid.dart';
 
 import 'src/windows_http_audio.dart';
 
+export 'src/android_sound_pool.dart';
+
 const _uuid = Uuid();
 
 MusaicAudioPlatform? _pluginPlatformCache;

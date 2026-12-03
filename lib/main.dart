@@ -3,7 +3,6 @@
 import 'dart:async';
 import 'dart:ui' show PlatformDispatcher;
 
-import 'package:audioplayers/audioplayers.dart' show AudioLogger, AudioLogLevel;
 import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
@@ -18,7 +17,6 @@ import 'storage/session/app_session_store.dart';
 Future<void> main() async {
   DesktopSettingsWindow.enable();
   WidgetsFlutterBinding.ensureInitialized();
-  if (kReleaseMode) AudioLogger.logLevel = AudioLogLevel.none;
   diagnosticLog.start();
   final onFlutterError = FlutterError.onError;
   FlutterError.onError = (details) {

@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart';
 import 'package:audius_sdk/audius_sdk.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -13,6 +13,8 @@ import 'package:musaic/services/music/music_provider.dart';
 import 'package:musaic/storage/session/app_session_store.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+
+import 'fake_musaic_player.dart';
 
 const _album = {
   'id': 'album-id',
@@ -47,47 +49,13 @@ http.Response _json(Object data) => http.Response(
   headers: {'content-type': 'application/json'},
 );
 
-final class _Player extends Fake implements AudioPlayer {
-  final events = StreamController<AudioEvent>.broadcast();
-  final positions = StreamController<Duration>.broadcast();
-  final urls = <String>[];
-  final actions = <String>[];
-  bool disposed = false;
-  Completer<void>? prepareGate;
-
-  @override
-  Stream<AudioEvent> get eventStream => events.stream;
-  @override
-  Stream<Duration> get onPositionChanged => positions.stream;
-  @override
-  Future<void> setAudioContext(AudioContext context) async =>
-      actions.add('context');
-  @override
-  Future<void> stop() async => actions.add('stop');
-  @override
-  Future<void> setSource(Source source) async {
-    urls.add((source as UrlSource).url);
-    await prepareGate?.future;
-  }
-
-  @override
-  Future<void> resume() async => actions.add('resume');
-  @override
-  Future<void> pause() async => actions.add('pause');
-  @override
-  Future<void> seek(Duration position) async =>
-      actions.add('seek:${position.inSeconds}');
-  @override
-  Future<void> dispose() async {
-    disposed = true;
-    await events.close();
-    await positions.close();
-  }
-}
-
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() => debugDefaultTargetPlatformOverride = TargetPlatform.windows);
+  tearDown(() => debugDefaultTargetPlatformOverride = null);
+
   test('a favorite artist canvas tile plays the artist’s tracks', () async {
-    final player = _Player();
+    final player = FakeMusaicPlayer();
     final client = MockClient(
       (request) async => switch (request.url.path) {
         '/v1/users/search' => _json([
@@ -95,6 +63,7 @@ void main() {
         ]),
         '/v1/users/artist-id/tracks' => _json(_tracks),
         '/v1/tracks/one/stream' => _json('https://audio.example/one.mp3'),
+        '/v1/tracks/two/stream' => _json('https://audio.example/two.mp3'),
         _ => fail('Unexpected URL: ${request.url}'),
       },
     );
@@ -139,11 +108,12 @@ void main() {
         }
       });
       addTearDown(client.close);
-      AudiusMusicProvider create(_Player player) => AudiusMusicProvider(
-        sdk: AudiusSdk(httpClient: client),
-        createPlayer: () => player,
-      );
-      final first = create(_Player());
+      AudiusMusicProvider create(FakeMusaicPlayer player) =>
+          AudiusMusicProvider(
+            sdk: AudiusSdk(httpClient: client),
+            createPlayer: () => player,
+          );
+      final first = create(FakeMusaicPlayer());
       final original = AlbumPlayback()..bind(first, const []);
       final favorites = await first.favoriteTracks('listener');
       await original.playAudiusFavorites(favorites.items, 1, 'Favorites');
@@ -158,7 +128,7 @@ void main() {
       original.dispose();
       await first.dispose();
 
-      final player = _Player();
+      final player = FakeMusaicPlayer();
       final next = create(player);
       final restored = AlbumPlayback()..bind(next, const []);
       addTearDown(next.dispose);
@@ -176,19 +146,16 @@ void main() {
         _ref('one', MusicKind.song),
         _ref('two', MusicKind.song),
       ]);
-      expect(player.actions, [
-        'context',
-        'stop',
-        'seek:7',
-        if (autoplay) 'resume',
-      ]);
+      expect(player.loads, ['https://audio.example/two.mp3']);
+      expect(player.playing, autoplay);
+      expect(player.position, const Duration(seconds: 7));
     });
   }
 
   test(
     'a favorites queue survives swapping back to the trending canvas',
     () async {
-      final player = _Player();
+      final player = FakeMusaicPlayer();
       final client = MockClient((request) async {
         switch (request.url.path) {
           case '/v1/playlists/trending':
@@ -233,7 +200,7 @@ void main() {
       playback.bind(provider, trending);
       expect(playback.currentTrack, _ref('one', MusicKind.song));
       expect(playback.playing, isTrue);
-      player.events.add(const AudioEvent(eventType: AudioEventType.complete));
+      player.completeTrack();
       await Future<void>.delayed(Duration.zero);
       expect(playback.currentTrack, _ref('two', MusicKind.song));
       expect(player.urls, [
@@ -324,7 +291,7 @@ void main() {
   test(
     'passes SDK headers and streams, seeks, skips and auto-advances',
     () async {
-      final player = _Player();
+      final player = FakeMusaicPlayer();
       var creations = 0;
       final client = MockClient((request) async {
         expect(request.headers['x-api-key'], 'fake-key');
@@ -355,23 +322,25 @@ void main() {
         _ref('two', MusicKind.song),
       ]);
       await flush();
-      expect(player.urls, ['https://audio.example/one.mp3']);
+      expect(player.urls, [
+        'https://audio.example/one.mp3',
+        'https://audio.example/two.mp3',
+      ]);
       expect(
         states.map((state) => state.status),
         containsAllInOrder([
           MusicPlaybackStatus.loading,
-          MusicPlaybackStatus.buffering,
           MusicPlaybackStatus.playing,
         ]),
       );
-      player.positions.add(const Duration(seconds: 3));
+      player.moveTo(const Duration(seconds: 3));
       await flush();
       expect(states.last.position, const Duration(seconds: 3));
       await provider.pause();
       await flush();
       expect(states.last.status, MusicPlaybackStatus.paused);
       await provider.seek(const Duration(seconds: 5));
-      expect(player.actions, contains('seek:5'));
+      expect(player.actions, contains('seek:5000'));
       await provider.resume();
       await flush();
       expect(states.last.status, MusicPlaybackStatus.playing);
@@ -380,13 +349,12 @@ void main() {
       expect(player.urls, [
         'https://audio.example/one.mp3',
         'https://audio.example/two.mp3',
-        'https://audio.example/one.mp3',
       ]);
-      player.events.add(const AudioEvent(eventType: AudioEventType.complete));
+      player.completeTrack();
       await flush();
       expect(states.last.currentItem, _ref('two', MusicKind.song));
       expect(states.last.status, MusicPlaybackStatus.playing);
-      player.events.add(const AudioEvent(eventType: AudioEventType.complete));
+      player.completeTrack();
       await flush();
       expect(states.last.status, MusicPlaybackStatus.completed);
       expect(creations, 1);
@@ -398,7 +366,7 @@ void main() {
   test(
     'a lazy track keeps the artwork and metadata of the album used to play it',
     () async {
-      final player = _Player();
+      final player = FakeMusaicPlayer();
       final second = {..._album, 'id': 'second-id', 'playlist_name': 'Second'};
       final client = MockClient(
         (request) async => switch (request.url.path) {
@@ -406,6 +374,7 @@ void main() {
           '/v1/playlists/album-id/tracks' ||
           '/v1/playlists/second-id/tracks' => _json(_tracks),
           '/v1/tracks/one/stream' => _json('https://audio.example/one.mp3'),
+          '/v1/tracks/two/stream' => _json('https://audio.example/two.mp3'),
           _ => throw StateError('Unexpected path: ${request.url.path}'),
         },
       );
@@ -438,7 +407,7 @@ void main() {
   test(
     'stream 429 is reported and disposal cancels a stalled prepare',
     () async {
-      final player = _Player();
+      final player = FakeMusaicPlayer();
       var requests = 0;
       final client = MockClient((_) async {
         if (requests++ == 0) return http.Response('rate limited', 429);
@@ -475,7 +444,7 @@ void main() {
       expect(player.disposed, isTrue);
       gate.complete();
       await Future<void>.delayed(Duration.zero);
-      expect(player.actions, isNot(contains('resume')));
+      expect(player.actions, isNot(contains('play')));
     },
   );
 }

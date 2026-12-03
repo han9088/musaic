@@ -14,6 +14,7 @@ typedef _Track = ({int index, MusicQueueSource source});
 final class MusaicMusicQueue {
   MusaicMusicQueue(
     this._open, {
+    this._createPlayer,
     Future<MusicQueueSource> Function(MusicReference)? prepare,
     this._cachedUri,
     this._audioSource,
@@ -21,6 +22,7 @@ final class MusaicMusicQueue {
     this._includeNextOnLoad = false,
   }) : _prepare = prepare ?? _open;
 
+  final AudioPlayer Function()? _createPlayer;
   final Future<MusicQueueSource> Function(MusicReference) _open;
   final Future<MusicQueueSource> Function(MusicReference) _prepare;
   final Future<Uri?> Function(MusicReference)? _cachedUri;
@@ -65,6 +67,14 @@ final class MusaicMusicQueue {
     controller.onCancel = subscription.cancel;
   }, isBroadcast: true);
 
+  bool get _managesAudioSession =>
+      !kIsWeb &&
+      switch (defaultTargetPlatform) {
+        TargetPlatform.android ||
+        TargetPlatform.iOS ||
+        TargetPlatform.macOS => true,
+        _ => false,
+      };
   bool get hasNext => _index + 1 < _items.length;
   bool get hasPrevious => _index > 0;
   List<MusicReference> get sessionQueue => _items;
@@ -81,11 +91,13 @@ final class MusaicMusicQueue {
 
   AudioPlayer _nativePlayer() {
     if (_player case final player?) return player;
-    final player = _player = AudioPlayer(
-      useLazyPreparation: false,
-      handleAudioSessionActivation: false,
-      audioLoadConfiguration: _audioLoadConfiguration,
-    );
+    final player = _player =
+        _createPlayer?.call() ??
+        AudioPlayer(
+          useLazyPreparation: false,
+          handleAudioSessionActivation: false,
+          audioLoadConfiguration: _audioLoadConfiguration,
+        );
     _subscriptions.add(
       player.playerEventStream.listen((_) {
         if (_disposed || _loading != null || _tracks.isEmpty) return;
@@ -327,8 +339,8 @@ final class MusaicMusicQueue {
   }) => _run(() async {
     RangeError.checkValidIndex(index, items);
     _items = List.unmodifiable(items);
-    if (autoplay || kIsWeb) {
-      // Prepare browser audio now so the user's next tap can play it directly.
+    if (autoplay || kIsWeb || defaultTargetPlatform == TargetPlatform.windows) {
+      // Restore the prepared source on Web and Windows, including its duration.
       await _load(index, position: position, autoplay: autoplay);
     } else {
       await _unload(releaseFocus: true);
@@ -344,7 +356,6 @@ final class MusaicMusicQueue {
   }) async {
     final cancelled = _loading = Completer<void>();
     MusicQueueSource? pending;
-    final player = _nativePlayer();
     _generation++;
     _requestedNext = null;
     _completedIndex = null;
@@ -352,10 +363,13 @@ final class MusaicMusicQueue {
     _publish(MusicPlaybackStatus.loading, position: position);
 
     try {
+      final player = _nativePlayer();
       await _unload();
       if (cancelled.isCompleted || _disposed) return;
-      final session = await AudioSession.instance;
-      await session.configure(const AudioSessionConfiguration.music());
+      if (_managesAudioSession) {
+        final session = await AudioSession.instance;
+        await session.configure(const AudioSessionConfiguration.music());
+      }
       if (cancelled.isCompleted || _disposed) return;
       await Future.any([
         _open(_items[index]).then((source) async {
@@ -419,7 +433,7 @@ final class MusaicMusicQueue {
     Completer<void>? cancelled,
   }) async {
     final generation = _generation;
-    if (!kIsWeb && !player.playing) {
+    if (_managesAudioSession && !player.playing) {
       try {
         final session = await AudioSession.instance;
         if (!await session.setActive(true)) {
