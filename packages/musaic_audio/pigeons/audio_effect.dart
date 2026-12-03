@@ -14,6 +14,12 @@ import 'package:pigeon/pigeon.dart';
     objcSourceOut:
         '../packages/musaic_audio/darwin/musaic_audio/Sources/musaic_audio/AudioEffectMessages.g.m',
     objcOptions: ObjcOptions(prefix: 'MSA'),
+    gobjectHeaderOut: '../packages/musaic_audio_linux/linux/effects.g.h',
+    gobjectSourceOut: '../packages/musaic_audio_linux/linux/effects.g.cc',
+    gobjectOptions: GObjectOptions(
+      module: 'Mse',
+      headerIncludePath: 'effects.g.h',
+    ),
     cppHeaderOut:
         '../packages/musaic_audio_windows/windows/audio_effect_messages.g.h',
     cppSourceOut:

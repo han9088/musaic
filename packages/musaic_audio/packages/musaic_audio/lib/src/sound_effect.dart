@@ -66,10 +66,11 @@ final class SoundEffect {
   }
 
   Future<void> _loadAsset(int generation) async {
-    // The Windows embedding has no registrar asset lookup. Send the encoded
-    // asset once during preparation, never across the channel for a trigger.
+    // Desktop backends receive the bundled bytes once during preparation.
     Uint8List? encoded;
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
+    if (!kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.windows ||
+            defaultTargetPlatform == TargetPlatform.linux)) {
       final data = await rootBundle.load(_asset);
       encoded = Uint8List.sublistView(data);
     }

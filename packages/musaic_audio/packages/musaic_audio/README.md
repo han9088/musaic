@@ -1,6 +1,6 @@
 # musaic_audio
 
-musaic_audio is a feature-rich audio player for Android, iOS, macOS, Windows and web.
+musaic_audio is a feature-rich audio player for Android, iOS, macOS, Windows, Linux and web.
 
 This package is a fork of [just_audio](https://github.com/ryanheise/just_audio) by Ryan Heise and the project contributors. It retains the upstream [MIT license](LICENSE). See the [Musaic Audio usage guide](../../README.md) for installation and examples.
 
@@ -10,7 +10,7 @@ This package is a fork of [just_audio](https://github.com/ryanheise/just_audio) 
 
 ### Short sound effects
 
-`SoundEffect.loadAsset` preloads a bundled sample for overlapping, low-latency playback. Android, iOS, macOS, Windows and Web use the same API for volume-controlled tick and shutter samples. See the [short sound effects guide](../../README.md#short-sound-effects) for usage, lifecycle and platform behavior.
+`SoundEffect.loadAsset` preloads a bundled sample for overlapping, low-latency playback. Android, iOS, macOS, Windows, Linux and Web use the same API for volume-controlled tick and shutter samples. See the [short sound effects guide](../../README.md#short-sound-effects) for usage, lifecycle and platform behavior.
 
 ### Quick synopsis
 
@@ -328,7 +328,18 @@ Windows opens HLS and DASH through WinRT. Custom adaptive-stream headers are sco
 
 Windows manages startup buffering, prefetch and live network activity while paused. AirPlay and the remaining Darwin buffering controls apply on Apple platforms. Independent pitch, silence skipping, equalizer, volume boost and phone-call interruption events are unavailable on Windows.
 
-Linux playback is pending.
+### Linux
+
+The endorsed Linux plugin uses GStreamer 1.x for music playback. It supports local files, bundled assets, HTTP streams, seeking, clipping, speed changes and editable playlists. Playback formats depend on the installed GStreamer plugins. Short effects are decoded once into PCM and played through a reusable pool of OpenAL Soft voices.
+
+On Debian or Ubuntu, install the development libraries and runtime plugins before building:
+
+```sh
+sudo apt install libgstreamer-plugins-base1.0-dev libopenal-dev \
+  gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-pulseaudio
+```
+
+Install an AAC decoder for M4A assets such as the wheel tick, for example `gstreamer1.0-libav`. The plugin does not link to FFmpeg. Independent pitch, silence skipping and gapless transitions between playlist entries are unavailable.
 
 ## Troubleshooting
 

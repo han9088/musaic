@@ -1,0 +1,27 @@
+name: musaic_audio_linux
+description: Linux playback and sound effects for musaic_audio using Pigeon, GStreamer and OpenAL Soft.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.6.0
+  flutter: ">=3.27.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  musaic_audio_platform_interface:
+    path: ../musaic_audio_platform_interface
+
+dev_dependencies:
+  flutter_lints: ^2.0.1
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  plugin:
+    implements: musaic_audio
+    platforms:
+      linux:
+        pluginClass: MusaicAudioLinuxPlugin
+        dartPluginClass: MusaicAudioLinux

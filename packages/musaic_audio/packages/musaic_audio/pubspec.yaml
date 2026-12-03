@@ -15,6 +15,8 @@ environment:
   flutter: ">=3.27.0"
 
 dependencies:
+  musaic_audio_linux:
+    path: ../musaic_audio_linux
   musaic_audio_windows:
     path: ../musaic_audio_windows
   musaic_audio_platform_interface:
@@ -52,6 +54,8 @@ flutter:
       macos:
         pluginClass: MusaicAudioPlugin
         sharedDarwinSource: true
+      linux:
+        default_package: musaic_audio_linux
       windows:
         default_package: musaic_audio_windows
       web:

@@ -52,14 +52,15 @@ Best practices for a pull request:
 * Try not to introduce multiple unrelated changes in a single pull request. Create individual pull requests so that they can be evaluated and accepted independently.
 * Use meaningful commit messages so that your changes can be more easily browsed and referenced.
 
-## Short sound effect bindings
+## Pigeon bindings
 
-The native short sound effect interface lives in [pigeons/audio_effect.dart](pigeons/audio_effect.dart). Regenerate the Dart, Java, Objective-C and C++ bindings together after changing it. Run the following commands from this directory.
+[pigeons/audio_effect.dart](pigeons/audio_effect.dart) defines the native short sound effect API. [pigeons/linux_player.dart](pigeons/linux_player.dart) defines the Linux music player commands and playback events. Regenerate both sides of the changed interface with the pinned generator. Run the following commands from this directory.
 
 ```sh
 cd pigeons
 dart pub get
 dart run pigeon --input audio_effect.dart
+dart run pigeon --input linux_player.dart
 ```
 
 The generator version is pinned in [pigeons/pubspec.yaml](pigeons/pubspec.yaml). Web implements the same operations directly in Dart.

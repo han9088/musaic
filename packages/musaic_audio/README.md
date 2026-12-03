@@ -1,6 +1,6 @@
 # musaic_audio
 
-`musaic_audio` is a Flutter audio player for Android, iOS, macOS, Windows and web. It is a fork of [just_audio](https://github.com/ryanheise/just_audio) by Ryan Heise and the project contributors, distributed under the upstream [MIT license](packages/musaic_audio/LICENSE). This guide adapts the [just_audio 0.10.6 usage documentation](https://pub.dev/packages/just_audio/versions/0.10.6) for the Musaic package names.
+`musaic_audio` is a Flutter audio player for Android, iOS, macOS, Windows, Linux and web. It is a fork of [just_audio](https://github.com/ryanheise/just_audio) by Ryan Heise and the project contributors, distributed under the upstream [MIT license](packages/musaic_audio/LICENSE). This guide adapts the [just_audio 0.10.6 usage documentation](https://pub.dev/packages/just_audio/versions/0.10.6) for the Musaic package names.
 
 [Short sound effects](#short-sound-effects) · [Platform Support](#platform-support) · [Upstream API Documentation](https://pub.dev/documentation/just_audio/0.10.6/just_audio/just_audio-library.html) · [Upstream Tutorials](#upstream-tutorials) · [Background Audio](packages/musaic_audio_background/README.md)
 
@@ -63,6 +63,7 @@ Cover Flow preloads `assets/sounds/ios_wheel_tick.m4a` on every supported platfo
 | --- | --- |
 | Android | SoundPool preloads the sample and shares decoding across handles for the same asset. |
 | iOS and macOS | AVAudioEngine mixes AVAudioPlayerNode voices. Each trigger applies its volume to the selected voice. |
+| Linux | GStreamer decodes the asset to PCM. OpenAL Soft shares one buffer across the handle’s voices. |
 | Windows | Media Foundation decodes the asset to PCM. XAudio2 plays the voices. |
 | Web | Web Audio reuses a decoded AudioBuffer. A browser gesture may be required to resume the AudioContext. Triggers received while suspended are dropped. |
 
@@ -349,7 +350,18 @@ Windows opens HLS and DASH through WinRT. Custom adaptive-stream headers are sco
 
 Windows manages startup buffering, prefetch and live network activity while paused. AirPlay and the remaining Darwin buffering controls apply on Apple platforms. Independent pitch, silence skipping, equalizer, volume boost and phone-call interruption events are unavailable on Windows.
 
-Linux playback is pending.
+### Linux
+
+The endorsed Linux plugin uses GStreamer 1.x for music playback. It supports local files, bundled assets, HTTP streams, seeking, clipping, speed changes and editable playlists. Playback formats depend on the installed GStreamer plugins. Short effects are decoded once into PCM and played through a reusable pool of OpenAL Soft voices.
+
+On Debian or Ubuntu, install the development libraries and runtime plugins before building:
+
+```sh
+sudo apt install libgstreamer-plugins-base1.0-dev libopenal-dev \
+  gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-pulseaudio
+```
+
+Install an AAC decoder for M4A assets such as the wheel tick, for example `gstreamer1.0-libav`. The plugin does not link to FFmpeg. Independent pitch, silence skipping and gapless transitions between playlist entries are unavailable.
 
 ## Troubleshooting
 

@@ -1,5 +1,7 @@
 ## Unreleased
 
+* Add Linux music playback with GStreamer and short sound effects with OpenAL Soft.
+
 * Add cross-platform `SoundEffect` playback for preloaded, volume-controlled bundled sounds.
 
 ## 0.10.6

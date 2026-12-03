@@ -1214,8 +1214,9 @@ class AudioPlayer {
   /// Android only).
   Future<void> setSkipSilenceEnabled(bool enabled) async {
     if (_disposed) return;
-    if (enabled && _isWindows()) {
-      throw UnsupportedError('Skipping silence is unavailable on Windows.');
+    if (enabled && (_isWindows() || _isLinux())) {
+      final platform = _isLinux() ? 'Linux' : 'Windows';
+      throw UnsupportedError('Skipping silence is unavailable on $platform.');
     }
     final previouslyEnabled = skipSilenceEnabled;
     if (enabled == previouslyEnabled) return;
@@ -1248,8 +1249,9 @@ class AudioPlayer {
   /// Sets the factor by which pitch will be shifted.
   Future<void> setPitch(final double pitch) async {
     if (_disposed) return;
-    if (pitch != 1.0 && _isWindows()) {
-      throw UnsupportedError('Independent pitch is unavailable on Windows.');
+    if (pitch != 1.0 && (_isWindows() || _isLinux())) {
+      final platform = _isLinux() ? 'Linux' : 'Windows';
+      throw UnsupportedError('Independent pitch is unavailable on $platform.');
     }
     _playerEventSubject.add(playerEvent.copyWith(
       playbackEvent: playbackEvent.copyWith(
@@ -1599,7 +1601,7 @@ class AudioPlayer {
         }
         if (_platformLoading &&
             (message.processingState != ProcessingStateMessage.idle ||
-                (_isWindows() && message.errorCode != null))) {
+                ((_isWindows() || _isLinux()) && message.errorCode != null))) {
           _platformLoading = false;
         }
         final newPlaybackEvent = PlaybackEvent(
@@ -4703,6 +4705,7 @@ class AndroidEqualizer extends AudioEffect with AndroidAudioEffect {
 
 bool _isAndroid() => !kIsWeb && Platform.isAndroid;
 bool _isDarwin() => !kIsWeb && (Platform.isIOS || Platform.isMacOS);
+bool _isLinux() => !kIsWeb && Platform.isLinux;
 bool _isWindows() => !kIsWeb && Platform.isWindows;
 bool _isUnitTest() => !kIsWeb && Platform.environment['FLUTTER_TEST'] == 'true';
 
