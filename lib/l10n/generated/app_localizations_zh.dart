@@ -16,13 +16,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsLaboratory => '实验室';
 
   @override
-  String get extensionEnable => '启用音乐源扩展';
+  String get extensionEnable => '音乐源拓展';
 
   @override
   String get extensionEnableHint => '安装后，可在「音乐源」里手动选择扩展。';
 
   @override
-  String get extensionImport => '安装 .musaic 文件';
+  String get extensionImport => '从.musaic安装';
 
   @override
   String get extensionInstalled => '已安装的扩展';

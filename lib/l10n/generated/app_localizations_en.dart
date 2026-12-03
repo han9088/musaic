@@ -16,14 +16,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsLaboratory => 'Laboratory';
 
   @override
-  String get extensionEnable => 'Enable music source extensions';
+  String get extensionEnable => 'Music source extensions';
 
   @override
   String get extensionEnableHint =>
       'Installed extensions can be selected in Music Sources.';
 
   @override
-  String get extensionImport => 'Install a .musaic file';
+  String get extensionImport => 'Install from .musaic';
 
   @override
   String get extensionInstalled => 'Installed extensions';

@@ -1,9 +1,9 @@
 {
   "@@locale": "en",
   "settingsLaboratory": "Laboratory",
-  "extensionEnable": "Enable music source extensions",
+  "extensionEnable": "Music source extensions",
   "extensionEnableHint": "Installed extensions can be selected in Music Sources.",
-  "extensionImport": "Install a .musaic file",
+  "extensionImport": "Install from .musaic",
   "extensionInstalled": "Installed extensions",
   "extensionSources": "Extension sources",
   "extensionImportFailed": "Could not install this file. Choose a .musaic package signed by a trusted builder.",

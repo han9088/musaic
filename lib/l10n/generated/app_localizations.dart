@@ -110,7 +110,7 @@ abstract class AppLocalizations {
   /// No description provided for @extensionEnable.
   ///
   /// In zh, this message translates to:
-  /// **'启用音乐源扩展'**
+  /// **'音乐源拓展'**
   String get extensionEnable;
 
   /// No description provided for @extensionEnableHint.
@@ -122,7 +122,7 @@ abstract class AppLocalizations {
   /// No description provided for @extensionImport.
   ///
   /// In zh, this message translates to:
-  /// **'安装 .musaic 文件'**
+  /// **'从.musaic安装'**
   String get extensionImport;
 
   /// No description provided for @extensionInstalled.
