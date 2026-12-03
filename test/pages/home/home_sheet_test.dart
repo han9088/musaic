@@ -390,7 +390,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         find.text('Demos reset. Return home to see them again.'),
-        findsOneWidget,
+        findsNothing,
       );
       expect(
         await UsageGuidePreference.shouldPlayIntro(UsageGuideIntro.camera),

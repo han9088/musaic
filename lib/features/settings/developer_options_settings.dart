@@ -39,23 +39,20 @@ class _DeveloperOptionsSettingsState extends State<DeveloperOptionsSettings> {
   Future<void> _resetDemos() async {
     if (_resetting) return;
     setState(() => _resetting = true);
-    var succeeded = true;
     try {
       await UsageGuidePreference.resetIntros();
     } catch (error) {
       debugPrint('Could not reset usage guide demos: $error');
-      succeeded = false;
+      if (mounted) {
+        showAppNotification(
+          context,
+          message: AppLocalizations.of(context).developerResetDemosFailed,
+          type: AppNotificationType.error,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _resetting = false);
     }
-    if (!mounted) return;
-    setState(() => _resetting = false);
-    final l10n = AppLocalizations.of(context);
-    showAppNotification(
-      context,
-      message: succeeded
-          ? l10n.developerResetDemosDone
-          : l10n.developerResetDemosFailed,
-      type: succeeded ? AppNotificationType.success : AppNotificationType.error,
-    );
   }
 
   void _openTalker() {

@@ -232,7 +232,6 @@
   "developerScreensaverDemoDescription": "打开后立即预览，点屏返回。",
   "developerResetDemos": "重置演示",
   "developerResetDemosDescription": "重新观看首页和 Cover Flow 的首次手势演示。",
-  "developerResetDemosDone": "演示已重置，返回首页即可重看。",
   "developerResetDemosFailed": "无法重置演示，请重试。",
   "settingsVersion": "版本",
   "settingsVersionUnavailable": "无法读取版本",

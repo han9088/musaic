@@ -1383,12 +1383,6 @@ abstract class AppLocalizations {
   /// **'重新观看首页和 Cover Flow 的首次手势演示。'**
   String get developerResetDemosDescription;
 
-  /// No description provided for @developerResetDemosDone.
-  ///
-  /// In zh, this message translates to:
-  /// **'演示已重置，返回首页即可重看。'**
-  String get developerResetDemosDone;
-
   /// No description provided for @developerResetDemosFailed.
   ///
   /// In zh, this message translates to:

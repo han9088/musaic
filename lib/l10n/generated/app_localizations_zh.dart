@@ -685,9 +685,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get developerResetDemosDescription => '重新观看首页和 Cover Flow 的首次手势演示。';
 
   @override
-  String get developerResetDemosDone => '演示已重置，返回首页即可重看。';
-
-  @override
   String get developerResetDemosFailed => '无法重置演示，请重试。';
 
   @override

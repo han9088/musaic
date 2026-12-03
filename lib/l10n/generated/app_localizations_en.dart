@@ -740,10 +740,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Replay the first-time gestures on the home screen and in Cover Flow.';
 
   @override
-  String get developerResetDemosDone =>
-      'Demos reset. Return home to see them again.';
-
-  @override
   String get developerResetDemosFailed =>
       'Couldn’t reset the demos. Try again.';
 
