@@ -1040,9 +1040,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get xeroxMode => 'Xerox';
 
   @override
-  String get xeroxPaperColor => '纸色';
-
-  @override
   String get xeroxPaperOriginal => '黑白';
 
   @override

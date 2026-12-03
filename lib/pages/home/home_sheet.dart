@@ -53,6 +53,7 @@ import '../../storage/settings/usage_guide_preference.dart';
 import '../../ui/bottom_sheet/bottom_sheet.dart';
 import '../../ui/theme/app_colors.dart';
 import '../../ui/theme/app_spacing.dart';
+import '../../ui/theme/app_theme.dart';
 import '../../ui/transitions/directional_push_route.dart';
 import '../../ui/widgets/frosted_control_surface.dart';
 import '../../ui/widgets/settings_section_heading.dart';
@@ -373,6 +374,7 @@ class _HomeSheetState extends State<HomeSheet> {
         (AppLocalizations l10n) => l10n.musicSource,
         MusicSourcePicker(
           sources: widget.sources!,
+          leadingIconSize: desktop ? desktopSettingsItemIconSize : null,
           sourceSwitching: widget.sourceSwitching,
           prepareAudiusArtwork: widget.prepareAudiusArtwork,
           onSourceSelection: desktop

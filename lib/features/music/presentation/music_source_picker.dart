@@ -21,12 +21,14 @@ class MusicSourcePicker extends StatefulWidget {
   const MusicSourcePicker({
     super.key,
     required this.sources,
+    this.leadingIconSize,
     this.sourceSwitching,
     this.onSourceSelection,
     this.prepareAudiusArtwork,
   });
 
   final MusicSourceController sources;
+  final double? leadingIconSize;
   final ValueListenable<bool>? sourceSwitching;
   final Future<void> Function(Future<void> Function())? onSourceSelection;
   final Future<void> Function(List<ProviderAlbum>)? prepareAudiusArtwork;
@@ -140,6 +142,7 @@ class _MusicSourcePickerState extends State<MusicSourcePicker> {
       Widget buildPicker(bool switching) {
         final sources = widget.sources;
         final l10n = AppLocalizations.of(context);
+        final iconSize = widget.leadingIconSize ?? IconTheme.of(context).size;
         final albums = sources.catalog.value;
         final busy = sources.busy.value;
         final audiusLoading = sources.audiusLoading.value;
@@ -172,8 +175,9 @@ class _MusicSourcePickerState extends State<MusicSourcePicker> {
             if (!kIsWeb && !windows)
               ListTile(
                 key: const ValueKey('music-source-apple-music'),
-                leading: const Icon(
+                leading: Icon(
                   PhosphorIcons.appleLogoFill,
+                  size: iconSize,
                   color: Colors.white,
                 ),
                 title: Text(
@@ -192,8 +196,8 @@ class _MusicSourcePickerState extends State<MusicSourcePicker> {
               selected: audiusSelected,
               leading: Image.asset(
                 'assets/branding/audius_glyph_color.png',
-                width: 26,
-                height: 26,
+                width: iconSize,
+                height: iconSize,
                 excludeFromSemantics: true,
               ),
               title: AppSelectionTitle(
@@ -232,7 +236,7 @@ class _MusicSourcePickerState extends State<MusicSourcePicker> {
               ListTile(
                 key: const ValueKey('music-source-local'),
                 selected: localSelected,
-                leading: const Icon(PhosphorIcons.musicNotes),
+                leading: Icon(PhosphorIcons.musicNotes, size: iconSize),
                 title: AppSelectionTitle(
                   selected: localSelected,
                   child: Text(l10n.musicSourceLocal),
@@ -325,7 +329,7 @@ class _MusicSourcePickerState extends State<MusicSourcePicker> {
                   for (final folder in library.sources.value)
                     ListTile(
                       dense: true,
-                      leading: const Icon(PhosphorIcons.folderSimple),
+                      leading: Icon(PhosphorIcons.folderSimple, size: iconSize),
                       title: Text(
                         folder.name,
                         maxLines: 1,
@@ -342,7 +346,7 @@ class _MusicSourcePickerState extends State<MusicSourcePicker> {
               for (final entry in extensions.installed.value)
                 ListTile(
                   key: ValueKey('music-source-extension-${entry.id}'),
-                  leading: const Icon(PhosphorIcons.puzzlePiece),
+                  leading: Icon(PhosphorIcons.puzzlePiece, size: iconSize),
                   title: AppSelectionTitle(
                     selected: entry.id == selectedExtension,
                     child: Text(entry.name),
@@ -357,7 +361,7 @@ class _MusicSourcePickerState extends State<MusicSourcePicker> {
             ListTile(
               key: const ValueKey('music-source-mock'),
               selected: demoSelected,
-              leading: const Icon(PhosphorIcons.headphones),
+              leading: Icon(PhosphorIcons.headphones, size: iconSize),
               title: AppSelectionTitle(
                 selected: demoSelected,
                 child: Text(l10n.musicSourceMock),

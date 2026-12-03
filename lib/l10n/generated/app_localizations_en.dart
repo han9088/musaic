@@ -1133,9 +1133,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get xeroxMode => 'Xerox';
 
   @override
-  String get xeroxPaperColor => 'Paper color';
-
-  @override
   String get xeroxPaperOriginal => 'Black and white';
 
   @override

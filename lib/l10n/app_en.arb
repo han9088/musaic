@@ -375,7 +375,6 @@
   "exitFullscreen": "Exit full screen",
   "fullscreenFailed": "Couldn’t change full-screen mode. Try again.",
   "xeroxMode": "Xerox",
-  "xeroxPaperColor": "Paper color",
   "xeroxPaperOriginal": "Black and white",
   "xeroxPaperIvory": "Warm ivory",
   "xeroxPaperSand": "Light sand",

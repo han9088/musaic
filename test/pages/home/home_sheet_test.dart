@@ -2109,10 +2109,16 @@ void main() {
     expect(colorToggle, findsNothing);
 
     await tester.ensureVisible(find.text('Music source'));
+    final sourceIconSize = tester.getSize(find.byIcon(PhosphorIcons.rss));
     await tester.tap(find.text('Music source'));
     await tester.pumpAndSettle();
     final page = find.byType(SettingsPage);
     final local = find.byKey(const ValueKey('music-source-local'));
+    final audius = find.byKey(const ValueKey('music-source-audius'));
+    expect(
+      tester.getSize(find.descendant(of: audius, matching: find.byType(Image))),
+      sourceIconSize,
+    );
     expect(find.text('Demo collection'), findsOneWidget);
     final demoTitle = find.descendant(
       of: find.descendant(of: mock, matching: find.byType(Text)),
@@ -2130,6 +2136,7 @@ void main() {
       matching: find.byIcon(PhosphorIcons.headphones),
     );
     expect(demoIcon, findsOneWidget);
+    expect(tester.getSize(demoIcon), sourceIconSize);
     expect(tester.widget<Text>(demoHeading).style?.fontSize, 13);
     expect(tester.getTopLeft(mock).dx, tester.getTopLeft(page).dx);
     expect(tester.getTopLeft(demoHeading).dx, tester.getTopLeft(demoIcon).dx);

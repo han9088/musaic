@@ -346,6 +346,22 @@ void main() {
     expect(find.byType(SettingsPage), findsOneWidget);
     expect(tabs, findsNothing);
     expect(tester.widget<ListTile>(source).selected, isTrue);
+    final sourceIconSize = tester.getSize(
+      find.descendant(of: source, matching: find.byType(Icon)),
+    );
+    final audiusSource = find.byKey(const ValueKey('music-source-audius'));
+    expect(
+      tester.getSize(
+        find.descendant(of: audiusSource, matching: find.byType(Image)),
+      ),
+      sourceIconSize,
+    );
+    expect(
+      tester.getSize(
+        find.descendant(of: demoSource, matching: find.byType(Icon)),
+      ),
+      sourceIconSize,
+    );
     expect(
       fontSize(find.descendant(of: source, matching: find.byType(Text))),
       13,

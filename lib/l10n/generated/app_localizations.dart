@@ -2061,12 +2061,6 @@ abstract class AppLocalizations {
   /// **'Xerox'**
   String get xeroxMode;
 
-  /// No description provided for @xeroxPaperColor.
-  ///
-  /// In zh, this message translates to:
-  /// **'纸色'**
-  String get xeroxPaperColor;
-
   /// No description provided for @xeroxPaperOriginal.
   ///
   /// In zh, this message translates to:

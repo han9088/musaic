@@ -19,7 +19,6 @@ import 'settings_support_section.dart';
 part 'desktop_settings_split_view.dart';
 
 const _proIconColor = Color.fromARGB(255, 195, 153, 68);
-const _sidebarIconSize = 18.0;
 
 enum SettingsSection {
   pro,
@@ -167,10 +166,10 @@ class SettingsSheet extends StatelessWidget {
           dense: true,
           visualDensity: VisualDensity.compact,
           contentPadding: EdgeInsets.symmetric(horizontal: sidebarInset),
-          minLeadingWidth: _sidebarIconSize,
+          minLeadingWidth: desktopSettingsItemIconSize,
           horizontalTitleGap: 10,
           child: IconTheme.merge(
-            data: const IconThemeData(size: _sidebarIconSize),
+            data: const IconThemeData(size: desktopSettingsItemIconSize),
             child: SettingsLanguagePicker(
               preference: preference,
               showSelectedLabel: false,

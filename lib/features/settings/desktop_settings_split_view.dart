@@ -67,11 +67,11 @@ class _DesktopSettingsSplitViewState extends State<_DesktopSettingsSplitView>
       visualDensity: VisualDensity.compact,
       contentPadding: const EdgeInsets.symmetric(horizontal: _tileInset),
       horizontalTitleGap: 10,
-      minLeadingWidth: _sidebarIconSize,
+      minLeadingWidth: desktopSettingsItemIconSize,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       leading: Icon(
         icon,
-        size: _sidebarIconSize,
+        size: desktopSettingsItemIconSize,
         color: iconColor ?? (selected ? AppColors.settingsAccent : null),
       ),
       title: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
