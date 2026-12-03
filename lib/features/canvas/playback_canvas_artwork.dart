@@ -83,7 +83,7 @@ class _PlaybackCanvasArtworkState extends State<PlaybackCanvasArtwork> {
       final artwork = await widget.session.cacheArtwork(
         data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
       );
-      if (mounted && generation == _generation) {
+      if (artwork != null && mounted && generation == _generation) {
         widget.session.setArtwork(ref, artwork);
       }
     } catch (error) {

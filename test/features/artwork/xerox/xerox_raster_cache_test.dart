@@ -29,8 +29,8 @@ class _MemoryXeroxDiskCache implements XeroxDiskCacheStore {
   }
 
   @override
-  Future<ui.Image?> read(String key) async {
-    final bytes = values[key];
+  Future<ui.Image?> read(XeroxRasterKey key) async {
+    final bytes = values[key.diskCacheKey];
     if (bytes == null) return null;
     final codec = await ui.instantiateImageCodec(bytes);
     try {
@@ -41,14 +41,14 @@ class _MemoryXeroxDiskCache implements XeroxDiskCacheStore {
   }
 
   @override
-  Future<void> write(String key, Uint8List bytes) async {
-    values[key] = Uint8List.fromList(bytes);
-    _written.remove(key)?.complete();
+  Future<void> write(XeroxRasterKey key, Uint8List bytes) async {
+    values[key.diskCacheKey] = Uint8List.fromList(bytes);
+    _written.remove(key.diskCacheKey)?.complete();
   }
 
   @override
-  Future<void> remove(String key) async {
-    values.remove(key);
+  Future<void> remove(XeroxRasterKey key) async {
+    values.remove(key.diskCacheKey);
   }
 }
 
@@ -59,7 +59,7 @@ class _SlowDiskCache extends _MemoryXeroxDiskCache {
   int peakActive = 0;
 
   @override
-  Future<void> write(String key, Uint8List bytes) async {
+  Future<void> write(XeroxRasterKey key, Uint8List bytes) async {
     active++;
     if (active > peakActive) peakActive = active;
     if (!started.isCompleted) started.complete();

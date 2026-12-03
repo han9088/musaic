@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:audio_service/audio_service.dart';
+import 'package:cryptography/dart.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 
@@ -42,30 +44,65 @@ class MobileMediaSession extends BaseAudioHandler {
   MusicProvider? _provider;
   Uri? _canvas;
   MusicReference? _dismissed;
+  int _artworkGeneration = 0;
 
+  static const _canvasCapacity = 3;
   static final _cache = CacheManager(
     Config(
       'musaicPlaybackCanvas',
-      maxNrOfCacheObjects: 3,
+      maxNrOfCacheObjects: _canvasCapacity,
       stalePeriod: const Duration(days: 1),
     ),
   );
+  static Future<void> _artworkPending = Future.value();
 
-  Future<Uri> cacheArtwork(Uint8List bytes) async {
-    // The OS caches decoded artwork by URI. Each new frame needs its own path.
-    final file = await _cache.putFile(
-      'canvas-${DateTime.now().microsecondsSinceEpoch}',
-      bytes,
-      fileExtension: 'png',
+  Future<Uri?> cacheArtwork(Uint8List bytes) {
+    final generation = _artworkGeneration;
+    return _serializeArtwork(() async {
+      if (generation != _artworkGeneration) return null;
+      // The OS caches artwork by URI. A changed frame gets a new URI, while
+      // repeated captures of the same frame reuse the existing file.
+      final digest = const DartSha256().hashSync(bytes).bytes;
+      final key = 'canvas-${base64Url.encode(digest)}';
+      final cached = await _cache.getFileFromCache(key);
+      final file =
+          cached?.file ??
+          await _cache.putFile(key, bytes, fileExtension: 'png');
+      if (cached == null) await _trimArtwork(key);
+      return generation == _artworkGeneration ? file.uri : null;
+    });
+  }
+
+  static Future<T> _serializeArtwork<T>(Future<T> Function() operation) {
+    final task = _artworkPending.then((_) => operation());
+    _artworkPending = task.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
     );
-    return file.uri;
+    return task;
+  }
+
+  Future<void> _trimArtwork(String latestKey) async {
+    final displayed = _canvas?.pathSegments.lastOrNull;
+    final entries = await _cache.config.repo.getAllObjects();
+    final otherEntries = entries
+        .where(
+          (entry) => entry.key != latestKey && entry.relativePath != displayed,
+        )
+        .toList();
+    final retained = entries.length - otherEntries.length;
+    otherEntries.sort((a, b) => b.touched!.compareTo(a.touched!));
+    for (final entry in otherEntries.skip(_canvasCapacity - retained)) {
+      await _cache.store.removeCachedFile(entry);
+    }
   }
 
   Future<void> clearArtworkCache() async {
+    _artworkGeneration++;
     _canvas = null;
     final item = mediaItem.value;
     if (item?.artUri != null) mediaItem.add(item!.copyWith(artUri: null));
-    await _cache.emptyCache();
+    await _serializeArtwork(_cache.emptyCache);
   }
 
   void bind(MusicProvider? provider) {
@@ -149,7 +186,7 @@ class MobileMediaSession extends BaseAudioHandler {
 
   void setArtwork(MusicReference ref, Uri artwork) {
     final item = mediaItem.value;
-    if (_track.value != ref || item == null) return;
+    if (_track.value != ref || item == null || item.artUri == artwork) return;
     _canvas = artwork;
     mediaItem.add(item.copyWith(artUri: artwork));
   }

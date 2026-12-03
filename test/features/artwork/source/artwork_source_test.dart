@@ -1,9 +1,18 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:musaic/features/artwork/cache/original_artwork_cache.dart';
 import 'package:musaic/features/artwork/model/artwork_identity.dart';
 import 'package:musaic/features/artwork/model/artwork_source.dart';
+import 'package:musaic/services/cache_size.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   test('parses directory artwork and preserves its identity', () {
     final source = ArtworkSource.parse('directory:track%2F123');
     expect(source.type, ArtworkSourceType.directory);
@@ -81,5 +90,56 @@ void main() {
       cover,
       isNot(key('second.example', '480x480.jpg', content: 'baedef234')),
     );
+  });
+
+  test('the same network file is shared across album identities', () {
+    const url = 'https://example.com/cover.jpg';
+    expect(
+      OriginalArtworkCache.cacheKeyFor(
+        url: '$url#album-a',
+        identity: 'album-a',
+      ),
+      OriginalArtworkCache.cacheKeyFor(
+        url: '$url#album-b',
+        identity: 'album-b',
+      ),
+    );
+  });
+
+  test('legacy album keys reuse an existing download across albums', () async {
+    final root = await Directory.systemTemp.createTemp('musaic-original-');
+    addTearDown(() => root.delete(recursive: true));
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+    const channel = MethodChannel('plugins.flutter.io/path_provider');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (_) async => root.path);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    final legacy = CacheManager(Config('musaic_original_artwork_v2'));
+    final bytes = Uint8List.fromList([1, 2, 3]);
+    const url = 'https://example.com/shared.jpg';
+    for (final album in ['first', 'second']) {
+      final oldUrl = '$url#$album';
+      final oldKey = base64Url.encode(
+        utf8.encode(jsonEncode([album, null, oldUrl])),
+      );
+      await legacy.putFile(oldUrl, bytes, key: oldKey.replaceAll('=', ''));
+    }
+    await legacy.dispose();
+    expect((await readCacheSizes())?.artwork, 2 * bytes.length);
+
+    final cache = OriginalArtworkCache.instance;
+    addTearDown(cache.dispose);
+    final files = await Future.wait([
+      cache.getArtworkFile(url, identity: 'first'),
+      cache.getArtworkFile('$url#second', identity: 'second'),
+    ]);
+    expect(files.first.path, files.last.path);
+    expect(await files.first.readAsBytes(), bytes);
+    expect((await readCacheSizes())?.artwork, bytes.length);
+    await cache.emptyCache();
+    expect((await readCacheSizes())?.artwork, 0);
   });
 }

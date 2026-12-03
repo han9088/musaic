@@ -92,14 +92,14 @@ class _NoDisk implements XeroxDiskCacheStore {
   int writes = 0;
 
   @override
-  Future<ui.Image?> read(String key) async => null;
+  Future<ui.Image?> read(XeroxRasterKey key) async => null;
   @override
-  Future<void> write(String key, Uint8List bytes) async {
+  Future<void> write(XeroxRasterKey key, Uint8List bytes) async {
     writes++;
   }
 
   @override
-  Future<void> remove(String key) async {}
+  Future<void> remove(XeroxRasterKey key) async {}
 }
 
 class _Rasterizer extends XeroxRasterizer {

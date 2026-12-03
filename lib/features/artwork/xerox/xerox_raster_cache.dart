@@ -359,7 +359,7 @@ class XeroxRasterCache {
 
   /// 读取并恢复所需数据或资源，用于专辑封面来源解析、图片解码、缓存及 Xerox 处理。
   Future<(ui.Image, bool)> _loadOrRasterize(XeroxRasterRequest request) async {
-    final key = request.key.diskCacheKey;
+    final key = request.key;
     try {
       final cached = await _diskCache.read(key);
       if (cached != null) {
@@ -406,7 +406,7 @@ class XeroxRasterCache {
           final data = await image.toByteData(format: ui.ImageByteFormat.png);
           if (data != null) {
             await _diskCache.write(
-              key.diskCacheKey,
+              key,
               data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
             );
           }

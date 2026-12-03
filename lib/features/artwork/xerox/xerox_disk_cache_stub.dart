@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 
 import '../cache/artwork_memory_policy.dart';
 import 'xerox_disk_cache.dart';
+import 'xerox_raster_request.dart';
 
 /// 创建并组装所需对象或界面结构，用于专辑封面来源解析、图片解码、缓存及 Xerox 处理。
 XeroxDiskCacheStore createXeroxDiskCacheStore() => _MemoryXeroxDiskCacheStore();
@@ -13,7 +14,7 @@ XeroxDiskCacheStore createXeroxDiskCacheStore() => _MemoryXeroxDiskCacheStore();
 class _MemoryXeroxDiskCacheStore implements XeroxDiskCacheStore {
   static const _maxBytes = ArtworkMemoryPolicy.fallbackXeroxDiskBytes;
 
-  final _entries = <String, Uint8List>{};
+  final _entries = <XeroxRasterKey, Uint8List>{};
   int _bytes = 0;
 
   @override
@@ -23,7 +24,7 @@ class _MemoryXeroxDiskCacheStore implements XeroxDiskCacheStore {
   }
 
   @override
-  Future<ui.Image?> read(String key) async {
+  Future<ui.Image?> read(XeroxRasterKey key) async {
     final bytes = _entries.remove(key);
     if (bytes == null) return null;
     _entries[key] = bytes;
@@ -36,7 +37,7 @@ class _MemoryXeroxDiskCacheStore implements XeroxDiskCacheStore {
   }
 
   @override
-  Future<void> write(String key, Uint8List bytes) async {
+  Future<void> write(XeroxRasterKey key, Uint8List bytes) async {
     final previous = _entries.remove(key);
     if (previous != null) _bytes -= previous.lengthInBytes;
     final copy = Uint8List.fromList(bytes);
@@ -49,7 +50,7 @@ class _MemoryXeroxDiskCacheStore implements XeroxDiskCacheStore {
   }
 
   @override
-  Future<void> remove(String key) async {
+  Future<void> remove(XeroxRasterKey key) async {
     final removed = _entries.remove(key);
     if (removed != null) _bytes -= removed.lengthInBytes;
   }

@@ -1,10 +1,17 @@
+import 'dart:io';
+
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:musaic/services/cache_size.dart';
 import 'package:musaic/services/music/demo_music_provider.dart';
 import 'package:musaic/services/music/mobile_media_session.dart';
 import 'package:musaic/services/music/music_models.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   const first = (
     provider: 'demo',
     id: '1',
@@ -75,6 +82,45 @@ void main() {
         const Duration(seconds: 20),
       );
       expect(session.mediaItem.value, same(item));
+    },
+  );
+
+  test(
+    'identical lock screen frames reuse a URI and writes stay bounded',
+    () async {
+      final root = await Directory.systemTemp.createTemp('musaic-lock-screen-');
+      addTearDown(() => root.delete(recursive: true));
+      sqfliteFfiInit();
+      databaseFactory = databaseFactoryFfi;
+      const channel = MethodChannel('plugins.flutter.io/path_provider');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (_) async => root.path);
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+      final session = MobileMediaSession()..update(playing(first));
+      final frames = await Future.wait([
+        session.cacheArtwork(Uint8List.fromList([1])),
+        session.cacheArtwork(Uint8List.fromList([1])),
+      ]);
+      expect(frames.first, isNotNull);
+      expect(frames.first, frames.last);
+      expect((await readCacheSizes())?.artwork, 1);
+      session.setArtwork(first, frames.first!);
+      for (final value in [2, 3, 4, 5]) {
+        expect(
+          await session.cacheArtwork(Uint8List.fromList([value])),
+          isNot(frames.first),
+        );
+      }
+      expect(await File.fromUri(frames.first!).exists(), isTrue);
+      expect((await readCacheSizes())?.artwork, 3);
+
+      final pendingFrame = session.cacheArtwork(Uint8List.fromList([6]));
+      final clearing = session.clearArtworkCache();
+      expect(await pendingFrame, isNull);
+      await clearing;
+      expect((await readCacheSizes())?.artwork, 0);
     },
   );
 }
