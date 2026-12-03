@@ -12,7 +12,7 @@ const profile = await mkdtemp(join(tmpdir(), 'musaic-pwa-'));
 let online = true;
 const overrides = new Map();
 const requests = [];
-const types = {'.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png', '.mp3': 'audio/mpeg'};
+const types = {'.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png', '.mp3': 'audio/mpeg'};
 const server = createServer(async (request, response) => {
   if (!online) { response.writeHead(503).end(); return; }
   try {

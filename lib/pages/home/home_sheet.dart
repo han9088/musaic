@@ -414,13 +414,15 @@ class _HomeSheetState extends State<HomeSheet> {
         (AppLocalizations l10n) => l10n.settingsAbout,
         AboutSettings(
           checkLatestRelease: widget.checkLatestRelease,
-          onOpenDetail: (source, title, body) => pushSettingsDetail(
-            source,
-            title,
-            body,
-            desktop: desktop,
-            bodyIsSliver: true,
-          ),
+          onOpenDetail: (source, title, body, {required scrollable}) =>
+              pushSettingsDetail(
+                source,
+                title,
+                body,
+                desktop: desktop,
+                bodyIsSliver: true,
+                scrollable: scrollable,
+              ),
           onOpenDeveloperOptions: (source) =>
               _openDeveloperOptions(source, desktop: desktop),
         ),

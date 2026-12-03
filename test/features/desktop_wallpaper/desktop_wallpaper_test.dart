@@ -173,6 +173,7 @@ void main() {
       await platformCall('wallpaperKey', 'right');
       final right = (origin.$1, origin.$2 + 1);
       expect(viewport.layout.selectedAlbum, right);
+      expect(viewport.transform.value, initialTransform);
       expect(find.byKey(ValueKey(('selected-cover', right))), findsOneWidget);
       expect(find.byKey(ValueKey(('selected-cover', origin))), findsNothing);
       reducedMotion.value = false;
@@ -209,18 +210,61 @@ void main() {
       expect(viewport.playback.playing, isTrue);
       await platformCall('wallpaperKey', 'play');
       expect(viewport.playback.playing, isFalse);
-      for (var i = 0; i < 12; i++) {
-        await platformCall('wallpaperKey', 'left');
+      var target = down;
+      for (final (key, dr, dc) in [
+        ('left', 0, -1),
+        ('up', -1, 0),
+        ('right', 0, 1),
+        ('down', 1, 0),
+      ]) {
+        final before = viewport.transform.value.clone();
+        for (var i = 0; i < 12; i++) {
+          target = (target.$1 + dr, target.$2 + dc);
+          await platformCall('wallpaperKey', key);
+          expect(viewport.layout.selectedAlbum, target);
+        }
+        final bounds = Offset.zero & size;
+        expect(
+          AlbumGridSnapshot.isFullyVisible(target, bounds, before),
+          isFalse,
+        );
+        expect(
+          AlbumGridSnapshot.isFullyVisible(
+            target,
+            bounds,
+            viewport.transform.value,
+          ),
+          isTrue,
+        );
+        expect(cover(target), findsOneWidget);
       }
+      reducedMotion.value = false;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      final beforeBurst = viewport.transform.value.clone();
+      for (var i = 0; i < 16; i++) {
+        await platformCall('wallpaperKey', 'right');
+      }
+      await platformCall('wallpaperKey', 'left');
+      target = (target.$1, target.$2 + 15);
+      expect(viewport.layout.selectedAlbum, target);
+      await platformCall('wallpaperKey', 'play');
+      expect(viewport.layout.selectedAlbum, target);
+      await tester.pump(const Duration(milliseconds: 80));
+      final intermediate = viewport.transform.value.clone();
+      expect(intermediate, isNot(beforeBurst));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(viewport.transform.value, isNot(intermediate));
       expect(
         AlbumGridSnapshot.isFullyVisible(
-          viewport.layout.selectedAlbum!,
+          target,
           Offset.zero & size,
           viewport.transform.value,
         ),
         isTrue,
       );
-      expect(viewport.transform.value, initialTransform);
+      reducedMotion.value = true;
+      await tester.pump();
       await platformCall('didRestore');
       await platformCall('wallpaperKey', 'left');
       expect(viewport.layout.selectedAlbum, isNull);

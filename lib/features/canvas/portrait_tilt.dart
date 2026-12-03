@@ -15,6 +15,7 @@ import 'canvas_perspective_shadow.dart';
 /// 封装或定义纵向倾斜动效相关类型与行为，负责专辑墙无限画布的布局、视口与交互状态。
 class PortraitTiltMotion {
   static const maxAngle = 12 * math.pi / 180;
+  static const _steadyAngle = .24 * math.pi / 180;
   static const _calibrationTolerance = 2 * math.pi / 180;
   Offset? _candidate;
   int _stableSamples = 0;
@@ -22,8 +23,9 @@ class PortraitTiltMotion {
   Offset? _neutral;
   Offset _smoothedTarget = Offset.zero;
   Offset _filtered = Offset.zero;
+  Offset? _previousTilt;
   DateTime? _lastSampleTime;
-  double _turn = 0;
+  Offset _steady = Offset.zero;
 
   bool get hasReference => _neutral != null;
 
@@ -46,61 +48,49 @@ class PortraitTiltMotion {
     final neutral = _neutral;
     if (neutral == null) return Offset.zero;
     final tilt = _relativeAngles(angles, neutral);
-    final turn = _horizontalTurn(x, y, z, gravity, time, rotation);
-    var target = Offset(tilt.dx * .43, (tilt.dy + turn) * .95);
-    // Approach the limit smoothly so large tilts still respond to movement.
+    // Predict both screen axes from the gyro, then correct both towards gravity.
+    // Without a fresh rotation sample this is an accelerometer low-pass filter.
+    final step = _rotationStep(time, rotation);
+    final previous = _previousTilt;
+    _previousTilt = tilt;
+    // A sudden change in apparent gravity with no matching rotation is often a
+    // shake. Give it less weight until the readings agree or the grip settles.
+    final error = previous == null
+        ? 0.0
+        : (tilt - previous - step).distanceSquared;
+    const tolerance = 1.2 * math.pi / 180;
+    final weight = .105 + .315 / (1 + error / (tolerance * tolerance));
+    _smoothedTarget = Offset.lerp(_smoothedTarget + step, tilt, weight)!;
+    _filtered = Offset.lerp(_filtered + step, _smoothedTarget, weight)!;
+
+    // Stabilize the hand angle before mapping it to the canvas. A large tilt
+    // can still reverse without crossing a dead band at the projection limit.
+    final delta = _filtered - _steady;
+    final distance = delta.distance;
+    if (_filtered.distance <= _steadyAngle) {
+      _steady = Offset.zero;
+    } else if (distance > _steadyAngle + .0003) {
+      _steady = _filtered - delta * (_steadyAngle / distance);
+    }
+    final target = _steady * .626;
     final normalizedAngle = target.distance / maxAngle;
-    target /= math.sqrt(1 + normalizedAngle * normalizedAngle);
-    if (target.distance < 0.001) target = Offset.zero;
-    // Dampen brief accelerometer shake before it moves the canvas perspective.
-    // Side-to-side wrist movements reverse quickly on a narrow portrait screen.
-    _smoothedTarget += Offset(
-      (target.dx - _smoothedTarget.dx) * .25,
-      (target.dy - _smoothedTarget.dy) * .52,
-    );
-    _filtered += Offset(
-      (_smoothedTarget.dx - _filtered.dx) * .25,
-      (_smoothedTarget.dy - _filtered.dy) * .48,
-    );
-    return _filtered;
+    return target / math.sqrt(1 + normalizedAngle * normalizedAngle);
   }
 
-  double _horizontalTurn(
-    double x,
-    double y,
-    double z,
-    double gravity,
-    DateTime? time,
-    GyroscopeEvent? rotation,
-  ) {
-    final lastTime = _lastSampleTime;
+  Offset _rotationStep(DateTime? time, GyroscopeEvent? rotation) {
+    final last = _lastSampleTime;
     _lastSampleTime = time;
-    if (time == null || lastTime == null) return 0;
-    final dt = time.difference(lastTime).inMicroseconds / 1e6;
-    if (dt <= 0 || dt > .2) {
-      _turn = 0;
-      return 0;
+    if (rotation == null || last == null || time == null) return Offset.zero;
+    final dt = time.difference(last).inMicroseconds / 1e6;
+    if (dt <= 0 ||
+        dt > .2 ||
+        time.difference(rotation.timestamp).inMilliseconds.abs() >= 100) {
+      return Offset.zero;
     }
-    var rate = 0.0;
-    if (rotation != null &&
-        time.difference(rotation.timestamp).inMilliseconds.abs() < 100) {
-      // Gravity already accounts for side lean. Add only rotation about gravity
-      // projected onto the screen's vertical axis, which that sensor cannot see.
-      final projected =
-          (x * rotation.x + y * rotation.y + z * rotation.z) *
-          y /
-          (gravity * gravity);
-      if (projected.isFinite && projected.abs() > .025) rate = projected;
-    }
-    if (rate == 0 && _turn == 0) return 0;
-    const decaySeconds = .6;
-    final keep = math.exp(-dt / decaySeconds);
-    _turn = (_turn * keep + rate * decaySeconds * (1 - keep)).clamp(
-      -2 * maxAngle,
-      2 * maxAngle,
-    );
-    if (_turn.abs() < .0001) _turn = 0;
-    return _turn;
+    final rate = Offset(rotation.x, rotation.y);
+    return rate.isFinite && rate.distanceSquared > .025 * .025
+        ? rate * dt
+        : Offset.zero;
   }
 
   void _calibrate(Offset angles) {
@@ -117,10 +107,7 @@ class PortraitTiltMotion {
       // reference until the next return, even when the user holds a tilt.
       _neutral = angles;
       _candidate = null;
-      _lastSampleTime = null;
-      _turn = 0;
-      _smoothedTarget = Offset.zero;
-      _filtered = Offset.zero;
+      _resetTracking();
     } else if (_neutral == null) {
       // During a long rotation start following after about half a second,
       // but only commit the neutral pose once the hand has settled.
@@ -130,21 +117,36 @@ class PortraitTiltMotion {
   }
 
   static Offset _relativeAngles(Offset angles, Offset reference) {
+    // Resolve the gravity displacement on the tangent plane at the neutral
+    // grip. Its length is the physical angle for axial and diagonal leans alike.
     final pitch = angles.dx - reference.dx;
-    return Offset(
-      math.atan2(math.sin(pitch), math.cos(pitch)),
-      reference.dy - angles.dy,
+    final side = math.sin(angles.dy);
+    final forward = math.cos(angles.dy) * math.cos(pitch);
+    final sinReference = math.sin(reference.dy);
+    final cosReference = math.cos(reference.dy);
+    final tangent = Offset(
+      math.cos(angles.dy) * math.sin(pitch),
+      sinReference * forward - cosReference * side,
     );
+    final length = tangent.distance;
+    final dot = sinReference * side + cosReference * forward;
+    if (length == 0) return Offset.zero;
+    return tangent * (math.atan2(length, dot) / length);
   }
 
   /// 移除、清理或重置相关状态与资源，用于专辑墙无限画布的布局、视口与交互状态。
   void reset() {
-    _lastSampleTime = null;
-    _turn = 0;
     _candidate = null;
     _stableSamples = 0;
     _calibrationSamples = 0;
     _neutral = null;
+    _resetTracking();
+  }
+
+  void _resetTracking() {
+    _lastSampleTime = null;
+    _steady = Offset.zero;
+    _previousTilt = null;
     _smoothedTarget = Offset.zero;
     _filtered = Offset.zero;
   }
@@ -223,7 +225,7 @@ class PortraitTilt extends StatefulWidget {
 class _PortraitTiltState extends State<PortraitTilt>
     with WidgetsBindingObserver {
   static const _sampleWindow = Duration(milliseconds: 500);
-  static const _steadyAngle = 0.14 * math.pi / 180;
+  static const _followDuration = Duration(milliseconds: 172);
 
   final _motion = PortraitTiltMotion();
   StreamSubscription<AccelerometerEvent>? _subscription;
@@ -243,6 +245,7 @@ class _PortraitTiltState extends State<PortraitTilt>
   bool _sheetPresented = false;
   bool _waitingForMotionAfterReturn = false;
   BottomSheetSheetStore? _sheets;
+  ValueListenable<bool>? _closingSheet;
   DiagnosticEvent? _lastSampleIssue;
   int _generation = 0;
 
@@ -275,7 +278,16 @@ class _PortraitTiltState extends State<PortraitTilt>
   }
 
   void _syncCoverage() {
-    final sheetPresented = _sheets?.snapshot.isPresented == true;
+    final snapshot = _sheets?.snapshot;
+    final sheetPresented = snapshot?.isPresented == true;
+    final closing = snapshot?.presentedSheetCount == 1
+        ? snapshot?.topSheetController?.isClosing
+        : null;
+    if (closing != _closingSheet) {
+      _closingSheet?.removeListener(_syncSheetTilt);
+      _closingSheet = closing;
+      closing?.addListener(_syncSheetTilt);
+    }
     final covered = !_routeCurrent || sheetPresented;
     final revealed = _covered && !covered;
     if (covered != _covered &&
@@ -308,6 +320,10 @@ class _PortraitTiltState extends State<PortraitTilt>
     _canReconnect = true;
     _stop();
     _syncSensor();
+  }
+
+  void _syncSheetTilt() {
+    if (mounted && _target != Offset.zero) setState(() {});
   }
 
   @override
@@ -376,7 +392,7 @@ class _PortraitTiltState extends State<PortraitTilt>
         },
       );
     } on UnimplementedError {
-      // Platforms without a gyroscope still follow lateral accelerometer tilt.
+      // The accelerometer also supports tracking on its own.
     }
     final events =
         widget.events ??
@@ -401,7 +417,7 @@ class _PortraitTiltState extends State<PortraitTilt>
         _receivedUsableSample = true;
         _hasUsableSamples = true;
         _canReconnect = true;
-        if (!widget.paused) _updateTarget(next);
+        if (!widget.paused && next != _target) _setTarget(next);
       },
       onError: (Object error, StackTrace stack) =>
           sensorUnavailable(error, stack),
@@ -409,19 +425,6 @@ class _PortraitTiltState extends State<PortraitTilt>
     );
     diagnosticLog.record(DiagnosticEvent.canvasTiltSubscribed);
     _watchSamples();
-  }
-
-  void _updateTarget(Offset next) {
-    if (next.distance <= _steadyAngle) {
-      if (_target != Offset.zero) _setTarget(Offset.zero);
-      return;
-    }
-
-    // Follow only the motion outside the band around the current tilt.
-    final delta = next - _target;
-    final distance = delta.distance;
-    if (distance <= _steadyAngle + 0.0002) return;
-    _setTarget(next - delta * (_steadyAngle / distance));
   }
 
   void _setTarget(Offset target) {
@@ -497,6 +500,7 @@ class _PortraitTiltState extends State<PortraitTilt>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _sheets?.removeListener(_syncCoverage);
+    _closingSheet?.removeListener(_syncSheetTilt);
     _generation++;
     _sampleWatchdog?.cancel();
     _cancelSensors();
@@ -508,9 +512,14 @@ class _PortraitTiltState extends State<PortraitTilt>
     return ClipRect(
       child: LayoutBuilder(
         builder: (context, constraints) => TweenAnimationBuilder<Offset>(
-          tween: Tween(begin: Offset.zero, end: _target),
-          duration: _enabled && _resumed && _motion.hasReference
-              ? const Duration(milliseconds: 160)
+          // Level the canvas during the final sheet's exit. Its sensor reference
+          // is rebased once the sheet is gone, with the canvas already at rest.
+          tween: Tween(
+            begin: Offset.zero,
+            end: _closingSheet?.value == true ? Offset.zero : _target,
+          ),
+          duration: _enabled && _resumed && _hasUsableSamples
+              ? _followDuration
               : Duration.zero,
           curve: Curves.easeOutCubic,
           child: _TiltHitArea(child: RepaintBoundary(child: widget.child)),

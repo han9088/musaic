@@ -1298,6 +1298,13 @@ void main() {
           }),
         );
         expect(tester.getSize(document).height, greaterThan(700));
+        final outerScroll = find.descendant(
+          of: detail,
+          matching: find.byType(Scrollable),
+        );
+        final position = tester.state<ScrollableState>(outerScroll).position;
+        expect(position.maxScrollExtent, 0);
+        expect(position.physics.shouldAcceptUserOffset(position), isFalse);
       }
       expect(
         find.byIcon(PhosphorIcons.caretLeftBold).hitTestable(),

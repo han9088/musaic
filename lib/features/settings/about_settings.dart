@@ -57,7 +57,12 @@ class AboutSettings extends StatefulWidget {
     this.checkLatestRelease = latestMusaicRelease,
   });
 
-  final void Function(BuildContext context, String title, Widget body)
+  final void Function(
+    BuildContext context,
+    String title,
+    Widget body, {
+    required bool scrollable,
+  })
   onOpenDetail;
   final ValueChanged<BuildContext> onOpenDeveloperOptions;
   final Future<Version?> Function() checkLatestRelease;
@@ -106,6 +111,7 @@ class _AboutSettingsState extends State<AboutSettings> {
         ),
       ),
     ),
+    scrollable: true,
   );
 
   void _openLegalDocument(String title, String path) {
@@ -116,7 +122,11 @@ class _AboutSettingsState extends State<AboutSettings> {
     widget.onOpenDetail(
       context,
       title,
-      SliverFillRemaining(child: LegalDocumentView(url: url)),
+      SliverFillRemaining(
+        hasScrollBody: false,
+        child: LegalDocumentView(url: url),
+      ),
+      scrollable: false,
     );
   }
 

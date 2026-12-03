@@ -4,6 +4,9 @@ part of '../types.dart';
 
 /// 封装或定义底部弹层控制器api相关类型与行为，负责底部弹层的状态、布局、手势与动画引擎。
 abstract class BottomSheetControllerApi {
+  /// Whether the presented sheet is animating offscreen.
+  ValueListenable<bool>? get isClosing => null;
+
   /// 执行当前模块中的close操作，用于底部弹层的状态、布局、手势与动画引擎。
   void close();
 

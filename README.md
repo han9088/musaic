@@ -154,9 +154,12 @@ its window automatically. GNOME needs an AppIndicator/StatusNotifier extension.
 ## Web
 
 ```sh
-mise exec -- flutter run -d chrome
+mise exec -- flutter run -d chrome --wasm
 python3 scripts/build_pwa.py
 ```
+
+The release build enables Skwasm for Chromium 137+, Safari 26.2+, and Firefox
+147+. Browsers that lack the required Wasm features use JavaScript with CanvasKit.
 
 Deploy `build/web/` to a static web host. For a subdirectory, build with
 `python3 scripts/build_pwa.py --base-href /your-path/`. Web supports the bundled Demo audio and
@@ -184,7 +187,7 @@ Upgrades reuse unchanged cached assets instead of downloading the whole bundle.
 The worker does not claim already-loading pages; the first fully cached visit makes
 subsequent navigations available offline. Cache storage may be evicted by the browser.
 The worker caches only this build's files, never external music, API responses or
-user files. `flutter run -d chrome` remains a development build without offline setup.
+user files. `flutter run -d chrome --wasm` remains a development build without offline setup.
 
 In Cover Flow, horizontal two-finger trackpad scrolling moves the albums; browser
 inertia is used directly without adding another fling. macOS native trackpad pans

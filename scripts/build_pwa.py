@@ -44,7 +44,7 @@ def package(build: Path, template: Path) -> tuple[int, int]:
 if __name__ == '__main__':
     subprocess.run(
         ['mise', 'exec', '--', 'flutter', 'build', 'web', '--release',
-         '--no-web-resources-cdn', *sys.argv[1:]], cwd=ROOT, check=True,
+         '--wasm', '--no-web-resources-cdn', *sys.argv[1:]], cwd=ROOT, check=True,
     )
     count, size = package(ROOT / 'build/web', ROOT / 'scripts/pwa_service_worker.js')
     print(f'PWA: {count} bundled files, {size / 1024 / 1024:.1f} MiB offline cache')

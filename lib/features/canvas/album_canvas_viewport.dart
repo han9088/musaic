@@ -155,17 +155,12 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
         _motionViewport.isEmpty) {
       return;
     }
-    final viewport = Offset.zero & _motionViewport;
     final transform = widget.transform.value;
     final projection = _tiltProjection;
     final matrix = projection?.multiplied(transform) ?? transform;
     final previous = _wallpaperCell;
     AlbumGridCell cell;
-    if (previous == null ||
-        previous != widget.layout.selectedAlbum ||
-        !viewport.contains(
-          MatrixUtils.transformPoint(matrix, albumGridRect(previous).center),
-        )) {
+    if (previous == null || previous != widget.layout.selectedAlbum) {
       final snapshot = AlbumGridSnapshot.capture(_motionViewport, matrix);
       if (snapshot.cells.isEmpty) return;
       final center = snapshot.cells[snapshot.focus];
@@ -181,7 +176,6 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
       };
       cell = (previous.$1 + dr, previous.$2 + dc);
       if (key != WallpaperKey.play) {
-        if (!AlbumGridSnapshot.isFullyVisible(cell, viewport, matrix)) return;
         _liftDirection = Offset(dc * .06, dr * .06 - .035);
       }
     }
@@ -189,6 +183,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
       _wallpaperCell = cell;
       widget.interaction.cancelFocus();
       widget.onTileSelected(cell.$1, cell.$2);
+      if (previous != null) _revealWallpaperCell(cell, previous, matrix);
     }
     if (key == WallpaperKey.play) {
       final album = widget.layout.albumAt(cell.$1, cell.$2, widget.albums);
@@ -198,6 +193,53 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
         artist: album['artist'] as String?,
       );
     }
+  }
+
+  void _revealWallpaperCell(
+    AlbumGridCell cell,
+    AlbumGridCell previous,
+    Matrix4 matrix,
+  ) {
+    final viewport = Offset.zero & _motionViewport;
+    final tile = albumGridRect(cell);
+    final cover = tile
+        .inflate(albumGridExtent * (albumGridLiftScale - 1) / 2)
+        .shift(_liftDirection * albumGridExtent);
+    bool fitsAt(Offset center) {
+      final bounds = MatrixUtils.transformRect(
+        matrix,
+        cover.shift(center - tile.center),
+      );
+      return bounds.isFinite &&
+          !bounds.isEmpty &&
+          viewport.intersect(bounds) == bounds;
+    }
+
+    if (fitsAt(tile.center)) return;
+
+    var anchor = albumGridRect(previous).center;
+    if (!fitsAt(anchor)) {
+      // Key repeats can move the selection several cells ahead of the camera.
+      anchor = widget.transform.toScene(viewport.center);
+      var nearest = double.infinity;
+      for (final slot in AlbumGridSnapshot.fullyVisibleCells(
+        viewport,
+        matrix,
+      )) {
+        final center = albumGridRect(slot).center;
+        final distance = (center - tile.center).distanceSquared;
+        if (distance < nearest && fitsAt(center)) {
+          nearest = distance;
+          anchor = center;
+        }
+      }
+    }
+    widget.interaction.centerOn(
+      tile.center,
+      MatrixUtils.transformPoint(widget.transform.value, anchor),
+      widget.transform,
+      animate: !MediaQuery.disableAnimationsOf(context),
+    );
   }
 
   Object? get _selectedAlbumKey {

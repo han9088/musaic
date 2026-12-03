@@ -68,6 +68,7 @@ dependencies:
     path: packages/audius_sdk
   envied: ^1.3.10
   webview_flutter: ^4.14.1
+  webview_flutter_android: ^4.14.1
 
 dependency_overrides:
   audioplayers_android:

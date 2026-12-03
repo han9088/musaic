@@ -304,6 +304,50 @@ void main() {
     }
   });
 
+  for (final useGyro in [false, true]) {
+    test('eight tilt directions match frame by frame (gyro: $useGyro)', () {
+      const radians = math.pi / 180;
+      const grip = 25 * radians;
+      final steps = [
+        ...List.filled(5, 0.0), // Calibrate, then lean 14°, hold, and reverse.
+        ...List.filled(7, 2.0),
+        ...List.filled(33, 0.0),
+        ...List.filled(14, -2.0),
+        ...List.filled(31, 0.0),
+      ];
+      final reference = <double>[];
+      for (var bearing = 0; bearing < 360; bearing += 45) {
+        final direction = Offset.fromDirection(bearing * radians);
+        final motion = PortraitTiltMotion();
+        var degrees = 0.0;
+        for (final (frame, step) in steps.indexed) {
+          degrees += step;
+          final angle = degrees * radians;
+          final x = -direction.dy * math.sin(angle);
+          final y = math.cos(angle);
+          final time = DateTime(2026).add(Duration(milliseconds: frame * 32));
+          final rate = direction * (step * radians / .032);
+          final result = motion.update(
+            9.81 * (x * math.cos(grip) + y * math.sin(grip)),
+            9.81 * (y * math.cos(grip) - x * math.sin(grip)),
+            -9.81 * direction.dx * math.sin(angle),
+            time: time,
+            rotation: useGyro
+                ? GyroscopeEvent(rate.dx, rate.dy, 0, time)
+                : null,
+          )!;
+          if (bearing == 0) reference.add(result.dx);
+          expect(
+            (result - direction * reference[frame]).distance,
+            lessThan(1e-8),
+            reason: 'bearing $bearing°, frame $frame',
+          );
+        }
+        expect(reference.last / radians, closeTo(-7, .3));
+      }
+    });
+  }
+
   test('calibrates flat devices, rejects shakes and recalibrates', () {
     final motion = PortraitTiltMotion();
     for (var i = 0; i < 4; i++) {
@@ -391,7 +435,7 @@ void main() {
     for (var i = 0; i < 60; i++) {
       await sample(74);
     }
-    expect(math.asin(pitch()) * 180 / math.pi, closeTo(5.25, .25));
+    expect(math.asin(pitch()) * 180 / math.pi, closeTo(7, .25));
 
     double? heldPitch;
     for (var i = 0; i < 64; i++) {
@@ -464,9 +508,9 @@ void main() {
           math.pi;
       await move(5);
       await move(35, lean: 14);
-      expect(yaw(), closeTo(-8.8, .35));
+      expect(yaw(), closeTo(-7, .35));
       await move(35, lean: -14);
-      expect(yaw(), closeTo(8.8, .35));
+      expect(yaw(), closeTo(7, .35));
       await move(35);
       await move(7, turn: 1.2);
       expect(yaw(), greaterThan(3));

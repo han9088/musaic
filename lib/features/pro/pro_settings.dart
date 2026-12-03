@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:indiebase/indiebase.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:signals_flutter/signals_flutter.dart';
@@ -182,6 +183,7 @@ class _ProSettingsState extends State<ProSettings> {
     return SignalBuilder(
       builder: (_) {
         final busy = billing.busy.value;
+        final billingActionsDisabled = kIsWeb || busy;
         final user = billing.user;
         final signedIn = user?.emailVerified == true;
         final price = billing.localizedPrice;
@@ -226,13 +228,13 @@ class _ProSettingsState extends State<ProSettings> {
                 for (final membership in billing.memberships)
                   ProMembershipTile(
                     membership: membership,
-                    onManage: busy
+                    onManage: billingActionsDisabled
                         ? null
                         : () => _run(billing, () => billing.manage(membership)),
                   ),
               if (signedIn && !billing.active && trial != null)
                 TextButton(
-                  onPressed: busy
+                  onPressed: billingActionsDisabled
                       ? null
                       : () => _run(billing, billing.startTrial),
                   child: Text(
@@ -244,7 +246,7 @@ class _ProSettingsState extends State<ProSettings> {
               if (signedIn && !billing.hasPaidAccess && billing.offerAvailable)
                 FilledButton(
                   onPressed:
-                      busy ||
+                      billingActionsDisabled ||
                           !billing.appleReady ||
                           (billing.usesApple && billing.pending)
                       ? null
@@ -265,12 +267,16 @@ class _ProSettingsState extends State<ProSettings> {
                 ),
               if (signedIn && billing.usesPaddle)
                 TextButton(
-                  onPressed: busy ? null : () => _redeem(billing),
+                  onPressed: billingActionsDisabled
+                      ? null
+                      : () => _redeem(billing),
                   child: Text(l10n.proRedeemCode),
                 ),
             ],
             TextButton(
-              onPressed: busy || !signedIn ? null : () => _restore(billing),
+              onPressed: billingActionsDisabled || !signedIn
+                  ? null
+                  : () => _restore(billing),
               child: Text(l10n.proRestorePurchases),
             ),
           ],

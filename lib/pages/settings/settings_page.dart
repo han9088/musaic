@@ -82,6 +82,7 @@ void pushSettingsDetail(
   Widget body, {
   bool desktop = false,
   bool bodyIsSliver = false,
+  bool scrollable = true,
 }) {
   final navigator = Navigator.of(source, rootNavigator: !desktop);
   if (desktop) {
@@ -92,6 +93,7 @@ void pushSettingsDetail(
             title: title,
             body: body,
             bodyIsSliver: bodyIsSliver,
+            scrollable: scrollable,
             backIcon: PhosphorIcons.caretLeftBold,
           ),
         ),
@@ -109,6 +111,7 @@ void pushSettingsDetail(
           title: title,
           body: body,
           bodyIsSliver: bodyIsSliver,
+          scrollable: scrollable,
           backIcon: PhosphorIcons.caretLeftBold,
         ),
       ),
@@ -123,6 +126,7 @@ class SettingsPage extends StatelessWidget {
     required this.body,
     required this.backIcon,
     this.bodyIsSliver = false,
+    this.scrollable = true,
     this.footer,
     this.fixedFooter,
     this.pullToDismiss,
@@ -132,6 +136,7 @@ class SettingsPage extends StatelessWidget {
   final Widget body;
   final IconData? backIcon;
   final bool bodyIsSliver;
+  final bool scrollable;
   final Widget? footer;
   final Widget? fixedFooter;
   final ({
@@ -189,7 +194,10 @@ class SettingsPage extends StatelessWidget {
     ];
     final pull = pullToDismiss;
     final scrollView = pull == null
-        ? CustomScrollView(slivers: slivers)
+        ? CustomScrollView(
+            physics: scrollable ? null : const NeverScrollableScrollPhysics(),
+            slivers: slivers,
+          )
         : SettingsBackScrollView(
             distance: pull.distance,
             onPull: pull.onPull,

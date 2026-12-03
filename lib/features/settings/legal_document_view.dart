@@ -1,8 +1,11 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_android/webview_flutter_android.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../../ui/dialogs/app_notification.dart';
@@ -102,6 +105,27 @@ class _LegalDocumentViewState extends State<LegalDocumentView> {
     );
   }
 
+  Widget _buildWebView(WebViewController controller) {
+    final params = PlatformWebViewWidgetCreationParams(
+      controller: controller.platform,
+      // Claim vertical drags before the surrounding settings scroll view.
+      gestureRecognizers: const {
+        Factory<VerticalDragGestureRecognizer>(
+          VerticalDragGestureRecognizer.new,
+        ),
+      },
+    );
+    // The Android texture layer can report stale touch offsets as the route slides.
+    return WebViewWidget.fromPlatformCreationParams(
+      params: controller.platform is AndroidWebViewController
+          ? AndroidWebViewWidgetCreationParams.fromPlatformWebViewWidgetCreationParams(
+              params,
+              displayWithHybridComposition: true,
+            )
+          : params,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -115,11 +139,13 @@ class _LegalDocumentViewState extends State<LegalDocumentView> {
     return Stack(
       fit: StackFit.expand,
       children: [
-        WebViewWidget(controller: controller),
+        _buildWebView(controller),
         if (_loading)
           const ColoredBox(
             color: Colors.black,
-            child: Center(child: CircularProgressIndicator(color: Colors.white)),
+            child: Center(
+              child: CircularProgressIndicator(color: Colors.white),
+            ),
           ),
         if (_failed)
           ColoredBox(

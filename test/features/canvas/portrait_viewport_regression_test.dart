@@ -650,10 +650,44 @@ void main() {
         expect(sheet.isPresented, isTrue);
         await holdAt(60);
         final listensUnderSheet = listens;
+        final coveredPitch = pitch();
+        expect(coveredPitch, greaterThan(.1));
+        var previousPitch = coveredPitch;
+        var largestStep = 0.0;
+        void recordPitch() {
+          final current = pitch();
+          largestStep = math.max(largestStep, (current - previousPitch).abs());
+          previousPitch = current;
+        }
+
+        final canvas = find.byKey(const ValueKey('portrait-sensor-plane'));
+        final centerBeforeDismiss = tester.getCenter(canvas);
         sheet.dismiss();
+        await tester.pump();
+        expect(
+          tester.getCenter(canvas).dy,
+          closeTo(centerBeforeDismiss.dy, .1),
+          reason: 'the canvas must stay in place until the sheet moves',
+        );
         for (var i = 0; i < 60 && sheet.isPresented; i++) {
           await sample(60);
+          recordPitch();
         }
+        expect(
+          pitch(),
+          lessThan(.001),
+          reason: 'a steady hand must not start another tilt animation at fullscreen',
+        );
+        for (var i = 0; i < 12; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          recordPitch();
+        }
+        expect(
+          largestStep / coveredPitch,
+          lessThan(.5),
+          reason: 'the canvas must not snap level as the Sheet closes',
+        );
+        expect(pitch(), closeTo(0, .001));
         expect(sheet.isPresented, isFalse);
         expect(listens, listensUnderSheet);
       } else if (transition == 'Cover Flow') {

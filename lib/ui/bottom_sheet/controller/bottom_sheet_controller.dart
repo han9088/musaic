@@ -76,6 +76,8 @@ class SheetController extends BottomSheetControllerApi {
   late final double _openTopY;
 
   final animatedIndex = ValueNotifier<double>(0);
+  @override
+  final ValueNotifier<bool> isClosing = ValueNotifier(false);
   final scrollOffset = ValueNotifier<double>(0);
   int activeDetentIndex = 0;
   double? contentHeight;
@@ -193,8 +195,9 @@ class SheetController extends BottomSheetControllerApi {
   @override
   void close() {
     _stopRouteSlide?.call();
+    isClosing.value = true;
     if (_isPushLayout) {
-      pushProgressOpenY!.value = _openTopY;
+      // Keep the current detent as the progress origin until the sheet is offscreen.
       _sheetDriver.animateTo(
         _closedTopY,
         spring: _layoutSpring,
@@ -217,6 +220,7 @@ class SheetController extends BottomSheetControllerApi {
   }) {
     _stopRouteSlide?.call();
     _sheetDriver.stop();
+    isClosing.value = false;
     _isDragging = false;
     final originalTop = sheetTranslateY.value;
 
@@ -243,6 +247,7 @@ class SheetController extends BottomSheetControllerApi {
     final snaps = effectiveSnapPoints;
     if (snaps.isEmpty) return;
     final nextIndex = clampIndex(index, snaps.length);
+    isClosing.value = false;
     final fromIndex = activeDetentIndex;
     final targetY = getPushDetentTopY(
       snaps[nextIndex],
@@ -273,6 +278,7 @@ class SheetController extends BottomSheetControllerApi {
 
   @override
   void snapToPosition(double position) {
+    isClosing.value = false;
     // position 表示停靠点在屏幕高度中的比例，取值范围为 0 到 1。
     final detent = BottomSheetDetent.fraction(position);
     final targetY = getPushDetentTopY(
@@ -312,6 +318,7 @@ class SheetController extends BottomSheetControllerApi {
 
   /// 处理对应事件并协调后续状态变化，用于底部弹层的状态、布局、手势与动画引擎。
   void onDragStart() {
+    isClosing.value = false;
     _isDragging = true;
     _sheetDriver.stop();
     _progressDriver.stop();
@@ -408,6 +415,7 @@ class SheetController extends BottomSheetControllerApi {
     _sheetDriver.dispose();
     _progressDriver.dispose();
     animatedIndex.dispose();
+    isClosing.dispose();
     scrollOffset.dispose();
     if (hostSheetTopY == null) {
       sheetTranslateY.dispose();
