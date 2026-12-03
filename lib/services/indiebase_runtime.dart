@@ -8,7 +8,7 @@ class IndiebaseRuntime {
   IndiebaseRuntime._(this._baseUrl, this._apiKey, this._httpClient);
 
   final Uri _baseUrl;
-  final String _apiKey;
+  final String? _apiKey;
   http.Client? _httpClient;
   IndiebaseClient? _client;
 
@@ -24,10 +24,10 @@ class IndiebaseRuntime {
         uri.hasQuery ||
         uri.hasFragment ||
         uri.userInfo.isNotEmpty ||
-        apiKey.isEmpty) {
+        (apiKey.isEmpty && uri.toString() != indiebaseSandboxBaseUrl)) {
       return null;
     }
-    return IndiebaseRuntime._(uri, apiKey, httpClient);
+    return IndiebaseRuntime._(uri, apiKey.isEmpty ? null : apiKey, httpClient);
   }
 
   String get projectEndpoint => _baseUrl.toString();

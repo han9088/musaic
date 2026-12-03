@@ -13,6 +13,30 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get settingsLaboratory => '实验室';
+
+  @override
+  String get extensionEnable => '启用音乐源扩展';
+
+  @override
+  String get extensionEnableHint => '安装后，可在「音乐源」里手动选择扩展。';
+
+  @override
+  String get extensionImport => '安装 .musaic 文件';
+
+  @override
+  String get extensionInstalled => '已安装的扩展';
+
+  @override
+  String get extensionSources => '扩展音乐源';
+
+  @override
+  String get extensionImportFailed => '安装失败。请选择由可信构建器签名的 .musaic 文件。';
+
+  @override
+  String get extensionSettingsFailed => '无法读取或保存扩展设置，请重试。';
+
+  @override
   String get appTitle => 'Musaic';
 
   @override
@@ -226,6 +250,15 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get proAnnualRenewal => '每年扣款，取消前自动续订。';
+
+  @override
+  String get proPriceAtCheckoutNote => '最终金额以 Paddle 结账页为准。';
+
+  @override
+  String get proRetryPrice => '重新获取价格';
+
+  @override
   String get proSubscribe => '订阅';
 
   @override
@@ -233,6 +266,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get proSignIn => '使用邮箱登录';
+
+  @override
+  String get proLogIn => '登录';
 
   @override
   String get proSignOut => '退出登录';
@@ -251,6 +287,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get proPassword => '密码';
+
+  @override
+  String get proInvalidEmail => '请输入有效的邮箱地址。';
+
+  @override
+  String get proPasswordRequirements => '请输入 12 至 128 个字符。';
 
   @override
   String get proPriceAtCheckout => '结账时查看当前价格';
@@ -378,6 +420,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get proVerificationQueued => '已请求验证邮件，请查看收件箱。';
+
+  @override
+  String get proVerificationDeliveryFailed => '验证码发送失败，请重发。';
+
+  @override
+  String get proLoading => '正在加载 Pro';
 
   @override
   String get proApplePaymentReceived => 'App Store 已确认付款，正在同步 Pro 权益。';

@@ -60,6 +60,9 @@ dependencies:
   gal: ^3.0.1
   in_app_review: ^2.0.12
   share_plus: ^13.3.1
+  cryptography: ^2.7.0
+  musaic_extension_runtime:
+    path: dev/extension_lab/packages/musaic_extension_runtime
   file_picker: ^13.4.1
   flutter_email_sender: ^11.2.0
   device_info_plus: ^13.3.0
@@ -89,6 +92,7 @@ flutter:
   generate: true
   uses-material-design: true
   assets:
+    - assets/extension_lab/trust.pub
     - assets/branding/
     - assets/sounds/
     - assets/albums/

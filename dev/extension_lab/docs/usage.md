@@ -1,6 +1,26 @@
 # Musaic 扩展使用手册
 
-## 第一次运行
+## 在 Musaic 主应用中安装和切换
+
+1. 将[已签名的 Audius 示例包](../examples/audius_extension/audius.musaic)保存到设备的「文件」或下载目录。
+2. 在 Musaic 首页上拉播放栏打开设置 Sheet，进入「实验室」，打开「启用音乐源扩展」。桌面端从设置窗口打开「实验室」。开关默认关闭。
+3. 点「安装 .musaic 文件」并选择刚才保存的文件。校验成功后，「已安装的扩展」会显示名称和版本。安装同一 ID 的新包会替换旧包。安装失败时可以重新选择文件。
+4. 返回设置，进入「音乐源」，在「扩展音乐源」分组点 **Audius**。选中标记会移动到这一项，重开音乐源页面或重启后可查看选择。列表上方的 Audius 是应用内置音源，两项各自独立。
+5. 要返回原音源，点原先选中的内置音源即可。关闭实验室开关会隐藏扩展并清除扩展选择。再次开启会列出此前安装的包，供手动选择。
+
+主应用本阶段只登记音乐源并保存选择。当前歌曲、队列和首页专辑继续由原有音乐源提供。要体验扩展的热门榜、搜索和实际播放，请运行下面的独立 Flutter 示例。
+
+主应用在 Android、iOS 和 macOS 上使用随应用发布的 [Ed25519 公钥](../../../assets/extension_lab/trust.pub) 验证签名和包内容。上面的示例包与此公钥配套。在新工作区执行 `prepare.dart` 会生成独立实验宿主的本地密钥。自行构建主应用时，如要信任自己的构建器，将它的公钥放到 `assets/extension_lab/trust.pub`，重新构建主应用，并安装该构建器签名的包。私钥始终由构建者保管。
+
+要复查主应用的安装和切换行为，可在仓库根目录运行：
+
+```sh
+flutter test test/services/extensions test/features/extensions
+```
+
+这组测试覆盖签名包重复安装、损坏包更新、重启恢复，以及本地曲目播放中选中扩展、切回本地和关闭开关时的队列与进度。
+
+## 第一次运行独立示例
 
 所需环境为 Dart 3.14 和 Flutter 3.50.1，仓库根目录的 `mise.toml` 固定了版本。iOS 模拟器需要 Xcode，Android 需要 Android SDK 和已启动的模拟器。
 
@@ -13,7 +33,7 @@ dart run bin/prepare.dart
 dart run bin/extension.dart inspect .lab/inbox/audius.musaic .lab/trust.pub
 ```
 
-生成的扩展在 `.lab/inbox/`。文件使用 **.musaic** 后缀，例如 `hello.musaic` 和 `audius.musaic`。第一次准备时会创建本地 Ed25519 签名私钥 `.lab/builder.key` 和公钥 `.lab/trust.pub`，后续构建复用它们。Flutter 应用仅打包公钥和已签名的示例。移动或删除私钥前应有自己的备份；更换信任公钥需要重建宿主。
+生成的扩展在 `.lab/inbox/`。文件使用 **.musaic** 后缀，例如 `hello.musaic` 和 `audius.musaic`。第一次准备时会创建本地 Ed25519 签名私钥 `.lab/builder.key` 和公钥 `.lab/trust.pub`，后续构建复用它们。独立 Audius Flutter 示例打包公钥和签名包。移动或删除私钥前应有自己的备份；更换信任公钥需要重建宿主。
 
 ```sh
 cd examples/audius_app

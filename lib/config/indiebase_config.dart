@@ -1,9 +1,16 @@
 import 'package:flutter/foundation.dart';
 
-const indiebaseBaseUrl = String.fromEnvironment('MUSAIC_INDIEBASE_BASE_URL');
+const indiebaseSandboxBaseUrl = 'https://indiebase-musaic.deskbtm.workers.dev';
+const indiebaseBaseUrl = String.fromEnvironment(
+  'MUSAIC_INDIEBASE_BASE_URL',
+  defaultValue: indiebaseSandboxBaseUrl,
+);
 const indiebaseApiKey = String.fromEnvironment('MUSAIC_INDIEBASE_API_KEY');
 const proAppleProductId = String.fromEnvironment('MUSAIC_PRO_APPLE_PRODUCT_ID');
-const proPaddleOfferKey = String.fromEnvironment('MUSAIC_PRO_PADDLE_OFFER_KEY');
+const proPaddleOfferKey = String.fromEnvironment(
+  'MUSAIC_PRO_PADDLE_OFFER_KEY',
+  defaultValue: 'pro.yearly',
+);
 const proEntitlementKey = String.fromEnvironment(
   'MUSAIC_PRO_ENTITLEMENT_KEY',
   defaultValue: 'pro',

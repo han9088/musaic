@@ -2,6 +2,10 @@
 
 在已构建的 Flutter 宿主上，从本地文件加载、执行和更新第三方 Dart 音乐源。实验目录拥有自己的依赖、签名信任根和三个平台的宿主。本次验证使用 Dart 3.14.0、Flutter 3.50.1 和 dart_eval 1.0.1。
 
+## 在主应用试用
+
+打开设置 Sheet → 实验室 → 启用音乐源扩展，安装[签名的 Audius 示例包](examples/audius_extension/audius.musaic)，再到「音乐源」手动选择。安装与切换只更新扩展列表和选中状态。操作步骤和签名说明见[使用手册](docs/usage.md)。
+
 ## 运行带播放器的 Audius 示例
 
 [Audius Flutter 示例](examples/audius_app/README.md) 可以在模拟器上浏览热门、分页搜索和播放公开曲目。扩展复用仓库的 Audius SDK，宿主负责网络授权与音频播放。[中文使用手册](docs/usage.md) 包含从零开发、签名打包、命令行调试、模拟器换包以及常见问题。

@@ -410,35 +410,42 @@ void main() {
       expect(tester.takeException(), isNull);
     }
 
-    await tester.sendEventToBinding(
+    Future<void> advanceOneStep() => tester.sendEventToBinding(
       PointerScrollEvent(
         kind: PointerDeviceKind.mouse,
         position: tester.getCenter(wheel),
         scrollDelta: const Offset(0, 20),
       ),
     );
+
+    await advanceOneStep();
     await tester.pumpAndSettle();
-    expect(find.text('1.05'), findsOneWidget);
-    expect(preference.rate, 1.05);
+    expect(find.text('1.1'), findsOneWidget);
+    expect(preference.rate, 1.1);
 
     await tester.fling(wheel, const Offset(-160, 0), 800);
     await tester.pumpAndSettle();
-    expect(find.text('1.5'), findsOneWidget);
-    expect(preference.rate, 1.5);
+    expect(find.text('2.0'), findsOneWidget);
+    expect(preference.rate, 2);
 
     await tester.fling(wheel, const Offset(300, 0), 800);
     await tester.pumpAndSettle();
-    expect(find.text('0.9'), findsOneWidget);
-    expect(preference.rate, 0.90);
+    expect(find.text('0.5'), findsOneWidget);
+    expect(preference.rate, 0.5);
 
     final restored = AlbumMovementSpeedPreference();
     addTearDown(restored.dispose);
     await restored.restore();
-    expect(restored.rate, 0.90);
+    expect(restored.rate, 0.5);
 
-    await SharedPreferencesAsync().setInt('settings.album_movement_speed', 103);
+    await advanceOneStep();
+    await tester.pumpAndSettle();
+    expect(find.text('0.9'), findsOneWidget);
+    expect(preference.rate, 0.9);
+
+    await SharedPreferencesAsync().setInt('settings.album_movement_speed', 107);
     await restored.restore();
-    expect(restored.rate, 1.05);
+    expect(restored.rate, 1.1);
   });
 
   testWidgets('Music settings embed a compact wheel that snaps and restores', (

@@ -44,7 +44,9 @@ from the Audius tab to remove the stored session.
 ## Indiebase client
 
 The Dart SDK is pinned to a source revision. Dependency resolution requires
-read access to the Indiebase Git repository. To enable the client, supply both
+read access to the Indiebase Git repository. The app defaults to the Musaic
+Sandbox storefront and its `pro.yearly` plan in Debug and Release. To use a
+different Project, supply both
 `--dart-define=MUSAIC_INDIEBASE_BASE_URL=<project-runtime-url>` and
 `--dart-define=MUSAIC_INDIEBASE_API_KEY=<project-api-key>`. Use the Project
 Runtime URL and its client API key. Keep admin credentials server-side.
@@ -54,7 +56,7 @@ delivery if verification is required. Map the Apple subscription and Paddle
 sales plan to the same entitlement. The app uses `pro` by default. Use the same
 Project and sign in with the same Musaic account on every device.
 
-Pass these settings with `--dart-define` alongside the Project endpoint and key.
+Set these `--dart-define` values when you need a different plan or distribution.
 
 | Build | Payment | Build settings |
 | --- | --- | --- |

@@ -12,6 +12,8 @@ import '../../app/bottom_sheet_host.dart';
 import '../../features/desktop_shortcuts/desktop_shortcuts.dart';
 import '../../features/desktop_shortcuts/desktop_shortcuts_settings.dart';
 import '../../features/layout/layout_switch_setting.dart';
+import '../../features/extensions/extension_lab_settings.dart';
+import '../../services/extensions/extension_library.dart';
 import '../../features/music/playback/album_playback.dart';
 import '../../features/music/playback/now_playing_controls.dart';
 import '../../features/music/playback/playback_gesture_intro.dart';
@@ -254,6 +256,7 @@ class _HomeSheetState extends State<HomeSheet> {
         desktop: desktop,
         musicAccount: musicAccount,
         musicSourceVisible: widget.sources != null,
+        laboratoryVisible: sources != null && ExtensionLibrary.supported,
         onOpenSection: (source, section) =>
             _openSettings(source, section, desktop: desktop),
         language: widget.language,
@@ -328,6 +331,11 @@ class _HomeSheetState extends State<HomeSheet> {
         '/settings/pro',
         (AppLocalizations l10n) => l10n.settingsPro,
         const ProSettings(),
+      ),
+      SettingsSection.laboratory => (
+        '/settings/laboratory',
+        (AppLocalizations l10n) => l10n.settingsLaboratory,
+        ExtensionLabSettings(library: widget.sources!.extensions),
       ),
       SettingsSection.musicSource => (
         '/settings/music-source',

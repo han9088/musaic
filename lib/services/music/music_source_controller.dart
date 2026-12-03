@@ -11,6 +11,7 @@ import '../../config/env.dart';
 import '../../storage/music/audius_canvas_favorites_store.dart';
 import '../../storage/music/music_index.dart';
 import '../diagnostics/diagnostic_log.dart';
+import '../extensions/extension_library.dart';
 import 'audius_account.dart';
 import 'audius_music_provider.dart';
 import 'directory_music_library.dart';
@@ -43,8 +44,10 @@ final class MusicSourceController {
     this.systemLibraryEnabled = true,
     this.audiusAccount,
     this._audiusCanvasStore,
+    ExtensionLibrary? extensions,
     bool restoreOnStartup = false,
-  }) : _createAudius = createAudius ?? _defaultAudius,
+  }) : _extensionLibrary = extensions,
+       _createAudius = createAudius ?? _defaultAudius,
        startup = signal(
          restoreOnStartup
              ? MusicSourceStartup.checkingSavedSelection
@@ -55,6 +58,9 @@ final class MusicSourceController {
 
   static MusicProvider _defaultAudius() =>
       AudiusMusicProvider(sdk: AudiusSdk(apiKey: Env.audiusApiKey));
+
+  ExtensionLibrary? _extensionLibrary;
+  ExtensionLibrary get extensions => _extensionLibrary ??= ExtensionLibrary();
 
   final MusicProvider Function()? _createLocal;
   final MusicProvider Function() _createAudius;

@@ -369,6 +369,14 @@ packages:
       url: "https://pub.flutter-io.cn"
     source: hosted
     version: "3.0.8"
+  cryptography:
+    dependency: "direct main"
+    description:
+      name: cryptography
+      sha256: "3eda3029d34ec9095a27a198ac9785630fe525c0eb6a49f3d575272f8e792ef0"
+      url: "https://pub.flutter-io.cn"
+    source: hosted
+    version: "2.9.0"
   csslib:
     dependency: transitive
     description:
@@ -1086,6 +1094,20 @@ packages:
     dependency: transitive
     description:
       path: "packages/musaic_audio/packages/musaic_audio_windows"
+      relative: true
+    source: path
+    version: "0.1.0"
+  musaic_extension_api:
+    dependency: transitive
+    description:
+      path: "dev/extension_lab/packages/musaic_extension_api"
+      relative: true
+    source: path
+    version: "0.1.0"
+  musaic_extension_runtime:
+    dependency: "direct main"
+    description:
+      path: "dev/extension_lab/packages/musaic_extension_runtime"
       relative: true
     source: path
     version: "0.1.0"

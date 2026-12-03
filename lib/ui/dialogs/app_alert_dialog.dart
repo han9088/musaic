@@ -103,17 +103,37 @@ class AppAlertDialog extends StatelessWidget {
     this.title,
     this.content,
     this.actions = const <Widget>[],
+    this.scrollable = false,
   });
 
   final Widget? title;
   final Widget? content;
   final List<Widget> actions;
+  final bool scrollable;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final dialogTheme = theme.dialogTheme;
     final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
+    final body = content == null
+        ? null
+        : Padding(
+            padding: EdgeInsets.fromLTRB(
+              24,
+              title == null ? 24 : 16,
+              24,
+              actions.isEmpty ? 24 : 16,
+            ),
+            child: DefaultTextStyle(
+              style:
+                  dialogTheme.contentTextStyle ??
+                  theme.textTheme.bodyMedium!.copyWith(
+                    color: AppColors.dialogForeground,
+                  ),
+              child: content!,
+            ),
+          );
 
     // 问题现象：输入弹窗拉起键盘时，背景页和弹窗一起响应 Insets。
     // 问题原因：Dialog 默认在内部处理 viewInsets，背景 Scaffold 也会处理一次。
@@ -154,23 +174,11 @@ class AppAlertDialog extends StatelessWidget {
                         child: title!,
                       ),
                     ),
-                  if (content != null)
-                    Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        24,
-                        title == null ? 24 : 16,
-                        24,
-                        actions.isEmpty ? 24 : 16,
-                      ),
-                      child: DefaultTextStyle(
-                        style:
-                            dialogTheme.contentTextStyle ??
-                            theme.textTheme.bodyMedium!.copyWith(
-                              color: AppColors.dialogForeground,
-                            ),
-                        child: content!,
-                      ),
-                    ),
+                  if (body != null)
+                    if (scrollable)
+                      Flexible(child: SingleChildScrollView(child: body))
+                    else
+                      body,
                   if (actions.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),

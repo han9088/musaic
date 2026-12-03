@@ -9,7 +9,7 @@ void main() {
   const baseUrl = 'https://musaic.example.invalid';
   const apiKey = 'ib_pk_example';
 
-  test('the runtime requires a URL and a project key', () {
+  test('a custom runtime requires a URL and a project key', () {
     expect(
       IndiebaseRuntime.fromEnvironment(baseUrl: '', apiKey: apiKey),
       isNull,

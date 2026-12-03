@@ -4,9 +4,21 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:signals_flutter/signals_flutter.dart';
 
 class AlbumMovementSpeedPreference {
-  static const minPercent = 90;
-  static const maxPercent = 150;
-  static const stepPercent = 5;
+  static const options = [
+    50,
+    90,
+    100,
+    110,
+    120,
+    130,
+    140,
+    150,
+    160,
+    170,
+    180,
+    190,
+    200,
+  ];
   static const _defaultPercent = 100;
   static const _key = 'settings.album_movement_speed';
 
@@ -24,10 +36,14 @@ class AlbumMovementSpeedPreference {
       if (!_disposed &&
           !_changed &&
           stored != null &&
-          stored >= minPercent &&
-          stored <= maxPercent) {
-        final step = ((stored - minPercent) / stepPercent).round();
-        _percent.value = minPercent + step * stepPercent;
+          stored >= options.first &&
+          stored <= options.last) {
+        _percent.value = options.reduce(
+          (closest, option) =>
+              (option - stored).abs() < (closest - stored).abs()
+              ? option
+              : closest,
+        );
       }
     } on MissingPluginException {
       // Keep the default when the preference store is unavailable.
@@ -37,11 +53,7 @@ class AlbumMovementSpeedPreference {
   }
 
   Future<void> select(int percent) {
-    if (_disposed ||
-        percent == _percent.value ||
-        percent < minPercent ||
-        percent > maxPercent ||
-        (percent - minPercent) % stepPercent != 0) {
+    if (_disposed || percent == _percent.value || !options.contains(percent)) {
       return _pendingWrite;
     }
     _changed = true;

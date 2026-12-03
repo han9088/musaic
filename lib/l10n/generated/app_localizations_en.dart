@@ -13,6 +13,33 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get settingsLaboratory => 'Laboratory';
+
+  @override
+  String get extensionEnable => 'Enable music source extensions';
+
+  @override
+  String get extensionEnableHint =>
+      'Installed extensions can be selected in Music Sources.';
+
+  @override
+  String get extensionImport => 'Install a .musaic file';
+
+  @override
+  String get extensionInstalled => 'Installed extensions';
+
+  @override
+  String get extensionSources => 'Extension sources';
+
+  @override
+  String get extensionImportFailed =>
+      'Could not install this file. Choose a .musaic package signed by a trusted builder.';
+
+  @override
+  String get extensionSettingsFailed =>
+      'Could not save or load extension settings. Try again.';
+
+  @override
   String get appTitle => 'Musaic';
 
   @override
@@ -235,6 +262,17 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get proAnnualRenewal =>
+      'Billed yearly. Renews automatically until canceled.';
+
+  @override
+  String get proPriceAtCheckoutNote =>
+      'Your final total is shown at Paddle checkout.';
+
+  @override
+  String get proRetryPrice => 'Reload price';
+
+  @override
   String get proSubscribe => 'Subscribe';
 
   @override
@@ -242,6 +280,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get proSignIn => 'Sign in with email';
+
+  @override
+  String get proLogIn => 'Sign in';
 
   @override
   String get proSignOut => 'Sign out';
@@ -260,6 +301,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get proPassword => 'Password';
+
+  @override
+  String get proInvalidEmail => 'Enter a valid email address.';
+
+  @override
+  String get proPasswordRequirements => 'Use 12–128 characters.';
 
   @override
   String get proPriceAtCheckout => 'See the current price at checkout';
@@ -411,6 +458,13 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get proVerificationQueued =>
       'Verification email requested. Check your inbox.';
+
+  @override
+  String get proVerificationDeliveryFailed =>
+      'Couldn\'t send the code. Try resending it.';
+
+  @override
+  String get proLoading => 'Loading Pro';
 
   @override
   String get proApplePaymentReceived =>

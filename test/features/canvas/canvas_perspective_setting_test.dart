@@ -5,7 +5,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:musaic/app/app.dart';
+import 'package:musaic/features/canvas/canvas_perspective_setting.dart';
+import 'package:musaic/l10n/generated/app_localizations.dart';
 import 'package:musaic/storage/session/app_session_store.dart';
+import 'package:musaic/storage/settings/canvas_perspective_preference.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:musaic/features/canvas/portrait_tilt.dart';
@@ -15,8 +18,110 @@ import 'package:musaic/ui/bottom_sheet/bottom_sheet.dart';
 import 'package:musaic/ui/theme/app_colors.dart';
 import 'package:musaic/ui/widgets/app_selection_dot.dart';
 import 'package:sensors_plus/sensors_plus.dart';
+import 'package:signals_flutter/signals_flutter.dart';
 
 void main() {
+  setUp(() {
+    final preferences = SharedPreferencesAsyncPlatform.instance;
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+    addTearDown(() => SharedPreferencesAsyncPlatform.instance = preferences);
+  });
+
+  testWidgets(
+    'pad pulses follow the applied drag and stop at the tilt limit',
+    (tester) async {
+      const channel = MethodChannel('pulsar');
+      final pulses = <({double amplitude, double sharpness})>[];
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        expect(call.method, 'RealtimeComposer_playDiscrete');
+        pulses.add((
+          amplitude: call.arguments['amplitude'] as double,
+          sharpness: call.arguments['frequency'] as double,
+        ));
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final preference = CanvasPerspectivePreference();
+      final angle = signal(Offset.zero);
+      addTearDown(preference.dispose);
+      addTearDown(angle.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: BottomSheetProvider(
+            child: Scaffold(
+              body: CanvasPerspectiveSetting(
+                preference: preference,
+                angle: angle,
+                onChanged: (value) => angle.value = value,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Static perspective'));
+      await tester.pumpAndSettle();
+      final pad = find.byKey(const ValueKey('canvas-perspective-pad'));
+      final drag = await tester.startGesture(tester.getCenter(pad));
+      var time = Duration.zero;
+      Future<void> move(double x, double y, {int ms = 50}) async {
+        time += Duration(milliseconds: ms);
+        await drag.moveBy(Offset(x, y), timeStamp: time);
+        await tester.pump();
+      }
+
+      await move(40, 0); // Acquire the pan gesture.
+      pulses.clear();
+      await move(40, 0);
+      final right = pulses.single;
+      await move(40, 0, ms: 5);
+      expect(pulses, hasLength(1));
+      await move(-40, 0);
+      final left = pulses.last;
+      expect(left.amplitude, lessThan(right.amplitude));
+      await move(0, -40);
+      final up = pulses.last;
+      await move(0, 48);
+      expect(pulses.last.sharpness, lessThan(up.sharpness));
+      await move(40, -40);
+      expect(
+        pulses.last.amplitude,
+        inExclusiveRange(up.amplitude, right.amplitude),
+      );
+      expect(
+        pulses.last.sharpness,
+        inExclusiveRange(right.sharpness, up.sharpness),
+      );
+      await drag.up();
+
+      pulses.clear();
+      await tester.tap(find.byTooltip('Reset'));
+      await tester.pumpAndSettle();
+      expect(find.text('0°'), findsNWidgets(2));
+      expect(pulses, isEmpty);
+      final edge = await tester.startGesture(tester.getCenter(pad));
+      await edge.moveBy(const Offset(40, 0));
+      await edge.moveBy(Offset(tester.getSize(pad).width, 0), timeStamp: time);
+      await tester.pump();
+      final atLimit = pulses.length;
+      expect(atLimit, greaterThan(0));
+      await edge.moveBy(
+        const Offset(80, 0),
+        timeStamp: time + const Duration(seconds: 1),
+      );
+      await edge.cancel();
+      await tester.pump(const Duration(seconds: 1));
+      expect(pulses, hasLength(atLimit));
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+    variant: TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.iOS,
+    }),
+  );
+
   test('older or incomplete perspective data preserves the saved canvas', () {
     for (final entry in [
       '',
@@ -100,10 +205,6 @@ void main() {
       addTearDown(
         tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
       );
-      final preferences = SharedPreferencesAsyncPlatform.instance;
-      SharedPreferencesAsyncPlatform.instance =
-          InMemorySharedPreferencesAsync.empty();
-      addTearDown(() => SharedPreferencesAsyncPlatform.instance = preferences);
       const directories = MethodChannel('com.deskbtm.muasic.query/directories');
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;

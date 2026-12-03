@@ -4,6 +4,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:musaic/config/indiebase_config.dart';
 import 'package:musaic/features/pro/pro_billing.dart';
 import 'package:musaic/services/indiebase_runtime.dart';
 
@@ -11,17 +12,17 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test(
-    'retries Paddle checkout for the same account until access is verified',
+    'uses the default Sandbox offer and retries checkout for the same account',
     () async {
       FlutterSecureStorage.setMockInitialValues({});
       final actionIds = <String>[];
       final opened = <Uri>[];
       var grantActive = false;
+      var storefrontEnvironment = 'sandbox';
       final runtime = IndiebaseRuntime.fromEnvironment(
-        baseUrl: 'https://musaic.example',
-        apiKey: 'test-project-key',
         httpClient: MockClient((request) async {
-          expect(request.headers['X-Indiebase-Key'], 'test-project-key');
+          expect(request.url.host, 'indiebase-musaic.deskbtm.workers.dev');
+          expect(request.headers['X-Indiebase-Key'], isNull);
           switch (request.url.path) {
             case '/v1/auth/login':
               return _json({
@@ -35,11 +36,11 @@ void main() {
             case '/v1/payments/storefront':
               return _json({
                 'provider': 'paddle',
-                'environment': 'sandbox',
+                'environment': storefrontEnvironment,
                 'clientToken': 'test_public',
                 'offers': [
                   {
-                    'key': 'annual',
+                    'key': 'pro.yearly',
                     'priceId': 'pri_example',
                     'entitlementKey': 'pro',
                   },
@@ -51,7 +52,7 @@ void main() {
             case '/v1/payments/checkouts':
               expect(request.headers['Authorization'], 'Bearer test-session');
               final body = jsonDecode(request.body) as Map<String, Object?>;
-              expect(body['offerKey'], 'annual');
+              expect(body['offerKey'], 'pro.yearly');
               actionIds.add(body['idempotencyKey']! as String);
               return _json({
                 'provider': 'paddle',
@@ -68,7 +69,7 @@ void main() {
       final billing = ProBilling(
         runtime: runtime,
         entitlementKey: 'pro',
-        paddleOfferKey: 'annual',
+        paddleOfferKey: proPaddleOfferKey,
         openCheckout: (uri) async {
           opened.add(uri);
           return opened.length > 1;
@@ -83,6 +84,13 @@ void main() {
         password: 'example-password',
         register: false,
       );
+      storefrontEnvironment = 'production';
+      await expectLater(billing.purchase(), throwsStateError);
+      expect(billing.offerAvailable, isFalse);
+      expect(actionIds, isEmpty);
+
+      storefrontEnvironment = 'sandbox';
+      await billing.loadOffer();
       await expectLater(billing.purchase(), throwsStateError);
       await billing.purchase();
 

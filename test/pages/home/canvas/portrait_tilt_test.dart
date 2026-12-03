@@ -397,7 +397,9 @@ void main() {
     tester,
   ) async {
     final events = StreamController<AccelerometerEvent>.broadcast();
+    final rotations = StreamController<GyroscopeEvent>.broadcast();
     addTearDown(events.close);
+    addTearDown(rotations.close);
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -406,19 +408,29 @@ void main() {
       MaterialApp(
         home: PortraitTilt(
           events: events.stream,
+          rotations: rotations.stream,
           child: const SizedBox.expand(),
         ),
       ),
     );
 
-    Future<void> sample(double degrees) async {
+    var time = DateTime(2026);
+    var previousAngle = 60 * math.pi / 180;
+    Future<void> sample(double degrees, {bool withGyro = false}) async {
       final angle = degrees * math.pi / 180;
+      time = time.add(const Duration(milliseconds: 32));
+      if (withGyro) {
+        rotations.add(
+          GyroscopeEvent((angle - previousAngle) / .032, 0, 0, time),
+        );
+      }
+      previousAngle = angle;
       events.add(
         AccelerometerEvent(
           0,
           9.81 * math.sin(angle),
           9.81 * math.cos(angle),
-          DateTime(2026),
+          time,
         ),
       );
       await tester.pump(const Duration(milliseconds: 32));
@@ -454,6 +466,26 @@ void main() {
       await sample(60);
     }
     expect(pitch(), 0);
+    double tremor(int frame) =>
+        .40 * math.sin(2 * math.pi * frame / 14) +
+        .10 * math.sin(2 * math.pi * frame / 5);
+    for (final grip in [60.0, 74.0]) {
+      // The hand keeps trembling while the user reaches the new pose.
+      for (var i = -60; i < 0; i++) {
+        await sample(grip + tremor(i), withGyro: true);
+      }
+      final held = pitch();
+      var largestWobble = 0.0;
+      for (var i = 0; i < 96; i++) {
+        await sample(grip + tremor(i), withGyro: true);
+        largestWobble = math.max(largestWobble, (pitch() - held).abs());
+      }
+      expect(largestWobble, lessThan(.0001), reason: 'held grip at $grip°');
+      for (var i = 1; i <= 40; i++) {
+        await sample(grip + i * .05, withGyro: true);
+      }
+      expect(pitch(), greaterThan(held + .006), reason: 'slow deliberate lean');
+    }
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

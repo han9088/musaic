@@ -101,6 +101,54 @@ abstract class AppLocalizations {
     Locale('zh'),
   ];
 
+  /// No description provided for @settingsLaboratory.
+  ///
+  /// In zh, this message translates to:
+  /// **'实验室'**
+  String get settingsLaboratory;
+
+  /// No description provided for @extensionEnable.
+  ///
+  /// In zh, this message translates to:
+  /// **'启用音乐源扩展'**
+  String get extensionEnable;
+
+  /// No description provided for @extensionEnableHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'安装后，可在「音乐源」里手动选择扩展。'**
+  String get extensionEnableHint;
+
+  /// No description provided for @extensionImport.
+  ///
+  /// In zh, this message translates to:
+  /// **'安装 .musaic 文件'**
+  String get extensionImport;
+
+  /// No description provided for @extensionInstalled.
+  ///
+  /// In zh, this message translates to:
+  /// **'已安装的扩展'**
+  String get extensionInstalled;
+
+  /// No description provided for @extensionSources.
+  ///
+  /// In zh, this message translates to:
+  /// **'扩展音乐源'**
+  String get extensionSources;
+
+  /// No description provided for @extensionImportFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'安装失败。请选择由可信构建器签名的 .musaic 文件。'**
+  String get extensionImportFailed;
+
+  /// No description provided for @extensionSettingsFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法读取或保存扩展设置，请重试。'**
+  String get extensionSettingsFailed;
+
   /// No description provided for @appTitle.
   ///
   /// In zh, this message translates to:
@@ -515,6 +563,24 @@ abstract class AppLocalizations {
   /// **'{price}/年'**
   String proAnnualPrice(String price);
 
+  /// No description provided for @proAnnualRenewal.
+  ///
+  /// In zh, this message translates to:
+  /// **'每年扣款，取消前自动续订。'**
+  String get proAnnualRenewal;
+
+  /// No description provided for @proPriceAtCheckoutNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'最终金额以 Paddle 结账页为准。'**
+  String get proPriceAtCheckoutNote;
+
+  /// No description provided for @proRetryPrice.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新获取价格'**
+  String get proRetryPrice;
+
   /// No description provided for @proSubscribe.
   ///
   /// In zh, this message translates to:
@@ -532,6 +598,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'使用邮箱登录'**
   String get proSignIn;
+
+  /// No description provided for @proLogIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'登录'**
+  String get proLogIn;
 
   /// No description provided for @proSignOut.
   ///
@@ -568,6 +640,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'密码'**
   String get proPassword;
+
+  /// No description provided for @proInvalidEmail.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入有效的邮箱地址。'**
+  String get proInvalidEmail;
+
+  /// No description provided for @proPasswordRequirements.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入 12 至 128 个字符。'**
+  String get proPasswordRequirements;
 
   /// No description provided for @proPriceAtCheckout.
   ///
@@ -802,6 +886,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'已请求验证邮件，请查看收件箱。'**
   String get proVerificationQueued;
+
+  /// No description provided for @proVerificationDeliveryFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'验证码发送失败，请重发。'**
+  String get proVerificationDeliveryFailed;
+
+  /// No description provided for @proLoading.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在加载 Pro'**
+  String get proLoading;
 
   /// No description provided for @proApplePaymentReceived.
   ///

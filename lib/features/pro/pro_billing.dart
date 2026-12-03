@@ -11,7 +11,9 @@ import 'package:signals_flutter/signals_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../config/indiebase_config.dart';
 import '../../services/indiebase_runtime.dart';
+import 'paddle_price_preview.dart';
 
 class ProBilling {
   ProBilling({
@@ -21,6 +23,7 @@ class ProBilling {
     this.paddleOfferKey = '',
     this._storage = const FlutterSecureStorage(),
     Future<bool> Function(Uri) openCheckout = _openCheckout,
+    this._previewPaddlePrice = previewPaddleAnnualPrice,
   }) : _launch = openCheckout {
     if (usesApple) {
       InAppPurchaseStoreKitPlatform.registerPlatform();
@@ -40,6 +43,9 @@ class ProBilling {
   final String paddleOfferKey;
   final FlutterSecureStorage _storage;
   final Future<bool> Function(Uri) _launch;
+  final Future<String?> Function(Uri, PaymentStorefront, PaymentOffer)
+  _previewPaddlePrice;
+  String? _paddlePriceId;
   final _busy = signal(false);
   StreamSubscription<List<PurchaseDetails>>? _appleUpdates;
   bool _disposed = false;
@@ -56,6 +62,8 @@ class ProBilling {
 
   bool get usesApple => appleProductId.isNotEmpty;
   bool get usesPaddle => paddleOfferKey.isNotEmpty;
+  bool get _requiresSandbox =>
+      runtime.projectEndpoint == indiebaseSandboxBaseUrl;
   ReadonlySignal<bool> get busy => _busy;
 
   Iterable<Membership> get memberships {
@@ -159,7 +167,7 @@ class ProBilling {
     }
   }
 
-  Future<void> signIn({
+  Future<EmailVerificationDelivery?> signIn({
     required String email,
     required String password,
     required bool register,
@@ -179,6 +187,7 @@ class ProBilling {
       _resetAccount();
       rethrow;
     }
+    return result.emailVerification;
   }
 
   Future<void> _saveSession(AppUser account, String token) async {
@@ -257,13 +266,37 @@ class ProBilling {
           : null;
       offerAvailable = localizedPrice != null;
     } else if (usesPaddle) {
-      final storefront = await runtime.client.payments.storefront();
-      offerAvailable = storefront.offers.any(
-        (offer) =>
-            offer.key == paddleOfferKey &&
-            offer.entitlementKey == entitlementKey,
-      );
+      final available = await _loadPaddleOffer();
+      if (available != null) {
+        localizedPrice = await _previewPaddlePrice(
+          Uri.parse(runtime.projectEndpoint),
+          available.storefront,
+          available.offer,
+        );
+      }
     }
+  }
+
+  Future<({PaymentStorefront storefront, PaymentOffer offer})?>
+  _loadPaddleOffer() async {
+    final storefront = await runtime.client.payments.storefront().timeout(
+      _requestTimeout,
+    );
+    final offer = _requiresSandbox && storefront.environment != 'sandbox'
+        ? null
+        : storefront.offers
+              .where(
+                (offer) =>
+                    offer.key == paddleOfferKey &&
+                    offer.entitlementKey == entitlementKey,
+              )
+              .firstOrNull;
+    offerAvailable = offer != null;
+    if (offer == null || _paddlePriceId != offer.priceId) {
+      localizedPrice = null;
+      _paddlePriceId = offer?.priceId;
+    }
+    return offer == null ? null : (storefront: storefront, offer: offer);
   }
 
   Future<void> refresh({bool restoreApple = false}) async {
@@ -391,6 +424,11 @@ class ProBilling {
 
     await _refreshMemberships(account.id);
     if (hasPaidAccess || user == null) return;
+    if (_requiresSandbox) {
+      if (await _loadPaddleOffer() == null) {
+        throw StateError('Sandbox offer is unavailable');
+      }
+    }
 
     final key = _checkoutKey(account.id);
     var actionId = await _storage.read(key: key);

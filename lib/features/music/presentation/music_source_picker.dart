@@ -7,6 +7,7 @@ import 'package:signals_flutter/signals_flutter.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
 import '../../../services/music/directory_music_library.dart';
+import '../../../services/extensions/extension_library.dart';
 import '../../../services/music/music_models.dart';
 import '../../../services/music/music_source_controller.dart';
 import '../../../ui/dialogs/app_notification.dart';
@@ -56,6 +57,11 @@ class _MusicSourcePickerState extends State<MusicSourcePicker> {
 
   void _watchProblems() {
     final source = sources;
+    if (ExtensionLibrary.supported) {
+      // The optional registry can be retried from Laboratory. Built-in sources
+      // must remain available if preference storage is unavailable.
+      source.extensions.restore().ignore();
+    }
     MusicSourceProblem? previous;
     _stopProblemListener = effect(() {
       final folderFailed =
@@ -85,6 +91,42 @@ class _MusicSourcePickerState extends State<MusicSourcePicker> {
   Future<void> _select(Future<void> Function() selection) =>
       widget.onSourceSelection?.call(selection) ?? selection();
 
+  Future<void> _selectExtension(ExtensionLibrary library, String? id) async {
+    try {
+      await library.select(id);
+    } catch (_) {
+      if (mounted) {
+        showAppNotification(
+          context,
+          type: AppNotificationType.error,
+          message: AppLocalizations.of(context).extensionSettingsFailed,
+        );
+      }
+    }
+  }
+
+  Future<void> _selectBuiltIn(
+    bool Function() active,
+    Future<void> Function() change,
+  ) async {
+    final library = ExtensionLibrary.supported ? sources.extensions : null;
+    if (library != null) {
+      // A tap can arrive while a saved extension selection is being restored.
+      try {
+        await library.restore();
+      } catch (_) {
+        // Built-in sources also work when the optional registry is unavailable.
+      }
+      if (!mounted) return;
+    }
+    if (library == null || library.selectedId.peek() == null) {
+      await change();
+      return;
+    }
+    if (!active()) await change();
+    if (active()) await _selectExtension(library, null);
+  }
+
   String _localMusicSummary(AppLocalizations l10n, List<ProviderAlbum> albums) {
     final singles = albums.where((album) => album.trackCount == 1).length;
     final albumCount = l10n.musicSourceAlbumCount(albums.length - singles);
@@ -96,6 +138,7 @@ class _MusicSourcePickerState extends State<MusicSourcePicker> {
   Widget build(BuildContext context) => SignalBuilder(
     builder: (context) {
       Widget buildPicker(bool switching) {
+        final sources = widget.sources;
         final l10n = AppLocalizations.of(context);
         final albums = sources.catalog.value;
         final busy = sources.busy.value;
@@ -107,8 +150,14 @@ class _MusicSourcePickerState extends State<MusicSourcePicker> {
             !kIsWeb &&
             (sources.directories != null ||
                 (!windows && sources.systemLibraryEnabled));
-        final audiusSelected = sources.audiusSelected;
-        final localSelected = sources.localSelected.value;
+        final extensions = ExtensionLibrary.supported
+            ? sources.extensions
+            : null;
+        final selectedExtension = extensions?.selectedId.value;
+        final audiusSelected =
+            selectedExtension == null && sources.audiusSelected;
+        final localSelected =
+            selectedExtension == null && sources.localSelected.value;
         final localAlbums = localSelected ? albums : null;
         final localHint = sources.systemLibraryEnabled
             ? l10n.musicSourceLocalHint
@@ -116,7 +165,7 @@ class _MusicSourcePickerState extends State<MusicSourcePicker> {
         final library = showLocal && localSelected ? sources.directories : null;
         final folderState = library?.state.value;
         final scanningFolders = folderState == DirectoryScanState.scanning;
-        final demoSelected = albums == null;
+        final demoSelected = selectedExtension == null && albums == null;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -170,9 +219,12 @@ class _MusicSourcePickerState extends State<MusicSourcePicker> {
                   : null,
               onTap: selectionBlocked || audiusSelected
                   ? null
-                  : () => sources.selectAudius(
-                      prepareArtwork: widget.prepareAudiusArtwork,
-                      transition: _select,
+                  : () => _selectBuiltIn(
+                      () => sources.audiusSelected,
+                      () => sources.selectAudius(
+                        prepareArtwork: widget.prepareAudiusArtwork,
+                        transition: _select,
+                      ),
                     ),
             ),
             if (showLocal) ...[
@@ -205,7 +257,10 @@ class _MusicSourcePickerState extends State<MusicSourcePicker> {
                     : null,
                 onTap: selectionBlocked
                     ? null
-                    : () => _select(sources.selectLocal),
+                    : () => _selectBuiltIn(
+                        () => sources.localSelected.value,
+                        () => _select(sources.selectLocal),
+                      ),
               ),
               if (localSelected) ...[
                 Padding(
@@ -280,6 +335,24 @@ class _MusicSourcePickerState extends State<MusicSourcePicker> {
                     ),
               ],
             ],
+            if (extensions != null &&
+                extensions.enabled.value &&
+                extensions.installed.value.isNotEmpty) ...[
+              SettingsSectionHeading(l10n.extensionSources),
+              for (final entry in extensions.installed.value)
+                ListTile(
+                  key: ValueKey('music-source-extension-${entry.id}'),
+                  leading: const Icon(PhosphorIcons.puzzlePiece),
+                  title: AppSelectionTitle(
+                    selected: entry.id == selectedExtension,
+                    child: Text(entry.name),
+                  ),
+                  selected: entry.id == selectedExtension,
+                  onTap: selectionBlocked || entry.id == selectedExtension
+                      ? null
+                      : () => _selectExtension(extensions, entry.id),
+                ),
+            ],
             SettingsSectionHeading(l10n.musicSourceDemoGroup),
             ListTile(
               key: const ValueKey('music-source-mock'),
@@ -291,7 +364,10 @@ class _MusicSourcePickerState extends State<MusicSourcePicker> {
               ),
               onTap: selectionBlocked
                   ? null
-                  : () => _select(sources.selectMock),
+                  : () => _selectBuiltIn(
+                      () => sources.catalog.value == null,
+                      () => _select(sources.selectMock),
+                    ),
             ),
           ],
         );

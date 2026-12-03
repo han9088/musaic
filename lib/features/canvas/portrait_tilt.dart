@@ -16,6 +16,8 @@ import 'canvas_perspective_shadow.dart';
 class PortraitTiltMotion {
   static const maxAngle = 12 * math.pi / 180;
   static const _steadyAngle = .24 * math.pi / 180;
+  static const _holdRadius = .65 * math.pi / 180;
+  static const _settledAngle = .10 * math.pi / 180;
   static const _calibrationTolerance = 2 * math.pi / 180;
   Offset? _candidate;
   int _stableSamples = 0;
@@ -26,6 +28,8 @@ class PortraitTiltMotion {
   Offset? _previousTilt;
   DateTime? _lastSampleTime;
   Offset _steady = Offset.zero;
+  Offset _meanTilt = Offset.zero;
+  Offset? _heldPose = Offset.zero;
 
   bool get hasReference => _neutral != null;
 
@@ -63,8 +67,33 @@ class PortraitTiltMotion {
     _smoothedTarget = Offset.lerp(_smoothedTarget + step, tilt, weight)!;
     _filtered = Offset.lerp(_filtered + step, _smoothedTarget, weight)!;
 
-    // Stabilize the hand angle before mapping it to the canvas. A large tilt
-    // can still reverse without crossing a dead band at the projection limit.
+    _stabilizeHand();
+    final target = _steady * .626;
+    final normalizedAngle = target.distance / maxAngle;
+    return target / math.sqrt(1 + normalizedAngle * normalizedAngle);
+  }
+
+  void _stabilizeHand() {
+    final trend = _filtered - _meanTilt;
+    _meanTilt += trend * .14;
+
+    // Measure tremor around the physical grip. The displayed angle trails it
+    // slightly during motion, so using that angle as the center is asymmetric.
+    final held = _heldPose;
+    if (held != null &&
+        (_smoothedTarget - held).distanceSquared <= _holdRadius * _holdRadius) {
+      if (_steady != Offset.zero &&
+          _meanTilt.distanceSquared <= _settledAngle * _settledAngle &&
+          _filtered.distanceSquared <= _steadyAngle * _steadyAngle) {
+        _steady = Offset.zero;
+        _heldPose = Offset.zero;
+      }
+      return;
+    }
+    _heldPose = trend.distanceSquared <= _settledAngle * _settledAngle
+        ? _meanTilt
+        : null;
+
     final delta = _filtered - _steady;
     final distance = delta.distance;
     if (_filtered.distance <= _steadyAngle) {
@@ -72,9 +101,6 @@ class PortraitTiltMotion {
     } else if (distance > _steadyAngle + .0003) {
       _steady = _filtered - delta * (_steadyAngle / distance);
     }
-    final target = _steady * .626;
-    final normalizedAngle = target.distance / maxAngle;
-    return target / math.sqrt(1 + normalizedAngle * normalizedAngle);
   }
 
   Offset _rotationStep(DateTime? time, GyroscopeEvent? rotation) {
@@ -146,6 +172,8 @@ class PortraitTiltMotion {
   void _resetTracking() {
     _lastSampleTime = null;
     _steady = Offset.zero;
+    _meanTilt = Offset.zero;
+    _heldPose = Offset.zero;
     _previousTilt = null;
     _smoothedTarget = Offset.zero;
     _filtered = Offset.zero;

@@ -11,6 +11,7 @@ import '../../ui/theme/app_colors.dart';
 import '../../ui/theme/app_theme.dart';
 import '../../ui/widgets/app_selection_dot.dart';
 import '../../ui/widgets/settings_section_heading.dart';
+import 'perspective_drag_haptics.dart';
 import 'portrait_tilt.dart';
 
 class CanvasPerspectiveSetting extends StatelessWidget {
@@ -119,6 +120,25 @@ class _PerspectiveEditor extends StatefulWidget {
 
 class _PerspectiveEditorState extends State<_PerspectiveEditor> {
   late Offset _angle = widget.initial;
+  final _haptics = PerspectiveDragHaptics(
+    gridSpacing: _SurfaceGridPainter._spacing,
+  );
+
+  void _drag(DragUpdateDetails event, Size size) {
+    if (size.isEmpty) return;
+    const angleRange = 2 * PortraitTilt.maxBaseAngle;
+    final previous = _angle;
+    _setAngle(
+      previous +
+          Offset(-event.delta.dy / size.height, event.delta.dx / size.width) *
+              angleRange,
+    );
+    final applied = _angle - previous;
+    _haptics.move(
+      Offset(applied.dy * size.width, -applied.dx * size.height) / angleRange,
+      event.sourceTimeStamp,
+    );
+  }
 
   void _setAngle(Offset value) {
     final next = PortraitTilt.limitBaseAngle(value);
@@ -167,17 +187,8 @@ class _PerspectiveEditorState extends State<_PerspectiveEditor> {
         return GestureDetector(
           key: const ValueKey('canvas-perspective-pad'),
           behavior: HitTestBehavior.opaque,
-          onPanUpdate: (event) {
-            if (size.isEmpty) return;
-            _setAngle(
-              _angle +
-                  Offset(
-                        -event.delta.dy / size.height,
-                        event.delta.dx / size.width,
-                      ) *
-                      (2 * PortraitTilt.maxBaseAngle),
-            );
-          },
+          onPanStart: (_) => _haptics.beginDrag(),
+          onPanUpdate: (event) => _drag(event, size),
           child: Stack(
             fit: StackFit.expand,
             children: [

@@ -1,12 +1,18 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/services.dart';
 import 'package:indiebase/indiebase.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:signals_flutter/signals_flutter.dart';
 
 import '../../l10n/generated/app_localizations.dart';
+import '../../ui/dialogs/app_alert_dialog.dart';
 import '../../ui/dialogs/app_notification.dart';
+import '../../ui/theme/app_colors.dart';
+import '../../ui/theme/app_radius.dart';
+import '../../ui/thinking_orbs/thinking_orb.dart';
 import 'pro_billing.dart';
 import 'pro_membership_tile.dart';
 
@@ -36,6 +42,8 @@ class ProSettings extends StatefulWidget {
 
 class _ProSettingsState extends State<ProSettings> {
   ProBilling? _billing;
+  bool _accountDialogOpen = false;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -71,12 +79,17 @@ class _ProSettingsState extends State<ProSettings> {
       final message = switch (error) {
         IndiebaseError(code: 'invalid_credentials') =>
           l10n.proInvalidCredentials,
+        IndiebaseError(code: 'invalid_email') => l10n.proInvalidEmail,
+        IndiebaseError(code: 'invalid_password') =>
+          l10n.proPasswordRequirements,
         IndiebaseError(code: 'email_conflict') =>
           l10n.proEmailAlreadyRegistered,
         IndiebaseError(code: 'invalid_verification_code') =>
           l10n.proInvalidVerificationCode,
         IndiebaseError(code: 'verification_throttled') =>
           l10n.proResendThrottled,
+        IndiebaseError(code: 'email_unavailable') =>
+          l10n.proVerificationDeliveryFailed,
         IndiebaseError(code: 'trial_unavailable') => l10n.proTrialUnavailable,
         IndiebaseError(
           code: 'invalid_license_key' || 'license_key_unavailable',
@@ -94,52 +107,64 @@ class _ProSettingsState extends State<ProSettings> {
     }
   }
 
-  Future<void> _enterAccount(ProBilling billing, {bool verify = false}) async {
-    final form = await showDialog<_ProAccountInput>(
-      context: context,
-      builder: (_) => _ProAccountDialog(
-        mode: verify ? _ProForm.verification : _ProForm.account,
-      ),
-    );
-    if (form == null || !mounted) return;
-    await _run(billing, () async {
-      if (verify) {
-        await billing.verifyEmail(form.value);
-      } else {
-        await billing.signIn(
-          email: form.value,
-          password: form.password,
-          register: form.register,
-        );
-      }
-      await billing.refresh();
-      if (!billing.offerAvailable) await billing.loadOffer();
-    });
+  Future<void> _enterAccount(ProBilling billing) async {
+    setState(() => _accountDialogOpen = true);
+    try {
+      await showAppDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        waitForDismissal: true,
+        builder: (_) => _ProAccountDialog(
+          billing: billing,
+          run: (action) => _run(billing, action),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _accountDialogOpen = false);
+    }
   }
 
   Future<void> _redeem(ProBilling billing) async {
-    final form = await showDialog<_ProAccountInput>(
+    final code = await showAppDialog<String>(
       context: context,
-      builder: (_) => const _ProAccountDialog(mode: _ProForm.redemption),
+      builder: (dialog) {
+        final l10n = AppLocalizations.of(dialog);
+        final label = l10n.proRedeemCode;
+        var input = '';
+        return StatefulBuilder(
+          builder: (context, setState) => AppAlertDialog(
+            title: Text(label),
+            scrollable: true,
+            content: TextField(
+              autofocus: true,
+              style: _dialogInputStyle,
+              cursorColor: AppColors.dialogForeground,
+              decoration: _dialogInputDecoration(l10n.proRedemptionCode),
+              onChanged: (value) => setState(() => input = value.trim()),
+              onSubmitted: (_) {
+                if (input.isNotEmpty) Navigator.of(dialog).pop(input);
+              },
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialog).pop(),
+                child: Text(MaterialLocalizations.of(dialog).cancelButtonLabel),
+              ),
+              FilledButton(
+                style: _dialogActionStyle,
+                onPressed: input.isEmpty
+                    ? null
+                    : () => Navigator.of(dialog).pop(input),
+                child: Text(label),
+              ),
+            ],
+          ),
+        );
+      },
     );
-    if (form == null || !mounted) return;
-    await _run(billing, () => billing.redeem(form.value));
+    if (code == null || !mounted) return;
+    await _run(billing, () => billing.redeem(code));
   }
-
-  Future<void> _resend(ProBilling billing) => _run(billing, () async {
-    final queued = await billing.resendVerificationEmail();
-    if (billing.user?.emailVerified == true) {
-      await billing.refresh();
-      return;
-    }
-    if (!mounted) return;
-    final l10n = AppLocalizations.of(context);
-    showAppNotification(
-      context,
-      message: queued ? l10n.proVerificationQueued : l10n.proActionFailed,
-      type: queued ? AppNotificationType.info : AppNotificationType.error,
-    );
-  });
 
   String _trialDuration(AppLocalizations l10n, int minutes) {
     if (minutes % 1440 == 0) return l10n.proTrialDays(minutes ~/ 1440);
@@ -188,17 +213,52 @@ class _ProSettingsState extends State<ProSettings> {
         final signedIn = user?.emailVerified == true;
         final price = billing.localizedPrice;
         final trial = billing.availableTrial;
-        final subtitle = billing.hasPaidAccess
-            ? l10n.proActive
-            : price != null
-            ? l10n.proAnnualPrice(price)
-            : billing.usesPaddle && billing.offerAvailable
+        final priceFallback = billing.usesPaddle && billing.offerAvailable
             ? l10n.proPriceAtCheckout
             : l10n.proPriceUnavailable;
         return Column(
           children: [
-            ListTile(title: Text(l10n.proAnnualPlan), subtitle: Text(subtitle)),
-            if (busy) const LinearProgressIndicator(),
+            ListTile(
+              title: Text(l10n.proAnnualPlan),
+              subtitle: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (price != null) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      l10n.proAnnualPrice(price),
+                      style: Theme.of(context).textTheme.headlineSmall
+                          ?.copyWith(
+                            color: AppColors.dialogForeground,
+                            fontWeight: FontWeight.w600,
+                          ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(l10n.proAnnualRenewal),
+                    if (billing.usesPaddle) Text(l10n.proPriceAtCheckoutNote),
+                  ] else if (!busy)
+                    Text(priceFallback),
+                  if (billing.hasPaidAccess) Text(l10n.proActive),
+                ],
+              ),
+              trailing: busy && !_accountDialogOpen
+                  ? ThinkingOrb(
+                      size: ThinkingOrbSize.inline,
+                      theme: ThinkingOrbTheme.dark,
+                      semanticLabel: l10n.proLoading,
+                    )
+                  : !busy &&
+                        price == null &&
+                        (billing.usesApple || billing.usesPaddle)
+                  ? IconButton(
+                      tooltip: l10n.proRetryPrice,
+                      icon: const Icon(PhosphorIcons.arrowClockwise),
+                      color: AppColors.dialogForeground,
+                      onPressed: () => _run(billing, billing.loadOffer),
+                    )
+                  : null,
+            ),
             if (user == null)
               TextButton(
                 onPressed: busy ? null : () => _enterAccount(billing),
@@ -212,18 +272,11 @@ class _ProSettingsState extends State<ProSettings> {
                   child: Text(l10n.proSignOut),
                 ),
               ),
-              if (!signedIn) ...[
+              if (!signedIn)
                 TextButton(
-                  onPressed: busy
-                      ? null
-                      : () => _enterAccount(billing, verify: true),
+                  onPressed: busy ? null : () => _enterAccount(billing),
                   child: Text(l10n.proVerifyEmail),
                 ),
-                TextButton(
-                  onPressed: busy ? null : () => _resend(billing),
-                  child: Text(l10n.proResendVerification),
-                ),
-              ],
               if (signedIn)
                 for (final membership in billing.memberships)
                   ProMembershipTile(
@@ -286,92 +339,268 @@ class _ProSettingsState extends State<ProSettings> {
   }
 }
 
-enum _ProForm { account, verification, redemption }
+const _dialogInputStyle = TextStyle(color: AppColors.dialogForeground);
 
-typedef _ProAccountInput = ({String value, String password, bool register});
+final _dialogActionStyle = FilledButton.styleFrom(
+  backgroundColor: AppColors.settingsAccent,
+  foregroundColor: AppColors.dialogForeground,
+  disabledBackgroundColor: Colors.white12,
+  disabledForegroundColor: Colors.white54,
+);
+
+final _dialogLinkStyle = TextButton.styleFrom(
+  foregroundColor: AppColors.dialogForeground,
+  disabledForegroundColor: Colors.white54,
+);
+
+InputDecoration _dialogInputDecoration(String label, {String? helperText}) =>
+    InputDecoration(
+      labelText: label,
+      labelStyle: const TextStyle(color: Colors.white70),
+      helperText: helperText,
+      helperStyle: const TextStyle(color: Colors.white70),
+      filled: true,
+      fillColor: Colors.white10,
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(AppRadius.medium),
+        borderSide: BorderSide.none,
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(AppRadius.medium),
+        borderSide: const BorderSide(color: Colors.white70),
+      ),
+    );
 
 class _ProAccountDialog extends StatefulWidget {
-  const _ProAccountDialog({required this.mode});
+  const _ProAccountDialog({required this.billing, required this.run});
 
-  final _ProForm mode;
+  final ProBilling billing;
+  final Future<void> Function(Future<void> Function()) run;
 
   @override
   State<_ProAccountDialog> createState() => _ProAccountDialogState();
 }
 
 class _ProAccountDialogState extends State<_ProAccountDialog> {
-  final _value = TextEditingController();
+  final _email = TextEditingController();
   final _password = TextEditingController();
+  final _code = TextEditingController();
+  final _passwordFocus = FocusNode();
+  bool _register = false;
+  late bool _verifying = widget.billing.user != null;
+  bool? _emailRequested;
 
   @override
   void dispose() {
-    _value.dispose();
+    _email.dispose();
     _password.dispose();
+    _code.dispose();
+    _passwordFocus.dispose();
     super.dispose();
   }
 
-  void _submit({bool register = false}) {
-    Navigator.of(context).pop((
-      value: _value.text.trim(),
+  bool get _canSubmit {
+    if (_verifying) return _code.text.trim().isNotEmpty;
+    return _email.text.trim().isNotEmpty &&
+        _password.text.isNotEmpty &&
+        (!_register || _password.text.length >= 12);
+  }
+
+  void _submit() {
+    if (!_canSubmit || widget.billing.busy.value) return;
+    unawaited(widget.run(_verifying ? _verify : _authenticate));
+  }
+
+  Future<void> _authenticate() async {
+    final delivery = await widget.billing.signIn(
+      email: _email.text.trim(),
       password: _password.text,
-      register: register,
-    ));
+      register: _register,
+    );
+    if (!mounted) return;
+    TextInput.finishAutofillContext();
+    _password.clear();
+    if (widget.billing.user?.emailVerified == true) {
+      await _finish();
+      return;
+    }
+    setState(() => _verifying = true);
+    if (_register || delivery != null) {
+      _showEmailStatus(
+        delivery?.status == 'queued' || delivery?.status == 'sent',
+      );
+    } else {
+      await _sendEmail();
+    }
+  }
+
+  Future<void> _verify() async {
+    await widget.billing.verifyEmail(_code.text.trim());
+    await _finish();
+  }
+
+  Future<void> _sendEmail() async {
+    final requested = await widget.billing.resendVerificationEmail();
+    if (widget.billing.user?.emailVerified == true) {
+      await _finish();
+    } else {
+      _showEmailStatus(requested);
+    }
+  }
+
+  void _showEmailStatus(bool requested) {
+    if (mounted) setState(() => _emailRequested = requested);
+  }
+
+  Future<void> _finish() async {
+    try {
+      await widget.billing.refresh();
+      if (!widget.billing.offerAvailable) await widget.billing.loadOffer();
+    } finally {
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.of(context).pop();
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final credentials = widget.mode == _ProForm.account;
-    final (action, label, inputType) = switch (widget.mode) {
-      _ProForm.account => (
-        l10n.proSignIn,
-        l10n.proEmail,
-        TextInputType.emailAddress,
-      ),
-      _ProForm.verification => (
-        l10n.proVerifyEmail,
-        l10n.proEmailCode,
-        TextInputType.number,
-      ),
-      _ProForm.redemption => (
-        l10n.proRedeemCode,
-        l10n.proRedemptionCode,
-        TextInputType.text,
-      ),
-    };
-    final valid =
-        _value.text.trim().isNotEmpty &&
-        (!credentials || _password.text.isNotEmpty);
-    return AlertDialog(
-      title: Text(action),
-      scrollable: true,
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TextField(
-            controller: _value,
-            autofocus: true,
-            decoration: InputDecoration(labelText: label),
-            keyboardType: inputType,
-            onChanged: (_) => setState(() {}),
+    final action = _verifying
+        ? l10n.proVerifyEmail
+        : _register
+        ? l10n.proCreateAccount
+        : l10n.proLogIn;
+    return SignalBuilder(
+      builder: (context) {
+        final busy = widget.billing.busy.value;
+        final emailStatus = switch (_emailRequested) {
+          true => l10n.proVerificationQueued,
+          false => l10n.proVerificationDeliveryFailed,
+          null => null,
+        };
+        return PopScope(
+          canPop: !busy,
+          child: AppAlertDialog(
+            title: Text(action),
+            scrollable: true,
+            content: _verifying
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(widget.billing.user?.email ?? _email.text.trim()),
+                      if (emailStatus != null) ...[
+                        const SizedBox(height: 4),
+                        Semantics(liveRegion: true, child: Text(emailStatus)),
+                      ],
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _code,
+                        enabled: !busy,
+                        style: _dialogInputStyle,
+                        cursorColor: AppColors.dialogForeground,
+                        decoration: _dialogInputDecoration(l10n.proEmailCode),
+                        autofillHints: const [AutofillHints.oneTimeCode],
+                        textCapitalization: TextCapitalization.characters,
+                        textInputAction: TextInputAction.done,
+                        autocorrect: false,
+                        onChanged: (_) => setState(() {}),
+                        onSubmitted: (_) => _submit(),
+                      ),
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: TextButton(
+                          style: _dialogLinkStyle,
+                          onPressed: busy ? null : () => widget.run(_sendEmail),
+                          child: Text(l10n.proResendVerification),
+                        ),
+                      ),
+                    ],
+                  )
+                : AutofillGroup(
+                    onDisposeAction: AutofillContextAction.cancel,
+                    child: Column(
+                      children: [
+                        TextField(
+                          controller: _email,
+                          enabled: !busy,
+                          style: _dialogInputStyle,
+                          cursorColor: AppColors.dialogForeground,
+                          decoration: _dialogInputDecoration(l10n.proEmail),
+                          keyboardType: TextInputType.emailAddress,
+                          textInputAction: TextInputAction.next,
+                          autofillHints: const [AutofillHints.email],
+                          autocorrect: false,
+                          onChanged: (_) => setState(() {}),
+                          onSubmitted: (_) => _passwordFocus.requestFocus(),
+                        ),
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: _password,
+                          focusNode: _passwordFocus,
+                          enabled: !busy,
+                          style: _dialogInputStyle,
+                          cursorColor: AppColors.dialogForeground,
+                          decoration: _dialogInputDecoration(
+                            l10n.proPassword,
+                            helperText: _register
+                                ? l10n.proPasswordRequirements
+                                : null,
+                          ),
+                          autofillHints: [
+                            _register
+                                ? AutofillHints.newPassword
+                                : AutofillHints.password,
+                          ],
+                          textInputAction: TextInputAction.done,
+                          obscureText: true,
+                          onChanged: (_) => setState(() {}),
+                          onSubmitted: (_) => _submit(),
+                        ),
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: TextButton(
+                            style: _dialogLinkStyle,
+                            onPressed: busy
+                                ? null
+                                : () => setState(() => _register = !_register),
+                            child: Text(
+                              _register ? l10n.proLogIn : l10n.proCreateAccount,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+            actions: [
+              TextButton(
+                onPressed: busy ? null : () => Navigator.of(context).pop(),
+                child: Text(
+                  MaterialLocalizations.of(context).cancelButtonLabel,
+                ),
+              ),
+              FilledButton(
+                style: _dialogActionStyle,
+                onPressed: !busy && _canSubmit ? _submit : null,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (busy) ...[
+                      ThinkingOrb(
+                        size: ThinkingOrbSize.inline,
+                        theme: ThinkingOrbTheme.dark,
+                        semanticLabel: l10n.proLoading,
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+                    Flexible(child: Text(action)),
+                  ],
+                ),
+              ),
+            ],
           ),
-          if (credentials)
-            TextField(
-              controller: _password,
-              decoration: InputDecoration(labelText: l10n.proPassword),
-              obscureText: true,
-              onChanged: (_) => setState(() {}),
-            ),
-        ],
-      ),
-      actions: [
-        if (credentials)
-          TextButton(
-            onPressed: valid ? () => _submit(register: true) : null,
-            child: Text(l10n.proCreateAccount),
-          ),
-        FilledButton(onPressed: valid ? _submit : null, child: Text(action)),
-      ],
+        );
+      },
     );
   }
 }
