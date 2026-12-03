@@ -19,10 +19,12 @@ class PlaybackGestureIntro extends StatelessWidget {
     required this.sheetDetent,
     required this.buildSheet,
     this.lockInput = false,
+    this.sheetCaption,
   });
 
   final bool enabled;
   final bool lockInput;
+  final String? sheetCaption;
   final BottomSheetDetentFraction sheetDetent;
   final Widget Function() buildSheet;
   final Widget Function(BuildContext, Animation<PlaybackPullPreview>? preview)
@@ -46,6 +48,7 @@ class PlaybackGestureIntro extends StatelessWidget {
             AppLocalizations.of(context),
             intro,
             hasSheetHost ? sheetDetent : null,
+            sheetCaption,
           ),
         ),
       ),
@@ -99,7 +102,7 @@ class PlaybackGestureIntro extends StatelessWidget {
 }
 
 class _PullTimeline extends Animatable<PlaybackPullPreview> {
-  _PullTimeline(this.l10n, this.intro, this.detent);
+  _PullTimeline(this.l10n, this.intro, this.detent, this.sheetCaption);
 
   static const playback = Duration(milliseconds: 3600);
   static const _expand = Duration(milliseconds: 520);
@@ -142,6 +145,7 @@ class _PullTimeline extends Animatable<PlaybackPullPreview> {
   final AppLocalizations l10n;
   final GestureGuideAnimation intro;
   final BottomSheetDetentFraction? detent;
+  final String? sheetCaption;
 
   Widget _decorateTarget(Widget target) => GestureGuideSpotlight(
     opacity: intro.opacity,
@@ -154,7 +158,7 @@ class _PullTimeline extends Animatable<PlaybackPullPreview> {
       animation: intro.gesture,
       builder: (_, _) {
         final caption = detent != null && intro.gesture.value >= _expandStart
-            ? l10n.usageGuideSwipeUpForSettings
+            ? sheetCaption ?? l10n.usageGuideSwipeUpForSettings
             : l10n.usageGuidePlaybackControls;
         return AnimatedSwitcher(
           duration: const Duration(milliseconds: 200),

@@ -36,6 +36,7 @@ class AlbumCoverFlow extends StatefulWidget {
     this.initialTilt = 0,
     this.onMotionChanged,
     this.wrapArtwork,
+    this.allowPhotoCapture = true,
     this.retainedLandscapeViewport,
   });
 
@@ -44,6 +45,7 @@ class AlbumCoverFlow extends StatefulWidget {
   final double movementRate;
   final double initialTilt;
   final void Function(double position, double tilt)? onMotionChanged;
+  final bool allowPhotoCapture;
   final Size? retainedLandscapeViewport;
   final Widget Function(Widget artwork)? wrapArtwork;
 
@@ -318,6 +320,7 @@ class _AlbumCoverFlowState extends State<AlbumCoverFlow>
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: CoverFlowCameraIntro(
+        allowPhotoCapture: widget.allowPhotoCapture,
         wrapArtwork: widget.wrapArtwork,
         builder: (toggleCamera, decorateTitle) => SafeArea(
           child: LayoutBuilder(

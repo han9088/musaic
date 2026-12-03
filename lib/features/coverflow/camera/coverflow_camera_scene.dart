@@ -19,7 +19,13 @@ import 'coverflow_photo_viewer.dart';
 
 /// Owns the camera background and saving the composed scene; the builder owns UI.
 class CoverFlowCameraScene extends StatefulWidget {
-  const CoverFlowCameraScene({super.key, required this.builder});
+  const CoverFlowCameraScene({
+    super.key,
+    required this.builder,
+    this.allowPhotoCapture = true,
+  });
+
+  final bool allowPhotoCapture;
 
   final Widget Function(VoidCallback? toggleCamera) builder;
 
@@ -344,7 +350,7 @@ class _CoverFlowCameraSceneState extends State<CoverFlowCameraScene>
           ),
         GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: camera == null ? null : _capture,
+          onTap: camera != null && widget.allowPhotoCapture ? _capture : null,
           child: RepaintBoundary(
             key: _overlayKey,
             child: widget.builder(

@@ -23,6 +23,55 @@
 		A11500030000000000000001 /* MusaicVinyl.icon in Resources */ = {isa = PBXBuildFile; fileRef = A11500030000000000000002 /* MusaicVinyl.icon */; };
 		A11500050000000000000001 /* MusaicVinylWhite.icon in Resources */ = {isa = PBXBuildFile; fileRef = A11500050000000000000002 /* MusaicVinylWhite.icon */; };
 		A11600010000000000000001 /* MuasicMosaiclXerox.icon in Resources */ = {isa = PBXBuildFile; fileRef = A11600010000000000000002 /* MuasicMosaiclXerox.icon */; };
+		C7C5D9128DC778F126FEE9E7 /* Clip AppDelegate.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = 7475577C6C166A8C9455AA87 /* AppDelegate.swift */;
+		};
+		CDC7121BA185078BBBAD4DA1 /* Clip SceneDelegate.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = 7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */;
+		};
+		7F09F7CA6EA9D18B15DD3978 /* Clip Main.storyboard in Resources */ = {
+			isa = PBXBuildFile;
+			fileRef = 97C146FA1CF9000F007C117D /* Main.storyboard */;
+		};
+		38D9A0D225D5B6ACC300AFBF /* Clip LaunchScreen.storyboard in Resources */ = {
+			isa = PBXBuildFile;
+			fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */;
+		};
+		2362F9C9B0EA136D93F9DCF5 /* Clip Assets.xcassets in Resources */ = {
+			isa = PBXBuildFile;
+			fileRef = 97C146FD1CF9000F007C117D /* Assets.xcassets */;
+		};
+		5719E406D2F86869FADE9F4F /* Clip MusaicVinylPrimary.icon in Resources */ = {
+			isa = PBXBuildFile;
+			fileRef = A11800010000000000000002 /* MusaicVinylPrimary.icon */;
+		};
+		22BC3382E88AD1EB33240ABF /* musaic-audio in Frameworks */ = {
+			isa = PBXBuildFile;
+			productRef = 7C7F57B8D4A315F3C659BCAA /* musaic-audio */;
+		};
+		3AF7554131924F44B2541B83 /* audio-session in Frameworks */ = {
+			isa = PBXBuildFile;
+			productRef = 956660B9AEDBA92329F8ED00 /* audio-session */;
+		};
+		A7EDD43012743C3CC5B27F82 /* camera-avfoundation in Frameworks */ = {
+			isa = PBXBuildFile;
+			productRef = B546DA1BAD32C24B86FDE67B /* camera-avfoundation */;
+		};
+		D826BDA495281B73CD2480C0 /* shared-preferences-foundation in Frameworks */ = {
+			isa = PBXBuildFile;
+			productRef = D33A49AEA10FCE7D72EF3BB4 /* shared-preferences-foundation */;
+		};
+		D912A9A8F94EDE5C69C173A4 /* pulsar-haptics in Frameworks */ = {
+			isa = PBXBuildFile;
+			productRef = 5FDEE265B243D03086A9A79E /* pulsar-haptics */;
+		};
+		45E27C440ACE9D4D2FF7C492 /* MusaicClip.app in Embed App Clips */ = {
+			isa = PBXBuildFile;
+			fileRef = 2A2F6D603110C9E24C835D4E /* MusaicClip.app */;
+			settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); };
+		};
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -32,6 +81,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = 97C146ED1CF9000F007C117D;
 			remoteInfo = Runner;
+		};
+		0FCB52A1328FCAFC64C01A31 /* Clip target proxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 97C146E61CF9000F007C117D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 83D02E7571486B313B7699AE;
+			remoteInfo = MusaicClip;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -44,6 +100,17 @@
 			files = (
 			);
 			name = "Embed Frameworks";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E17BC54BB193601BD8C3E3DA /* Embed App Clips */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/AppClips";
+			dstSubfolderSpec = 16;
+			files = (
+				45E27C440ACE9D4D2FF7C492 /* MusaicClip.app in Embed App Clips */,
+			);
+			name = "Embed App Clips";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXCopyFilesBuildPhase section */
@@ -73,6 +140,43 @@
 		A11500030000000000000002 /* MusaicVinyl.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = MusaicVinyl.icon; sourceTree = "<group>"; };
 		A11500050000000000000002 /* MusaicVinylWhite.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = MusaicVinylWhite.icon; sourceTree = "<group>"; };
 		A11600010000000000000002 /* MuasicMosaiclXerox.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = MuasicMosaiclXerox.icon; sourceTree = "<group>"; };
+		2A2F6D603110C9E24C835D4E /* MusaicClip.app */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.application;
+			includeInIndex = 0;
+			path = MusaicClip.app;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		7475577C6C166A8C9455AA87 /* AppDelegate.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = AppDelegate.swift;
+			sourceTree = "<group>";
+		};
+		B3CC93EF5E6896ECC9F15AC7 /* Clip.xcconfig */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.xcconfig;
+			path = Clip.xcconfig;
+			sourceTree = "<group>";
+		};
+		3006230367742049698C5AE2 /* Clip.entitlements */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.entitlements;
+			path = Clip.entitlements;
+			sourceTree = "<group>";
+		};
+		C4CC5C2CF305DC0F7F307BA4 /* Info.plist */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.xml;
+			path = Info.plist;
+			sourceTree = "<group>";
+		};
+		E07FC0BB84F702B7DDC2FC77 /* build_flutter.rb */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.script.ruby;
+			path = build_flutter.rb;
+			sourceTree = "<group>";
+		};
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -88,6 +192,19 @@
 			buildActionMask = 2147483647;
 			files = (
 				78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		9B7C3CE6D96957E840E7E575 /* Clip Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				22BC3382E88AD1EB33240ABF /* musaic-audio in Frameworks */,
+				3AF7554131924F44B2541B83 /* audio-session in Frameworks */,
+				A7EDD43012743C3CC5B27F82 /* camera-avfoundation in Frameworks */,
+				D826BDA495281B73CD2480C0 /* shared-preferences-foundation in Frameworks */,
+
+				D912A9A8F94EDE5C69C173A4 /* pulsar-haptics in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -117,6 +234,7 @@
 		97C146E51CF9000F007C117D = {
 			isa = PBXGroup;
 			children = (
+				92C15287270AC21409A76BD1 /* MusaicClip */,
 				9740EEB11CF90186004384FC /* Flutter */,
 				97C146F01CF9000F007C117D /* Runner */,
 				97C146EF1CF9000F007C117D /* Products */,
@@ -127,6 +245,7 @@
 		97C146EF1CF9000F007C117D /* Products */ = {
 			isa = PBXGroup;
 			children = (
+				2A2F6D603110C9E24C835D4E /* MusaicClip.app */,
 				97C146EE1CF9000F007C117D /* Runner.app */,
 				331C8081294A63A400263BE5 /* RunnerTests.xctest */,
 			);
@@ -154,6 +273,18 @@
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 			);
 			path = Runner;
+			sourceTree = "<group>";
+		};
+		92C15287270AC21409A76BD1 /* MusaicClip */ = {
+			isa = PBXGroup;
+			children = (
+				7475577C6C166A8C9455AA87 /* AppDelegate.swift */,
+				B3CC93EF5E6896ECC9F15AC7 /* Clip.xcconfig */,
+				3006230367742049698C5AE2 /* Clip.entitlements */,
+				C4CC5C2CF305DC0F7F307BA4 /* Info.plist */,
+				E07FC0BB84F702B7DDC2FC77 /* build_flutter.rb */,
+			);
+			path = MusaicClip;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -186,11 +317,13 @@
 				97C146EB1CF9000F007C117D /* Frameworks */,
 				97C146EC1CF9000F007C117D /* Resources */,
 				9705A1C41CF9048500538489 /* Embed Frameworks */,
+				E17BC54BB193601BD8C3E3DA /* Embed App Clips */,
 				3B06AD1E1E4923F5004D2608 /* Thin Binary */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				6D1D2E3BE6770AA0EAEC6FFB /* Clip target dependency */,
 			);
 			name = Runner;
 			packageProductDependencies = (
@@ -199,6 +332,31 @@
 			productName = Runner;
 			productReference = 97C146EE1CF9000F007C117D /* Runner.app */;
 			productType = "com.apple.product-type.application";
+		};
+		83D02E7571486B313B7699AE /* MusaicClip */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E80BD918F531D7F676043AA1 /* Clip configurations */;
+			buildPhases = (
+				6865A99B7383BCE7834B2874 /* Build Clip Flutter */,
+				6A87D438DDFB67AF9FEE8284 /* Clip Sources */,
+				9B7C3CE6D96957E840E7E575 /* Clip Frameworks */,
+				0318EAE991A25A7B28C4D25A /* Clip Resources */,
+				243D58A962EB965021EC475D /* Embed Clip Flutter */,
+			);
+			buildRules = ();
+			dependencies = ();
+			name = MusaicClip;
+			packageProductDependencies = (
+				7C7F57B8D4A315F3C659BCAA /* musaic-audio */,
+				956660B9AEDBA92329F8ED00 /* audio-session */,
+				B546DA1BAD32C24B86FDE67B /* camera-avfoundation */,
+				D33A49AEA10FCE7D72EF3BB4 /* shared-preferences-foundation */,
+
+				5FDEE265B243D03086A9A79E /* pulsar-haptics */,
+			);
+			productName = MusaicClip;
+			productReference = 2A2F6D603110C9E24C835D4E /* MusaicClip.app */;
+			productType = "com.apple.product-type.application.on-demand-install-capable";
 		};
 /* End PBXNativeTarget section */
 
@@ -237,6 +395,7 @@
 			projectRoot = "";
 			targets = (
 				97C146ED1CF9000F007C117D /* Runner */,
+				83D02E7571486B313B7699AE /* MusaicClip */,
 				331C8080294A63A400263BE5 /* RunnerTests */,
 			);
 		};
@@ -264,6 +423,17 @@
 				A11500050000000000000001 /* MusaicVinylWhite.icon in Resources */,
 				A11600010000000000000001 /* MuasicMosaiclXerox.icon in Resources */,
 				97C146FC1CF9000F007C117D /* Main.storyboard in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0318EAE991A25A7B28C4D25A /* Clip Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7F09F7CA6EA9D18B15DD3978 /* Clip Main.storyboard in Resources */,
+				38D9A0D225D5B6ACC300AFBF /* Clip LaunchScreen.storyboard in Resources */,
+				2362F9C9B0EA136D93F9DCF5 /* Clip Assets.xcassets in Resources */,
+				5719E406D2F86869FADE9F4F /* Clip MusaicVinylPrimary.icon in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -301,6 +471,29 @@
 			shellPath = /bin/sh;
 			shellScript = "/bin/sh \"$FLUTTER_ROOT/packages/flutter_tools/bin/xcode_backend.sh\" build";
 		};
+		6865A99B7383BCE7834B2874 /* Build Clip Flutter */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = ();
+			name = "Build Clip Flutter";
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "/usr/bin/ruby \"$SRCROOT/MusaicClip/build_flutter.rb\" build";
+		};
+		243D58A962EB965021EC475D /* Embed Clip Flutter */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = ();
+			inputPaths = (
+				"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}",
+			);
+			name = "Embed Clip Flutter";
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "/usr/bin/ruby \"$SRCROOT/MusaicClip/build_flutter.rb\" embed_and_thin";
+		};
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -323,6 +516,15 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		6A87D438DDFB67AF9FEE8284 /* Clip Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C7C5D9128DC778F126FEE9E7 /* Clip AppDelegate.swift in Sources */,
+				CDC7121BA185078BBBAD4DA1 /* Clip SceneDelegate.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -330,6 +532,11 @@
 			isa = PBXTargetDependency;
 			target = 97C146ED1CF9000F007C117D /* Runner */;
 			targetProxy = 331C8085294A63A400263BE5 /* PBXContainerItemProxy */;
+		};
+		6D1D2E3BE6770AA0EAEC6FFB /* Clip target dependency */ = {
+			isa = PBXTargetDependency;
+			target = 83D02E7571486B313B7699AE /* MusaicClip */;
+			targetProxy = 0FCB52A1328FCAFC64C01A31 /* Clip target proxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -633,6 +840,26 @@
 			};
 			name = Release;
 		};
+		FA8A32425FFAAFE4820E6247 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = B3CC93EF5E6896ECC9F15AC7 /* Clip.xcconfig */;
+			buildSettings = {};
+			name = Debug;
+		};
+		A1405A5DE945B787F4BAB927 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = B3CC93EF5E6896ECC9F15AC7 /* Clip.xcconfig */;
+			buildSettings = {};
+			name = Release;
+		};
+		C4542CE34CAC620FC3EB1243 /* Profile */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = B3CC93EF5E6896ECC9F15AC7 /* Clip.xcconfig */;
+			buildSettings = {
+				CLIP_PARENT_BUNDLE_ID = "com.deskbtm.musaic$(MUSAIC_PERF_SUFFIX)";
+			};
+			name = Profile;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -666,6 +893,16 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		E80BD918F531D7F676043AA1 /* Clip configurations */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FA8A32425FFAAFE4820E6247 /* Debug */,
+				A1405A5DE945B787F4BAB927 /* Release */,
+				C4542CE34CAC620FC3EB1243 /* Profile */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
@@ -679,6 +916,26 @@
 		78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = FlutterGeneratedPluginSwiftPackage;
+		};
+		7C7F57B8D4A315F3C659BCAA /* musaic-audio */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = "musaic-audio";
+		};
+		956660B9AEDBA92329F8ED00 /* audio-session */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = "audio-session";
+		};
+		B546DA1BAD32C24B86FDE67B /* camera-avfoundation */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = "camera-avfoundation";
+		};
+		D33A49AEA10FCE7D72EF3BB4 /* shared-preferences-foundation */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = "shared-preferences-foundation";
+		};
+		5FDEE265B243D03086A9A79E /* pulsar-haptics */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = "pulsar-haptics";
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

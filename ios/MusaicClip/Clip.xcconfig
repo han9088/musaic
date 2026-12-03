@@ -1,0 +1,17 @@
+#include "../Flutter/Generated.xcconfig"
+
+FLUTTER_TARGET = lib/main_clip.dart
+PRODUCT_NAME = MusaicClip
+PRODUCT_BUNDLE_IDENTIFIER = $(CLIP_PARENT_BUNDLE_ID).Clip
+CLIP_PARENT_BUNDLE_ID = com.deskbtm.musaic
+IPHONEOS_DEPLOYMENT_TARGET = 17.0
+SUPPORTED_PLATFORMS = iphoneos iphonesimulator
+SWIFT_VERSION = 5.0
+CLANG_ENABLE_MODULES = YES
+CODE_SIGN_STYLE = Automatic
+CODE_SIGN_ENTITLEMENTS = MusaicClip/Clip.entitlements
+INFOPLIST_FILE = MusaicClip/Info.plist
+ASSETCATALOG_COMPILER_APPICON_NAME = MusaicVinylPrimary
+LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/Frameworks
+OTHER_LDFLAGS = $(inherited) -framework Flutter
+SKIP_INSTALL = YES

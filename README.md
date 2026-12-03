@@ -11,6 +11,19 @@ mise exec -- dart run build_runner build
 mise exec -- flutter run
 ```
 
+## iOS App Clip
+
+After the Flutter setup above, run `mise exec -- flutter build ios --config-only --no-codesign`.
+Open `ios/Runner.xcworkspace`, select **MusaicClip**, choose an iOS 17 or newer
+device or simulator, and press Run. The Clip uses the bundled demo catalog,
+portrait Canvas, landscape Cover Flow and their first-use gesture previews.
+
+For a device build, select the same signing team for **Runner** and **MusaicClip**.
+The Clip ID is `com.deskbtm.musaic.Clip`, associated with `com.deskbtm.musaic`.
+Archive **Runner** to embed the Clip. Its target builds a separate Flutter
+asset bundle and registers only its own SwiftPM plugins. The size budget assumes
+an iOS 17+ digital invocation.
+
 ## Application configuration
 
 Use Envied for application environment settings. Declare fields in

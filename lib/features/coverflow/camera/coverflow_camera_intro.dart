@@ -12,8 +12,10 @@ class CoverFlowCameraIntro extends StatelessWidget {
     super.key,
     required this.builder,
     this.wrapArtwork,
+    this.allowPhotoCapture = true,
   });
 
+  final bool allowPhotoCapture;
   final Widget Function(Widget artwork)? wrapArtwork;
 
   final Widget Function(
@@ -36,6 +38,7 @@ class CoverFlowCameraIntro extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Widget scene(GestureGuideAnimation? intro) => CoverFlowCameraScene(
+      allowPhotoCapture: allowPhotoCapture,
       builder: (toggleCamera) {
         final artwork = builder(toggleCamera, (title) {
           if (intro == null) return title;
