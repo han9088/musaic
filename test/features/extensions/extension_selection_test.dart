@@ -24,7 +24,9 @@ class _SourceFiles extends Fake implements ExtensionFiles {
   Future<List<InstalledExtension>> load() async => entries;
   @override
   Future<InstalledExtension> install(String name, String path) async {
-    const entry = (id: 'audius', name: 'Audius', version: '1.0.0');
+    final entry = name == 'apple.musaic'
+        ? (id: 'apple_music', name: 'Apple Music', version: '1.0.0')
+        : (id: 'audius', name: 'Audius', version: '1.0.0');
     entries.add(entry);
     return entry;
   }
@@ -72,7 +74,7 @@ void main() {
     await GoogleFonts.pendingFonts();
   });
   testWidgets(
-    'install and select coexist with built-in Audius without a playback transition',
+    'same-name Apple Music and Audius plugins coexist with built-ins without a playback transition',
     (tester) async {
       final previous = SharedPreferencesAsyncPlatform.instance;
       SharedPreferencesAsyncPlatform.instance =
@@ -118,7 +120,25 @@ void main() {
         findsOneWidget,
       );
       await library.install('audius.musaic', 'sample');
+      await library.install('apple.musaic', 'sample');
       await tester.pumpWidget(app(picker));
+      await tester.pumpAndSettle();
+      final apple = find.byKey(
+        const ValueKey('music-source-extension-apple_music'),
+      );
+      final builtinApple = find.byKey(
+        const ValueKey('music-source-apple-music'),
+      );
+      expect(find.text('Apple Music'), findsNWidgets(2));
+      expect(find.text('Audius'), findsNWidgets(2));
+      await tester.ensureVisible(apple);
+      await tester.tap(apple);
+      await tester.pumpAndSettle();
+      expect(selected(apple), isTrue);
+      expect(selected(builtinApple), isFalse);
+      expect(library.selectedId.peek(), 'apple_music');
+      await tester.ensureVisible(demo);
+      await tester.tap(demo);
       await tester.pumpAndSettle();
       expect(selected(demo), isTrue);
       expect(selected(extension), isFalse);

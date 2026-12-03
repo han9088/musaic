@@ -18,9 +18,11 @@ class PlaybackGestureIntro extends StatelessWidget {
     required this.builder,
     required this.sheetDetent,
     required this.buildSheet,
+    this.lockInput = false,
   });
 
   final bool enabled;
+  final bool lockInput;
   final BottomSheetDetentFraction sheetDetent;
   final Widget Function() buildSheet;
   final Widget Function(BuildContext, Animation<PlaybackPullPreview>? preview)
@@ -32,6 +34,7 @@ class PlaybackGestureIntro extends StatelessWidget {
     return FirstUseGestureGuide(
       intro: UsageGuideIntro.playback,
       enabled: enabled,
+      lockInput: lockInput,
       duration: hasSheetHost ? _PullTimeline.duration : _PullTimeline.playback,
       holdFocus: hasSheetHost
           ? (cancelled) => _showSheet(DeskBottomSheet.of(context), cancelled)
@@ -62,7 +65,7 @@ class PlaybackGestureIntro extends StatelessWidget {
     final id = host.present(
       Listener(
         behavior: HitTestBehavior.opaque,
-        onPointerDown: (_) => beginClosing(),
+        onPointerDown: lockInput ? null : (_) => beginClosing(),
         child: ExcludeSemantics(child: AbsorbPointer(child: buildSheet())),
       ),
       BottomSheetOptions(

@@ -2,9 +2,17 @@
 
 在已构建的 Flutter 宿主上，从本地文件加载、执行和更新第三方 Dart 音乐源。实验目录拥有自己的依赖、签名信任根和三个平台的宿主。本次验证使用 Dart 3.14.0、Flutter 3.50.1 和 dart_eval 1.0.1。
 
+## 开发自己的音乐源
+
+从一个可离线查询曲目的扩展开始，编译和签名 `.musaic`，再用支持自有构建公钥的 Musaic 验证安装。接入真实服务时可沿用现有的曲库、账号和网络接口。[音乐源扩展开发指南](docs/extension-development.md)
+
 ## 在主应用试用
 
-打开设置 Sheet → 实验室 → 启用音乐源扩展，安装[签名的 Audius 示例包](examples/audius_extension/audius.musaic)，再到「音乐源」手动选择。安装与切换只更新扩展列表和选中状态。操作步骤和签名说明见[使用手册](docs/usage.md)。
+打开设置 Sheet → 实验室 → 音乐源拓展，安装[签名的 Audius 示例包](examples/audius_extension/audius.musaic)，再到「音乐源」手动选择。安装与切换只更新扩展列表和选中状态。操作步骤和签名说明见[使用手册](docs/usage.md)。
+
+## 第三方曲库与登录
+
+[Deezer 公共曲库](examples/deezer_catalog/deezer.musaic)可以直接安装。[Record Shelf](examples/record_shelf) 提供独立账号、私有曲库和可运行的服务端。同一服务还提供[跨子域 Cookie 登录示例](examples/record_shelf_cookie)。开发接口、实验室使用步骤和模拟器验收命令见[曲库和账号指南](docs/catalog-and-accounts.md)。
 
 ## 运行带播放器的 Audius 示例
 

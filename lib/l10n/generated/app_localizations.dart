@@ -107,6 +107,138 @@ abstract class AppLocalizations {
   /// **'实验室'**
   String get settingsLaboratory;
 
+  /// No description provided for @extensionActionFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'请求失败，请检查扩展账号和网络授权。'**
+  String get extensionActionFailed;
+
+  /// No description provided for @extensionLoadFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法打开此扩展。'**
+  String get extensionLoadFailed;
+
+  /// No description provided for @extensionRetry.
+  ///
+  /// In zh, this message translates to:
+  /// **'重试'**
+  String get extensionRetry;
+
+  /// No description provided for @extensionCookieOrigins.
+  ///
+  /// In zh, this message translates to:
+  /// **'登录：{login}\nAPI：{api}'**
+  String extensionCookieOrigins(String login, String api);
+
+  /// No description provided for @extensionCookieGrant.
+  ///
+  /// In zh, this message translates to:
+  /// **'请先在「网络访问」中允许登录状态查询。'**
+  String get extensionCookieGrant;
+
+  /// No description provided for @extensionCookieNames.
+  ///
+  /// In zh, this message translates to:
+  /// **'网站会话 Cookie：{names}'**
+  String extensionCookieNames(String names);
+
+  /// No description provided for @extensionToken.
+  ///
+  /// In zh, this message translates to:
+  /// **'个人访问令牌'**
+  String get extensionToken;
+
+  /// No description provided for @extensionAccount.
+  ///
+  /// In zh, this message translates to:
+  /// **'扩展账号'**
+  String get extensionAccount;
+
+  /// No description provided for @extensionSignedIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'已登录 · 查看用户资料'**
+  String get extensionSignedIn;
+
+  /// No description provided for @extensionConnect.
+  ///
+  /// In zh, this message translates to:
+  /// **'登录此音源'**
+  String get extensionConnect;
+
+  /// No description provided for @extensionDisconnect.
+  ///
+  /// In zh, this message translates to:
+  /// **'退出此音源'**
+  String get extensionDisconnect;
+
+  /// No description provided for @extensionNetwork.
+  ///
+  /// In zh, this message translates to:
+  /// **'网络访问'**
+  String get extensionNetwork;
+
+  /// No description provided for @extensionCatalog.
+  ///
+  /// In zh, this message translates to:
+  /// **'曲库查询'**
+  String get extensionCatalog;
+
+  /// No description provided for @extensionArtists.
+  ///
+  /// In zh, this message translates to:
+  /// **'艺人'**
+  String get extensionArtists;
+
+  /// No description provided for @extensionPlaylists.
+  ///
+  /// In zh, this message translates to:
+  /// **'歌单'**
+  String get extensionPlaylists;
+
+  /// No description provided for @extensionTracks.
+  ///
+  /// In zh, this message translates to:
+  /// **'曲目'**
+  String get extensionTracks;
+
+  /// No description provided for @extensionAlbums.
+  ///
+  /// In zh, this message translates to:
+  /// **'专辑'**
+  String get extensionAlbums;
+
+  /// No description provided for @extensionArtwork.
+  ///
+  /// In zh, this message translates to:
+  /// **'封面'**
+  String get extensionArtwork;
+
+  /// No description provided for @extensionQuery.
+  ///
+  /// In zh, this message translates to:
+  /// **'搜索曲库'**
+  String get extensionQuery;
+
+  /// No description provided for @extensionBrowse.
+  ///
+  /// In zh, this message translates to:
+  /// **'查询'**
+  String get extensionBrowse;
+
+  /// No description provided for @extensionNoResults.
+  ///
+  /// In zh, this message translates to:
+  /// **'没有结果'**
+  String get extensionNoResults;
+
+  /// No description provided for @extensionNextPage.
+  ///
+  /// In zh, this message translates to:
+  /// **'下一页'**
+  String get extensionNextPage;
+
   /// No description provided for @extensionEnable.
   ///
   /// In zh, this message translates to:

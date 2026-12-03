@@ -8,9 +8,9 @@ import 'package:flutter_email_sender/flutter_email_sender.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../config/env.dart';
 import 'diagnostic_log.dart';
 
-const _feedbackEmail = String.fromEnvironment('MUSAIC_FEEDBACK_EMAIL');
 const _mimeType = 'text/plain';
 typedef _Device = ({String? model, String system});
 
@@ -73,7 +73,7 @@ class DiagnosticReport {
       try {
         await FlutterEmailSender.send(
           Email(
-            recipients: [if (_feedbackEmail.isNotEmpty) _feedbackEmail],
+            recipients: [if (Env.feedbackEmail.isNotEmpty) Env.feedbackEmail],
             subject: subject,
             body: body,
             attachments: [

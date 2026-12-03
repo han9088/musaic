@@ -1,0 +1,7 @@
+{
+  "artists": [{"key":"lark","label":"The Larks"},{"key":"vale","label":"Vale Quartet"}],
+  "albums": [{"key":"dawn","label":"Dawn Sessions","artist_id":"lark"},{"key":"dusk","label":"Dusk Sessions","artist_id":"vale"}],
+  "playlists": [{"key":"mine","label":"My evening shelf","tracks":["intro","loose"]}],
+  "tracks": [{"key":"intro","label":"First Light","album_id":"dawn","artist_id":"lark"},{"key":"loose","label":"Home Recording","artist_id":"vale"}],
+  "artwork": [{"key":"dawn-cover","image_url":"https://records.example.org/images/dawn.svg","album_id":"dawn"}]
+}

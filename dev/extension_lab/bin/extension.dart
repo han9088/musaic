@@ -1,3 +1,5 @@
+import 'package:musaic_extension_api/configuration.dart'
+    show CookieAccountConfig;
 import 'dart:convert';
 import 'dart:io';
 import 'package:cryptography/cryptography.dart';
@@ -68,6 +70,15 @@ Future<void> main(List<String> args) async {
         stdout.writeln(
           'Capabilities: ${c.capabilities.map((c) => c.name).join(", ")}',
         );
+        if (c.account case final CookieAccountConfig account) {
+          stdout.writeln(
+            'Cookie login: ${account.loginOrigin}${account.loginPath}',
+          );
+          stdout.writeln(
+            'Session check: GET ${account.apiOrigin}${account.sessionPath}',
+          );
+          stdout.writeln('Cookie names: ${account.cookieNames.join(", ")}');
+        }
         for (final (index, p) in c.permissions.indexed) {
           stdout.writeln(
             '[${index}] ${p.methods.map((m) => m.name.toUpperCase()).join(",")} ${p.origin} ${p.paths.join(",")}',

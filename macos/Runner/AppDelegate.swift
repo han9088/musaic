@@ -26,6 +26,7 @@ class AppDelegate: FlutterAppDelegate {
   }
 
   override func applicationDidChangeScreenParameters(_ notification: Notification) {
+    musaicWindow?.fitCanvasFullScreenToDisplay()
     desktopWallpaper?.updateScreenFrame()
   }
 

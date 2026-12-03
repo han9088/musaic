@@ -1,6 +1,7 @@
 import 'package:audius_sdk/audius_sdk.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:musaic/config/env.dart';
 import 'package:musaic/services/music/audius_music_provider.dart';
 import 'package:musaic/services/music/music_provider.dart';
 
@@ -12,7 +13,7 @@ void main() {
   ) async {
     await tester.runAsync(() async {
       final provider = AudiusMusicProvider(
-        sdk: AudiusSdk(apiKey: const String.fromEnvironment('AUDIUS_API_KEY')),
+        sdk: AudiusSdk(apiKey: Env.audiusApiKey),
       );
       addTearDown(provider.dispose);
       final items = <MusicReference>[

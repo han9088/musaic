@@ -13,6 +13,8 @@
 | 错误 | 解释器错误、异步异常和 isolate 意外结束转换为 ExtensionRuntimeException。无原生实例引用跨入 SDK。 |
 | Stream、资源配额 | 跨边界值采用请求/响应协议，streams 为 false。isolate 支持宿主中止执行，仍与应用共用进程内存，缺少每扩展硬堆上限。 |
 
-宿主版本 1 的三个操作为 platform、log、network。Bridge 始终使用宿主创建会话时绑定的扩展身份。新音乐源沿用既有协议时可直接换包；增加原生能力或更改 Bridge ABI 须升级并重新发布宿主。
+基础操作为 platform、log、network。可选账号操作 accountStatus 和 accountRequest 由宿主绑定的扩展会话处理。所有操作均使用宿主创建会话时绑定的扩展身份。[曲库和账号契约](catalog-and-accounts.md)
+
+新音乐源沿用既有协议时可直接换包；增加原生能力或更改 Bridge ABI 须升级并重新发布宿主。
 
 音乐宿主可以使用 `instance.searchMusicPage(request)` 与 `instance.resolveTrack(id)`。仅声明基础搜索的旧扩展仍能返回第一页。支持分页的扩展接收原样传回的游标。宿主解析结果时校验版本、资源来源与类型，播放地址还需通过已授权的网络规则。媒体下载独立于 guest 调用队列。

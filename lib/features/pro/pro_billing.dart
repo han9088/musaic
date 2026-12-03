@@ -3,6 +3,8 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:in_app_purchase/in_app_purchase.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:in_app_purchase_platform_interface/in_app_purchase_platform_interface.dart';
 import 'package:in_app_purchase_storekit/in_app_purchase_storekit.dart';
 import 'package:in_app_purchase_storekit/store_kit_2_wrappers.dart';
@@ -11,8 +13,9 @@ import 'package:signals_flutter/signals_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 
-import '../../config/indiebase_config.dart';
+import '../../config/env.dart';
 import '../../services/indiebase_runtime.dart';
+import 'native_store_price.dart';
 import 'paddle_price_preview.dart';
 
 class ProBilling {
@@ -21,15 +24,19 @@ class ProBilling {
     required this.entitlementKey,
     this.appleProductId = '',
     this.paddleOfferKey = '',
+    this.googleProductId = '',
+    this.googleBasePlanId = '',
+    this._loadStorePrice = loadAnnualStorePrice,
     this._storage = const FlutterSecureStorage(),
     Future<bool> Function(Uri) openCheckout = _openCheckout,
     this._previewPaddlePrice = previewPaddleAnnualPrice,
   }) : _launch = openCheckout {
     if (usesApple) {
-      InAppPurchaseStoreKitPlatform.registerPlatform();
-      _appleUpdates = InAppPurchasePlatform.instance.purchaseStream.listen((
-        updates,
-      ) {
+      if (!_usesIosPricing) InAppPurchaseStoreKitPlatform.registerPlatform();
+      final updates = _usesIosPricing
+          ? InAppPurchase.instance.purchaseStream
+          : InAppPurchasePlatform.instance.purchaseStream;
+      _appleUpdates = updates.listen((updates) {
         if (user != null && updates.any(_isApplePurchaseUpdate)) {
           unawaited(refreshInBackground());
         }
@@ -41,6 +48,11 @@ class ProBilling {
   final String entitlementKey;
   final String appleProductId;
   final String paddleOfferKey;
+  final String googleProductId;
+  final String googleBasePlanId;
+  final Future<String?> Function(IndiebaseRuntime, String, String?)
+  _loadStorePrice;
+  final _loadingPrice = signal(false);
   final FlutterSecureStorage _storage;
   final Future<bool> Function(Uri) _launch;
   final Future<String?> Function(Uri, PaymentStorefront, PaymentOffer)
@@ -58,12 +70,23 @@ class ProBilling {
   bool pending = false;
   bool applePaymentReceived = false;
   String? localizedPrice;
-  bool offerAvailable = false;
+  final _offerAvailable = signal(false);
+  bool _usesGooglePlayPricing = false;
+
+  bool get usesGooglePlayPricing => _usesGooglePlayPricing;
+
+  bool get offerAvailable => _offerAvailable.value;
 
   bool get usesApple => appleProductId.isNotEmpty;
   bool get usesPaddle => paddleOfferKey.isNotEmpty;
+  bool get _hasGooglePlayPlan =>
+      googleProductId.isNotEmpty && googleBasePlanId.isNotEmpty;
+  bool get _usesIosPricing =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS && usesApple;
+  bool get loadsPriceIndependently => _usesIosPricing || _hasGooglePlayPlan;
+  ReadonlySignal<bool> get loadingPrice => _loadingPrice;
   bool get _requiresSandbox =>
-      runtime.projectEndpoint == indiebaseSandboxBaseUrl;
+      runtime.projectEndpoint == Env.indiebaseSandboxBaseUrl;
   ReadonlySignal<bool> get busy => _busy;
 
   Iterable<Membership> get memberships {
@@ -130,6 +153,8 @@ class ProBilling {
     _expiryTimer?.cancel();
     _membershipRevision.dispose();
     _busy.dispose();
+    _loadingPrice.dispose();
+    _offerAvailable.dispose();
   }
 
   Future<void> prepareApplePurchases() => _appleStartup ??= run(() async {
@@ -254,8 +279,53 @@ class ProBilling {
   }
 
   Future<void> loadOffer() async {
+    if (_disposed) return;
+    if (!loadsPriceIndependently) {
+      await _loadOffer();
+      return;
+    }
+    if (_loadingPrice.value) return;
+    _loadingPrice.value = true;
+    try {
+      if (_hasGooglePlayPlan) {
+        _usesGooglePlayPricing = await _installedFromGooglePlay();
+      }
+      if (_disposed) return;
+      if (!_usesIosPricing && !usesGooglePlayPricing) {
+        await _loadOffer();
+        return;
+      }
+      final price = await _loadStorePrice(
+        runtime,
+        usesApple ? appleProductId : googleProductId,
+        usesApple ? null : googleBasePlanId,
+      );
+      if (_disposed) return;
+      localizedPrice = price;
+      if (usesApple) _offerAvailable.value = price != null;
+    } finally {
+      if (!_disposed) _loadingPrice.value = false;
+    }
+    if (!_disposed && usesGooglePlayPricing && usesPaddle) {
+      await _loadPaddleOffer();
+    }
+  }
+
+  static Future<bool> _installedFromGooglePlay() async {
+    try {
+      final app = await PackageInfo.fromPlatform().timeout(
+        const Duration(seconds: 2),
+      );
+      return app.installerStore == 'com.android.vending';
+    } on Exception {
+      return false;
+    }
+  }
+
+  Future<void> _loadOffer() async {
     if (usesApple) {
       final products = await SK2Product.products([appleProductId]);
+      if (_disposed) return;
       final product = products
           .where((product) => product.id == appleProductId)
           .firstOrNull;
@@ -264,10 +334,10 @@ class ProBilling {
           period?.unit == SK2SubscriptionPeriodUnit.year && period?.value == 1
           ? product?.displayPrice
           : null;
-      offerAvailable = localizedPrice != null;
+      _offerAvailable.value = localizedPrice != null;
     } else if (usesPaddle) {
       final available = await _loadPaddleOffer();
-      if (available != null) {
+      if (available != null && !usesGooglePlayPricing) {
         localizedPrice = await _previewPaddlePrice(
           Uri.parse(runtime.projectEndpoint),
           available.storefront,
@@ -291,9 +361,10 @@ class ProBilling {
                     offer.entitlementKey == entitlementKey,
               )
               .firstOrNull;
-    offerAvailable = offer != null;
+    if (_disposed) return null;
+    _offerAvailable.value = offer != null;
     if (offer == null || _paddlePriceId != offer.priceId) {
-      localizedPrice = null;
+      if (!usesGooglePlayPricing) localizedPrice = null;
       _paddlePriceId = offer?.priceId;
     }
     return offer == null ? null : (storefront: storefront, offer: offer);

@@ -47,6 +47,7 @@ import '../../features/artwork/presentation/custom_artwork_menu.dart';
 import '../../features/artwork/presentation/xerox_palette.dart';
 import '../../features/artwork/presentation/album_color_family.dart';
 import '../../features/artwork/presentation/artwork_accent.dart';
+import '../../features/artwork/presentation/initial_artwork_scope.dart';
 import '../../features/artwork/presentation/xerox_palette_picker.dart';
 import '../../features/artwork/xerox/xerox_visible_artwork_planner.dart';
 import '../../features/artwork/xerox/xerox_raster_cache.dart';
@@ -59,6 +60,7 @@ import '../../features/settings/desktop_settings_window.dart';
 import '../../features/layout/album_layout_transition.dart';
 import '../../features/layout/layout_switch_overlay.dart';
 import '../../features/music/playback/screensaver/now_playing_screensaver.dart';
+import '../../features/onboarding/web_startup.dart';
 import '../../ui/bottom_sheet/bottom_sheet.dart';
 import '../../ui/dialogs/app_notification.dart';
 import '../../ui/transitions/source_tile_motion.dart';
@@ -100,6 +102,9 @@ class HomePage extends StatefulWidget {
 
 /// 封装或定义首页page状态相关类型与行为，负责页面状态组织与业务流程协调。
 class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
+  final _webStartup = kIsWeb ? WebStartup() : null;
+  bool _webStartupScheduled = false;
+  bool _webStartupRevealed = false;
   final _haptics = AlbumHaptics();
   late final _playback = AlbumPlayback(mediaSession: widget.mediaSession);
   SessionCheckpoint? _session;
@@ -1154,6 +1159,17 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     }
   }
 
+  void _revealWebStartup() {
+    final startup = _webStartup;
+    if (startup == null || _webStartupScheduled) return;
+    _webStartupScheduled = true;
+    unawaited(
+      startup.reveal(() {
+        if (mounted) setState(() => _webStartupRevealed = true);
+      }),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final platform = defaultTargetPlatform;
@@ -1188,6 +1204,8 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
               !_landscape &&
               !_lastAutomaticLandscape,
           playbackReady: _landscapeFlowViewport == null || !_layout.isAnimating,
+          playbackIntroReady:
+              !kIsWeb || (_webStartupRevealed && _catalog?.isNotEmpty == true),
           sources: _sources,
           playback: _playback,
           onLocatePlayingAlbum: _locatePlayingAlbum,
@@ -1269,7 +1287,13 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
         ? _sourceTransition.targetAlbums
         : null;
     final albums = target ?? _catalog;
-    if (albums != null) return _buildAlbumContent(albums);
+    if (albums != null) {
+      final content = _buildAlbumContent(albums);
+      final startup = _webStartup;
+      if (startup == null) return content;
+      _revealWebStartup();
+      return InitialArtworkScope(artwork: startup.artwork, child: content);
+    }
     if (startup == MusicSourceStartup.loadingAudius ||
         startup == MusicSourceStartup.loadingLocal) {
       final l10n = AppLocalizations.of(context);
@@ -1285,6 +1309,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
         _ => null,
       };
       if (message != null) {
+        _revealWebStartup();
         return Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -1304,6 +1329,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
       }
     }
     if (_catalogLoadFailed) {
+      _revealWebStartup();
       return Center(
         child: Text(AppLocalizations.of(context).albumCoversLoadFailed),
       );

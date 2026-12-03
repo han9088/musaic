@@ -32,7 +32,14 @@ void validatePermission(NetworkPermission rule) {
 }
 
 class NetworkReply {
-  const NetworkReply(this.status, this.body, {this.location, this.media});
+  const NetworkReply(
+    this.status,
+    this.body, {
+    this.location,
+    this.media,
+    this.setCookies = const [],
+  });
+  final List<String> setCookies; // Visible only inside the trusted host.
   final Uint8List? media;
   final int status;
   final String body;
@@ -46,12 +53,34 @@ typedef NetworkTransport =
       void Function() recheck,
     );
 
+/// Host-only transport. Credentials and request bodies never cross into the guest.
+typedef AccountTransport =
+    Future<NetworkReply> Function(
+      String method,
+      Uri uri,
+      Map<String, String> headers,
+      String? body,
+      void Function() recheck,
+    );
+
+class _PrivateRequest {
+  const _PrivateRequest(this.origin, this.headers, this.body, this.recheck);
+  final String origin;
+  final Map<String, String> headers;
+  final String? body;
+  final void Function() recheck;
+}
+
 /// 授权只属于本次安装读出的声明；每次跳转与建连都重新检查。
 class ExtensionNetwork {
-  ExtensionNetwork(this.rules, {NetworkTransport? transport})
-    : _transport = transport;
+  ExtensionNetwork(
+    this.rules, {
+    NetworkTransport? transport,
+    this.accountTransport,
+  }) : _transport = transport;
   final List<NetworkPermission> rules;
   final NetworkTransport? _transport;
+  final AccountTransport? accountTransport;
   final _grants = <int>{};
   final _active = <_NetworkRequest>{};
   bool _closed = false;
@@ -105,8 +134,36 @@ class ExtensionNetwork {
     throw StateError('Network denied');
   }
 
+  bool permits(String method, String target) {
+    try {
+      _check(method, target);
+      return true;
+    } on StateError {
+      return false;
+    }
+  }
+
+  void requireGrant(String method, String target) {
+    _check(method, target);
+  }
+
   Future<NetworkReply> request(String method, String target) =>
       _request(method, target, null);
+
+  Future<NetworkReply> accountRequest(
+    String method,
+    String target, {
+    required String origin,
+    required Map<String, String> headers,
+    String? body,
+    required void Function() recheck,
+  }) => _request(
+    method,
+    target,
+    null,
+    null,
+    _PrivateRequest(origin, headers, body, recheck),
+  );
 
   /// 宿主按到达顺序接收通过校验的音频块。等待写入完成再继续读取。
   ({Future<void> done, void Function() cancel}) downloadAudio(
@@ -143,13 +200,14 @@ class ExtensionNetwork {
     String target,
     _AudioSink? audio, [
     _NetworkRequest? request,
+    _PrivateRequest? private,
   ]) async {
     final flight = request ?? _NetworkRequest();
     _active.add(flight);
     try {
       return await Future.any([
         flight.cancelled.future,
-        _follow(method, target, flight, audio),
+        _follow(method, target, flight, audio, private),
       ]);
     } finally {
       _active.remove(flight);
@@ -162,6 +220,7 @@ class ExtensionNetwork {
     String target,
     _NetworkRequest flight,
     _AudioSink? audio,
+    _PrivateRequest? private,
   ) async {
     for (var hop = 0; hop <= 4; hop++) {
       final current = target;
@@ -169,14 +228,27 @@ class ExtensionNetwork {
       flight.usedRules.add(_check(method, current));
       final uri = Uri.parse(current);
       void recheck() {
+        private?.recheck();
+        if (private != null && uri.origin != private.origin)
+          throw StateError('Credential origin mismatch');
         flight.ensureActive();
         _check(method, current);
       }
 
+      recheck();
       final send = _transport;
-      final response = send != null
+      final privilegedSend = accountTransport;
+      final response = private != null && privilegedSend != null
+          ? await privilegedSend(
+              method,
+              uri,
+              private.headers,
+              private.body,
+              recheck,
+            )
+          : private == null && send != null
           ? await send(method, uri, recheck)
-          : await _send(method, uri, recheck, flight, audio);
+          : await _send(method, uri, recheck, flight, audio, private);
       recheck();
       if (![301, 302, 303, 307, 308].contains(response.status)) {
         if (send != null &&
@@ -191,6 +263,8 @@ class ExtensionNetwork {
         }
         return response;
       }
+      if (private != null)
+        throw StateError('Account redirects are not supported');
       final location = response.location;
       if (location == null ||
           location.contains('\\') ||
@@ -215,6 +289,7 @@ class ExtensionNetwork {
     void Function() recheck,
     _NetworkRequest flight,
     _AudioSink? audio,
+    _PrivateRequest? private,
   ) async {
     final client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 5)
@@ -264,6 +339,16 @@ class ExtensionNetwork {
         req.followRedirects = false;
         req.headers.set(HttpHeaders.acceptEncodingHeader, 'identity');
         stillActive();
+        if (private != null) {
+          private.headers.forEach(
+            (name, value) => req.headers.set(name, value),
+          );
+          if (private.body != null) {
+            final bytes = utf8.encode(private.body!);
+            req.contentLength = bytes.length;
+            req.add(bytes);
+          }
+        }
         final res = await req.close();
         if ([301, 302, 303, 307, 308].contains(res.statusCode)) {
           return NetworkReply(
@@ -302,6 +387,9 @@ class ExtensionNetwork {
         return NetworkReply(
           res.statusCode,
           utf8.decode(bytes.takeBytes(), allowMalformed: true),
+          setCookies: private == null
+              ? const []
+              : res.headers[HttpHeaders.setCookieHeader] ?? const [],
         );
       })().timeout(Duration(seconds: audio == null ? 10 : 60));
     } finally {

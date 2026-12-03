@@ -38,6 +38,7 @@ ExtensionConfig readConfig(String source) {
       'apiVersion',
       'capabilities',
       'permissions',
+      'account',
     },
   );
   final version = f['apiVersion'];
@@ -50,6 +51,7 @@ ExtensionConfig readConfig(String source) {
     author: _string(f['author']),
     entrypoint: _string(f['entrypoint']),
     apiVersion: (version as IntegerLiteral?)?.value ?? 1,
+    account: f['account'] == null ? null : _account(f['account']!),
     capabilities: _list(
       f['capabilities'],
     ).map((n) => _enum(n, 'MusicCapability', MusicCapability.values)).toList(),
@@ -120,5 +122,55 @@ T _enum<T extends Enum>(AstNode node, String name, List<T> values) {
   return values.firstWhere(
     (e) => e.name == node.identifier.name,
     orElse: () => throw FormatException('Unknown $name'),
+  );
+}
+
+ExtensionAccountConfig _account(Expression node) {
+  final type = node is InstanceCreationExpression
+      ? node.constructorName.toSource()
+      : node is MethodInvocation
+      ? node.methodName.name
+      : '';
+  if (type == 'CookieAccountConfig') {
+    final fields = _fields(node, type, {
+      'apiOrigin',
+      'loginOrigin',
+      'loginPath',
+      'sessionPath',
+      'cookieNames',
+    });
+    return CookieAccountConfig(
+      apiOrigin: _string(fields['apiOrigin']),
+      loginOrigin: fields['loginOrigin'] == null
+          ? null
+          : _string(fields['loginOrigin']),
+      loginPath: _string(fields['loginPath']),
+      sessionPath: _string(fields['sessionPath']),
+      cookieNames: _list(fields['cookieNames']).map(_string).toList(),
+    );
+  }
+  if (type == 'TokenAccountConfig') {
+    final fields = _fields(node, type, {'apiOrigin', 'header', 'scheme'});
+    return TokenAccountConfig(
+      apiOrigin: _string(fields['apiOrigin']),
+      header: fields['header'] == null
+          ? 'Authorization'
+          : _string(fields['header']),
+      scheme: fields['scheme'] == null ? 'Bearer' : _string(fields['scheme']),
+    );
+  }
+  final a = _fields(node, 'ExtensionAccountConfig', {
+    'apiOrigin',
+    'authorizationEndpoint',
+    'tokenEndpoint',
+    'clientId',
+    'scopes',
+  });
+  return ExtensionAccountConfig(
+    apiOrigin: _string(a['apiOrigin']),
+    authorizationEndpoint: _string(a['authorizationEndpoint']),
+    tokenEndpoint: _string(a['tokenEndpoint']),
+    clientId: _string(a['clientId']),
+    scopes: _list(a['scopes']).map(_string).toList(),
   );
 }

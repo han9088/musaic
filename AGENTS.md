@@ -44,6 +44,7 @@ Flutter 应用，支持 Android 和 iOS。
   - `flutter test`
   - 各平台构建命令。
 - 修改 ARB 文件后，运行 `flutter gen-l10n`。
+- 新增或修改应用环境配置时，统一使用 Envied。禁止使用 `String.fromEnvironment` 读取这些配置，禁止通过 `--dart-define` 新增应用配置项。配置步骤见 [README](README.md#application-configuration)。
 - 修改 Drift、Envied 或 Dart Mappable 源文件后，运行 `dart run build_runner build`。
 - 绝对不要提交 `.env`、签名材料、生成的环境变量值或机器本地路径。
 - 严格控制修改范围，不要进行与当前任务无关的修改。

@@ -18,6 +18,23 @@ class ExtensionFiles {
     (await supportDirectory()).uri.resolve('source_extensions/'),
   );
 
+  Future<ExtensionArtifact> readInstalled(String id) async {
+    if (!RegExp(r'^[a-z][a-z0-9_]{0,63}$').hasMatch(id)) {
+      throw const FormatException('Invalid source ID');
+    }
+    final path = (await _directory()).uri
+        .resolve('$id$extensionPackageSuffix')
+        .toFilePath();
+    final key = await _trustedKey();
+    final artifact = await Isolate.run(
+      () => ExtensionArtifact.read(File(path), key),
+    );
+    if (artifact.config.id != id) {
+      throw const FormatException('Unexpected source ID');
+    }
+    return artifact;
+  }
+
   Future<List<InstalledExtension>> load() async {
     final directory = await _directory();
     if (!await directory.exists()) return const [];

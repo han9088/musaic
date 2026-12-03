@@ -7,8 +7,7 @@ import '../../storage/extensions/installed_extension.dart';
 
 /// The source picker's optional selection. This service owns no playback provider.
 class ExtensionLibrary {
-  ExtensionLibrary({ExtensionFiles? files})
-    : _files = files ?? ExtensionFiles();
+  ExtensionLibrary({ExtensionFiles? files}) : files = files ?? ExtensionFiles();
 
   static bool get supported =>
       !kIsWeb &&
@@ -22,7 +21,10 @@ class ExtensionLibrary {
   // A missing key means disabled. An empty string means enabled with no
   // extension selected. One write commits the switch and selection together.
   static const _preference = 'laboratory.musicSourceExtensions';
-  final ExtensionFiles _files;
+  final ExtensionFiles files;
+  final _revisions = <String, int>{};
+  int revisionOf(String id) => _revisions[id] ?? 0;
+
   final enabled = signal(false);
   final selectedId = signal<String?>(null);
   final installed = signal<List<InstalledExtension>>(const []);
@@ -39,7 +41,7 @@ class ExtensionLibrary {
     final prefs = SharedPreferencesAsync();
     final id = await prefs.getString(_preference);
     if (id == null) return;
-    final entries = await _files.load();
+    final entries = await files.load();
     final selected = entries.any((e) => e.id == id) ? id : null;
     if (id.isNotEmpty && selected == null) {
       await prefs.setString(_preference, '');
@@ -61,7 +63,7 @@ class ExtensionLibrary {
 
   Future<void> setEnabled(bool value) => _change(() async {
     if (value == enabled.peek()) return;
-    final entries = value ? await _files.load() : <InstalledExtension>[];
+    final entries = value ? await files.load() : <InstalledExtension>[];
     final prefs = SharedPreferencesAsync();
     if (value) {
       await prefs.setString(_preference, '');
@@ -73,7 +75,8 @@ class ExtensionLibrary {
 
   Future<void> install(String name, String path) => _change(() async {
     if (!enabled.peek()) throw StateError('Extensions disabled');
-    final entry = await _files.install(name, path);
+    final entry = await files.install(name, path);
+    _revisions[entry.id] = revisionOf(entry.id) + 1;
     _publish(true, [
       ...installed.peek().where((e) => e.id != entry.id),
       entry,

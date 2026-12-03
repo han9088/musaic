@@ -53,6 +53,12 @@ Future<ExtensionSources> analyzeExtension(
     'search': MusicCapability.search,
     'searchPage': MusicCapability.pagedSearch,
     'resolve': MusicCapability.playback,
+    'queryAlbums': MusicCapability.albums,
+    'queryArtists': MusicCapability.artists,
+    'queryPlaylists': MusicCapability.playlists,
+    'queryArtwork': MusicCapability.artwork,
+    'queryTracks': MusicCapability.tracks,
+    'currentUser': MusicCapability.authentication,
   };
   for (final m in methods) {
     final name = m.name.lexeme;
@@ -100,12 +106,31 @@ Future<ExtensionSources> analyzeExtension(
     calls.add(
       "case 'resolve': return (await (instance as PlaybackCapability).resolve(ResourceId.fromWire('${config.id}',MusicResourceKind.track,value))).toWire();",
     );
+  for (final (capability, type, kind) in [
+    (MusicCapability.albums, 'Albums', 'album'),
+    (MusicCapability.artists, 'Artists', 'artist'),
+    (MusicCapability.playlists, 'Playlists', 'playlist'),
+    (MusicCapability.artwork, 'Artwork', 'artwork'),
+    (MusicCapability.tracks, 'Tracks', 'track'),
+  ]) {
+    if (declared.contains(capability)) {
+      calls.add(
+        "case 'query$type': return catalogPageToWire(await (instance as ${type}Capability).query$type(CatalogQuery.fromWire('${config.id}',MusicResourceKind.$kind,value)));",
+      );
+    }
+  }
+  if (declared.contains(MusicCapability.authentication)) {
+    calls.add(
+      "case 'currentUser': return (await (instance as AccountCapability).currentUser()).toWire();",
+    );
+  }
   final packages = <String, Map<String, String>>{};
   for (final uri in [
     publicSdk,
     'package:musaic_extension_sdk/context.dart',
     'package:musaic_extension_api/musaic_extension_api.dart',
     'package:musaic_extension_api/music.dart',
+    'package:musaic_extension_api/catalog.dart',
     'package:musaic_extension_api/configuration.dart',
   ]) {
     final name = Uri.parse(uri);

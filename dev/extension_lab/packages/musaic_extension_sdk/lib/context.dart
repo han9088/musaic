@@ -19,9 +19,20 @@ class ExtensionContext {
     await bridge.hostCall('log', message);
   }
 
-  Future<NetworkResponse> request(String method, String url) async {
+  Future<bool> isSignedIn() async =>
+      (await bridge.hostCall('accountStatus', '')) == 'true';
+
+  Future<NetworkResponse> requestAuthenticated(String method, String url) =>
+      _request('accountRequest', method, url);
+  Future<NetworkResponse> request(String method, String url) =>
+      _request('network', method, url);
+  Future<NetworkResponse> _request(
+    String operation,
+    String method,
+    String url,
+  ) async {
     final data = jsonDecode(
-      await bridge.hostCall('network', jsonEncode([method, url])),
+      await bridge.hostCall(operation, jsonEncode([method, url])),
     );
     return NetworkResponse(data['status'] as int, data['body'] as String);
   }

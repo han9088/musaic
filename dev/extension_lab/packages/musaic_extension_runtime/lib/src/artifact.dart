@@ -70,7 +70,8 @@ class ExtensionArtifact {
       throw const FormatException('Package integrity failed');
     }
     final reader = _Reader(metadata);
-    if (reader.number() != 1)
+    final metadataVersion = reader.number();
+    if (!const {1, 2, 3, 5}.contains(metadataVersion))
       throw const FormatException('Unsupported metadata');
     final descriptor = ArtifactDescriptor(
       reader.string(),
@@ -94,6 +95,28 @@ class ExtensionArtifact {
           paths: reader.list(reader.string),
         ),
       ),
+      account: switch (metadataVersion) {
+        2 => ExtensionAccountConfig(
+          apiOrigin: reader.string(),
+          authorizationEndpoint: reader.string(),
+          tokenEndpoint: reader.string(),
+          clientId: reader.string(),
+          scopes: reader.list(reader.string),
+        ),
+        3 => TokenAccountConfig(
+          apiOrigin: reader.string(),
+          header: reader.string(),
+          scheme: reader.string(),
+        ),
+        5 => CookieAccountConfig(
+          apiOrigin: reader.string(),
+          loginOrigin: reader.string(),
+          loginPath: reader.string(),
+          sessionPath: reader.string(),
+          cookieNames: reader.list(reader.string),
+        ),
+        _ => null,
+      },
     );
     reader.end();
     validateConfig(config);
@@ -108,8 +131,14 @@ Future<Uint8List> signExtension(
   KeyPair key,
 ) async {
   validateConfig(config);
+  final account = config.account;
   final meta = _Writer()
-    ..number(1)
+    ..number(switch (account) {
+      null => 1,
+      CookieAccountConfig() => 5,
+      TokenAccountConfig() => 3,
+      _ => 2,
+    })
     ..string(descriptor.format)
     ..number(descriptor.formatVersion)
     ..string(descriptor.compiler)
@@ -126,6 +155,26 @@ Future<Uint8List> signExtension(
         ..list(p.methods, (w, m) => w.string(m.name))
         ..list(p.paths, (w, s) => w.string(s));
     });
+  if (account is CookieAccountConfig) {
+    meta
+      ..string(account.apiOrigin)
+      ..string(account.loginOrigin)
+      ..string(account.loginPath)
+      ..string(account.sessionPath)
+      ..list(account.cookieNames, (writer, name) => writer.string(name));
+  } else if (account is TokenAccountConfig) {
+    meta
+      ..string(account.apiOrigin)
+      ..string(account.header)
+      ..string(account.scheme);
+  } else if (account != null) {
+    meta
+      ..string(account.apiOrigin)
+      ..string(account.authorizationEndpoint)
+      ..string(account.tokenEndpoint)
+      ..string(account.clientId)
+      ..list(account.scopes, (w, scope) => w.string(scope));
+  }
   final metadata = meta.bytes.takeBytes();
   if (metadata.length > _maxMetadata || code.isEmpty || code.length > _maxCode)
     throw const FormatException('Package size');
@@ -161,6 +210,90 @@ void validateConfig(ExtensionConfig config) {
     throw const FormatException(
       'Invalid extension identity, entrypoint or API version',
     );
+  }
+  final account = config.account;
+  if (config.capabilities.contains(MusicCapability.authentication) !=
+      (account != null)) {
+    throw const FormatException(
+      'Authentication capability requires account configuration',
+    );
+  }
+  if (account is CookieAccountConfig) {
+    validatePermission(
+      NetworkPermission(
+        origin: account.apiOrigin,
+        methods: [HttpMethod.get],
+        paths: [account.sessionPath],
+      ),
+    );
+    validatePermission(
+      NetworkPermission(
+        origin: account.loginOrigin,
+        methods: [HttpMethod.get],
+        paths: [account.loginPath],
+      ),
+    );
+    if ([account.loginPath, account.sessionPath].any((p) => p.contains('*')) ||
+        account.cookieNames.isEmpty ||
+        account.cookieNames.length > 12 ||
+        account.cookieNames.toSet().length != account.cookieNames.length ||
+        account.cookieNames.any(
+          (name) =>
+              !RegExp(r"^[!#$%&'*+.^_`|~A-Za-z0-9-]{1,128}$").hasMatch(name),
+        ) ||
+        !config.permissions.any(
+          (r) =>
+              r.origin == account.apiOrigin &&
+              r.methods.contains(HttpMethod.get) &&
+              r.paths.any(
+                (p) =>
+                    p == account.sessionPath ||
+                    p.endsWith('/**') &&
+                        account.sessionPath.startsWith(
+                          p.substring(0, p.length - 2),
+                        ),
+              ),
+        )) {
+      throw const FormatException(
+        'Invalid cookie account scope or session check',
+      );
+    }
+  } else if (account is TokenAccountConfig) {
+    if (!config.permissions.any((p) => p.origin == account.apiOrigin) ||
+        !{
+          'Authorization',
+          'X-Api-Key',
+          'X-Auth-Token',
+        }.contains(account.header) ||
+        (account.scheme.isNotEmpty &&
+            !RegExp(
+              r'^[A-Za-z][A-Za-z0-9_-]{0,30}$',
+            ).hasMatch(account.scheme))) {
+      throw const FormatException('Invalid personal token configuration');
+    }
+  } else if (account != null) {
+    for (final endpoint in [
+      account.authorizationEndpoint,
+      account.tokenEndpoint,
+    ]) {
+      final uri = Uri.parse(endpoint);
+      if (uri.hasQuery || uri.hasFragment || uri.path.isEmpty)
+        throw const FormatException('Invalid OAuth endpoint');
+      validatePermission(
+        NetworkPermission(
+          origin: uri.origin,
+          methods: [HttpMethod.post],
+          paths: [uri.path],
+        ),
+      );
+      if (endpoint != '${uri.origin}${uri.path}')
+        throw const FormatException('Invalid OAuth authority');
+    }
+    if (!config.permissions.any((p) => p.origin == account.apiOrigin) ||
+        account.clientId.trim().isEmpty ||
+        account.scopes.any((s) => !RegExp(r'^[!-~]+$').hasMatch(s))) {
+      throw const FormatException('Invalid OAuth client, scope or API origin');
+    }
   }
   for (final p in config.permissions) {
     validatePermission(p);

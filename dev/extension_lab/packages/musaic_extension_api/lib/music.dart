@@ -25,7 +25,12 @@ class ResourceId {
   };
 }
 
-abstract class MusicEntity {
+abstract interface class CatalogItem {
+  ResourceId get ref;
+  Map<String, Object?> toWire();
+}
+
+abstract class MusicEntity implements CatalogItem {
   const MusicEntity(this.ref, this.title, {this.extra = const {}});
   final ResourceId ref;
   final String title;
@@ -37,10 +42,11 @@ abstract class MusicEntity {
   };
 }
 
-class ArtworkReference {
+class ArtworkReference implements CatalogItem {
   const ArtworkReference(this.ref, this.url);
   final ResourceId ref;
   final String url;
+  Map<String, Object?> toWire() => {...ref.toWire(), 'url': url};
 }
 
 class Track extends MusicEntity {

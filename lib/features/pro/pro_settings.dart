@@ -58,21 +58,34 @@ class _ProSettingsState extends State<ProSettings> {
   }
 
   Future<void> _initialize(ProBilling billing) async {
+    if (billing.loadsPriceIndependently) {
+      unawaited(_run(billing, billing.loadOffer, independent: true));
+    }
     if (billing.usesApple) await billing.prepareApplePurchases();
     if (!mounted || _billing != billing) return;
     await _run(billing, () async {
       await billing.restoreSession();
       try {
-        await billing.loadOffer();
+        if (!billing.loadsPriceIndependently) {
+          await billing.loadOffer();
+        }
       } finally {
         await billing.refresh();
       }
     });
   }
 
-  Future<void> _run(ProBilling billing, Future<void> Function() action) async {
+  Future<void> _run(
+    ProBilling billing,
+    Future<void> Function() action, {
+    bool independent = false,
+  }) async {
     try {
-      await billing.run(action);
+      if (independent) {
+        await action();
+      } else {
+        await billing.run(action);
+      }
     } catch (error) {
       if (!mounted) return;
       final l10n = AppLocalizations.of(context);
@@ -212,8 +225,14 @@ class _ProSettingsState extends State<ProSettings> {
         final user = billing.user;
         final signedIn = user?.emailVerified == true;
         final price = billing.localizedPrice;
+        final priceLoading = billing.loadsPriceIndependently
+            ? billing.loadingPrice.value
+            : busy;
         final trial = billing.availableTrial;
-        final priceFallback = billing.usesPaddle && billing.offerAvailable
+        final priceFallback =
+            billing.usesPaddle &&
+                !billing.usesGooglePlayPricing &&
+                billing.offerAvailable
             ? l10n.proPriceAtCheckout
             : l10n.proPriceUnavailable;
         return Column(
@@ -225,6 +244,8 @@ class _ProSettingsState extends State<ProSettings> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (price != null) ...[
+                    if (billing.usesGooglePlayPricing)
+                      Text(l10n.proSourceGoogle),
                     const SizedBox(height: 4),
                     Text(
                       l10n.proAnnualPrice(price),
@@ -237,25 +258,31 @@ class _ProSettingsState extends State<ProSettings> {
                     const SizedBox(height: 4),
                     Text(l10n.proAnnualRenewal),
                     if (billing.usesPaddle) Text(l10n.proPriceAtCheckoutNote),
-                  ] else if (!busy)
+                  ] else if (!priceLoading)
                     Text(priceFallback),
                   if (billing.hasPaidAccess) Text(l10n.proActive),
                 ],
               ),
-              trailing: busy && !_accountDialogOpen
+              trailing: priceLoading && !_accountDialogOpen
                   ? ThinkingOrb(
                       size: ThinkingOrbSize.inline,
                       theme: ThinkingOrbTheme.dark,
                       semanticLabel: l10n.proLoading,
                     )
-                  : !busy &&
+                  : !priceLoading &&
                         price == null &&
-                        (billing.usesApple || billing.usesPaddle)
+                        (billing.usesApple ||
+                            billing.usesPaddle ||
+                            billing.usesGooglePlayPricing)
                   ? IconButton(
                       tooltip: l10n.proRetryPrice,
                       icon: const Icon(PhosphorIcons.arrowClockwise),
                       color: AppColors.dialogForeground,
-                      onPressed: () => _run(billing, billing.loadOffer),
+                      onPressed: () => _run(
+                        billing,
+                        billing.loadOffer,
+                        independent: billing.loadsPriceIndependently,
+                      ),
                     )
                   : null,
             ),

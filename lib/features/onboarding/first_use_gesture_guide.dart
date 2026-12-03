@@ -11,7 +11,7 @@ typedef GestureGuideAnimation = ({
   Animation<double> gesture,
 });
 
-/// Runs a visual gesture preview once, and yields to real input immediately.
+/// Runs a first-use gesture preview once.
 class FirstUseGestureGuide extends StatefulWidget {
   const FirstUseGestureGuide({
     super.key,
@@ -20,6 +20,7 @@ class FirstUseGestureGuide extends StatefulWidget {
     required this.duration,
     required this.builder,
     this.holdFocus,
+    this.lockInput = false,
   });
 
   final UsageGuideIntro intro;
@@ -27,6 +28,7 @@ class FirstUseGestureGuide extends StatefulWidget {
   final Duration duration;
   final Widget Function(BuildContext, GestureGuideAnimation? preview) builder;
   final Future<void> Function(Future<void> cancelled)? holdFocus;
+  final bool lockInput;
 
   @override
   State<FirstUseGestureGuide> createState() => _FirstUseGestureGuideState();
@@ -95,24 +97,32 @@ class _FirstUseGestureGuideState extends State<FirstUseGestureGuide>
     ),
   );
   late final AppLifecycleListener _lifecycle;
+  late final _inputBarrier = OverlayPortalController()..show();
   Timer? _startTimer;
   Completer<void>? _cancelFocusHold;
-  bool _eligible = false;
+  bool? _eligible;
   final Set<int> _activePointers = {};
   bool _playing = false;
+  bool _inputLocked = false;
+
+  bool get _canShowGuide =>
+      widget.enabled &&
+      !MediaQuery.disableAnimationsOf(context) &&
+      !MediaQuery.accessibleNavigationOf(context) &&
+      (ModalRoute.isCurrentOf(context) ?? true);
 
   bool get _canPlay {
     final lifecycle = WidgetsBinding.instance.lifecycleState;
-    return widget.enabled &&
-        (lifecycle == null || lifecycle == AppLifecycleState.resumed) &&
-        !MediaQuery.disableAnimationsOf(context) &&
-        !MediaQuery.accessibleNavigationOf(context) &&
-        (ModalRoute.isCurrentOf(context) ?? true);
+    return _canShowGuide &&
+        (lifecycle == null || lifecycle == AppLifecycleState.resumed);
   }
 
   @override
   void initState() {
     super.initState();
+    if (widget.lockInput) {
+      FocusManager.instance.addEarlyKeyEventHandler(_handleKeyEvent);
+    }
     _lifecycle = AppLifecycleListener(onStateChange: (_) => _schedule());
     UsageGuidePreference.introReset.addListener(_onIntroReset);
     unawaited(_restore());
@@ -124,7 +134,11 @@ class _FirstUseGestureGuideState extends State<FirstUseGestureGuide>
     if (!mounted || revision != UsageGuidePreference.introReset.value) {
       return;
     }
-    _eligible = eligible;
+    if (widget.lockInput) {
+      setState(() => _eligible = eligible);
+    } else {
+      _eligible = eligible;
+    }
     _schedule();
   }
 
@@ -145,6 +159,13 @@ class _FirstUseGestureGuideState extends State<FirstUseGestureGuide>
   @override
   void didUpdateWidget(FirstUseGestureGuide oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.lockInput != oldWidget.lockInput) {
+      if (widget.lockInput) {
+        FocusManager.instance.addEarlyKeyEventHandler(_handleKeyEvent);
+      } else {
+        FocusManager.instance.removeEarlyKeyEventHandler(_handleKeyEvent);
+      }
+    }
     _schedule();
   }
 
@@ -153,16 +174,15 @@ class _FirstUseGestureGuideState extends State<FirstUseGestureGuide>
       _startTimer?.cancel();
       _startTimer = null;
       _stop();
-    } else if (_eligible) {
+    } else if (_eligible == true && !_playing) {
       _startTimer ??= Timer(const Duration(milliseconds: 1800), _play);
     }
   }
 
   void _play() {
     _startTimer = null;
-    if (!_eligible || !_canPlay) return;
-    _eligible = false;
-    unawaited(UsageGuidePreference.markIntroSeen(widget.intro));
+    if (_eligible != true || !_canPlay) return;
+    if (!widget.lockInput) _markSeen();
     setState(() => _playing = true);
     unawaited(_run());
   }
@@ -182,11 +202,28 @@ class _FirstUseGestureGuideState extends State<FirstUseGestureGuide>
       } else {
         await _animation.forward(from: 0).orCancel;
       }
-      if (mounted) _stop();
+      if (mounted) {
+        if (_eligible == true) _markSeen();
+        _stop();
+      }
     } on TickerCanceled {
-      // Pointer input or disposal already stopped the guide.
+      // A stopped or disposed guide has already released its animation.
+    } catch (_) {
+      if (mounted && widget.lockInput) {
+        _eligible = false;
+        _stop();
+      }
+      rethrow;
     }
   }
+
+  void _markSeen() {
+    _eligible = false;
+    unawaited(UsageGuidePreference.markIntroSeen(widget.intro));
+  }
+
+  KeyEventResult _handleKeyEvent(KeyEvent _) =>
+      _inputLocked ? KeyEventResult.handled : KeyEventResult.ignored;
 
   void _interrupt() {
     _eligible = false;
@@ -241,6 +278,9 @@ class _FirstUseGestureGuideState extends State<FirstUseGestureGuide>
 
   @override
   void dispose() {
+    if (widget.lockInput) {
+      FocusManager.instance.removeEarlyKeyEventHandler(_handleKeyEvent);
+    }
     _startTimer?.cancel();
     _cancelFocusHold?.complete();
     UsageGuidePreference.introReset.removeListener(_onIntroReset);
@@ -250,14 +290,33 @@ class _FirstUseGestureGuideState extends State<FirstUseGestureGuide>
   }
 
   @override
-  Widget build(BuildContext context) => Listener(
-    behavior: HitTestBehavior.translucent,
-    onPointerDown: _handlePointerDown,
-    onPointerUp: _handlePointerUp,
-    onPointerCancel: _handlePointerCancel,
-    onPointerSignal: _handlePointerSignal,
-    onPointerPanZoomStart: _handlePointerPanZoomStart,
-    onPointerPanZoomEnd: _handlePointerPanZoomEnd,
-    child: widget.builder(context, _playing ? _preview : null),
-  );
+  Widget build(BuildContext context) {
+    final child = widget.builder(context, _playing ? _preview : null);
+    _inputLocked =
+        widget.lockInput && (_playing || (_eligible != false && _canShowGuide));
+    if (widget.lockInput) {
+      return PopScope(
+        canPop: !_inputLocked,
+        child: OverlayPortal(
+          controller: _inputBarrier,
+          overlayChildBuilder: (_) => _inputLocked
+              ? const BlockSemantics(
+                  child: AbsorbPointer(child: SizedBox.expand()),
+                )
+              : const SizedBox.shrink(),
+          child: child,
+        ),
+      );
+    }
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: _handlePointerDown,
+      onPointerUp: _handlePointerUp,
+      onPointerCancel: _handlePointerCancel,
+      onPointerSignal: _handlePointerSignal,
+      onPointerPanZoomStart: _handlePointerPanZoomStart,
+      onPointerPanZoomEnd: _handlePointerPanZoomEnd,
+      child: child,
+    );
+  }
 }

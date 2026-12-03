@@ -4,7 +4,8 @@ import 'package:flutter_email_sender/flutter_email_sender.dart';
 import 'package:in_app_review/in_app_review.dart';
 import 'package:share_plus/share_plus.dart';
 
-const _appleAppStoreId = String.fromEnvironment('MUSAIC_APP_STORE_ID');
+import '../config/env.dart';
+
 const musaicContactEmail = 'deskbtm@gmail.com';
 final _musaicUrl = Uri.https('musaic.deskbtm.com');
 
@@ -22,16 +23,17 @@ Future<bool> composeMusaicContactEmail() async {
 }
 
 Future<bool> openMusaicReview() async {
+  final appStoreId = Env.appleAppStoreId;
   final hasStoreListing = switch (defaultTargetPlatform) {
     TargetPlatform.android => true,
-    TargetPlatform.iOS || TargetPlatform.macOS => _appleAppStoreId.isNotEmpty,
+    TargetPlatform.iOS || TargetPlatform.macOS => appStoreId.isNotEmpty,
     _ => false,
   };
   if (kIsWeb || !hasStoreListing) return false;
 
   try {
     await InAppReview.instance.openStoreListing(
-      appStoreId: _appleAppStoreId.isEmpty ? null : _appleAppStoreId,
+      appStoreId: appStoreId.isEmpty ? null : appStoreId,
     );
     return true;
   } catch (_) {

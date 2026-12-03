@@ -30,14 +30,23 @@ class GestureGuideSpotlight extends StatefulWidget {
   final SpotlightExpansion? expansion;
   final Widget? caption;
 
+  static final _program = ui.FragmentProgram.fromAsset(
+    'shaders/gesture_guide_spotlight.frag',
+  );
+
+  static Future<void> preload() async {
+    try {
+      await _program;
+    } catch (_) {
+      // The spotlight has a canvas fallback when the shader is unavailable.
+    }
+  }
+
   @override
   State<GestureGuideSpotlight> createState() => _GestureGuideSpotlightState();
 }
 
 class _GestureGuideSpotlightState extends State<GestureGuideSpotlight> {
-  static final _program = ui.FragmentProgram.fromAsset(
-    'shaders/gesture_guide_spotlight.frag',
-  );
   final _portal = OverlayPortalController()..show();
   ({Size viewport, Rect target})? _anchor;
   ui.FragmentShader? _shader;
@@ -51,7 +60,7 @@ class _GestureGuideSpotlightState extends State<GestureGuideSpotlight> {
 
   Future<void> _loadShader() async {
     try {
-      final program = await _program;
+      final program = await GestureGuideSpotlight._program;
       if (!mounted) return;
       setState(() => _shader = program.fragmentShader());
     } catch (error) {

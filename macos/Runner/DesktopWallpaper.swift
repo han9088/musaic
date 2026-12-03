@@ -3,7 +3,7 @@ import FlutterMacOS
 
 final class DesktopWallpaper {
   private static let skipInputMonitoringNoticeKey = "wallpaper.continueWithoutInputMonitoring"
-  private unowned let mainWindow: NSWindow
+  private unowned let mainWindow: MainFlutterWindow
   private let channel: FlutterMethodChannel
   private var session: (window: NSWindow, originalFrame: NSRect)?
   private var localKeys: Any?
@@ -16,7 +16,7 @@ final class DesktopWallpaper {
   private var trayReady = false
   var closeToBackground: Bool { shortcutReady || trayReady }
 
-  init(window: NSWindow, messenger: FlutterBinaryMessenger) {
+  init(window: MainFlutterWindow, messenger: FlutterBinaryMessenger) {
     mainWindow = window
     channel = FlutterMethodChannel(
       name: "com.deskbtm.musaic/desktop_wallpaper", binaryMessenger: messenger)
@@ -80,7 +80,8 @@ final class DesktopWallpaper {
 
   private var canShow: Bool {
     mainWindow.isVisible && !mainWindow.isMiniaturized
-      && !mainWindow.styleMask.contains(.fullScreen) && mainWindow.attachedSheet == nil
+      && !mainWindow.isCanvasFullScreen && !mainWindow.styleMask.contains(.fullScreen)
+      && mainWindow.attachedSheet == nil
       && NSApp.modalWindow == nil
   }
 

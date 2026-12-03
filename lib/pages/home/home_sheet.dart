@@ -67,6 +67,7 @@ class HomeSheet extends StatefulWidget {
     this.icons = const AppIconService(),
     this.enabled = true,
     this.playbackReady = true,
+    this.playbackIntroReady = true,
     this.sources,
     this.playback,
     this.onLocatePlayingAlbum,
@@ -101,6 +102,7 @@ class HomeSheet extends StatefulWidget {
   final AppIconService icons;
   final bool enabled;
   final bool playbackReady;
+  final bool playbackIntroReady;
   final MusicSourceController? sources;
   final AlbumPlayback? playback;
   final VoidCallback? onLocatePlayingAlbum;
@@ -573,7 +575,8 @@ class _HomeSheetState extends State<HomeSheet> {
       widget.playback == null || widget.settingsWindow != null
       ? _buildHome(context, null)
       : PlaybackGestureIntro(
-          enabled: _playbackAvailable && !_open,
+          enabled: widget.playbackIntroReady && _playbackAvailable && !_open,
+          lockInput: kIsWeb,
           sheetDetent: _firstSheetDetent,
           buildSheet: _buildSettingsSheet,
           builder: _buildHome,

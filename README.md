@@ -11,30 +11,51 @@ mise exec -- dart run build_runner build
 mise exec -- flutter run
 ```
 
+## Application configuration
+
+Use Envied for application environment settings. Declare fields in
+[`lib/config/env.dart`](lib/config/env.dart). For local or release overrides,
+copy the annotated [`.env.example`](.env.example) to `.env.local` in the project
+root and uncomment the settings you need. Envied loads `.env` first and applies
+the values in `.env.local` on top. Keep `.env.local` out of version control.
+
+After changing `.env.local`, including when switching release variants, clear
+the generator cache and regenerate before running or building the app.
+
+```sh
+mise exec -- dart run build_runner clean
+mise exec -- dart run build_runner build
+```
+
 Settings → Support shares `https://musaic.deskbtm.com` and opens the store
-listing for reviews. For iOS and macOS release builds, pass the numeric Apple
-ID from App Store Connect as `--dart-define=MUSAIC_APP_STORE_ID=<id>`.
+listing for reviews. For iOS and macOS release builds, set `MUSAIC_APP_STORE_ID`
+to the numeric app ID from App Store Connect.
 
 Settings → Troubleshooting exports a local diagnostic report and can attach it
-to a feedback email. Set `--dart-define=MUSAIC_FEEDBACK_EMAIL=<address>` to
-prefill the recipient in the native mail composer.
+to a feedback email. Set `MUSAIC_FEEDBACK_EMAIL` to the address you want to
+prefill in the native mail composer.
 
 ## Performance tests
 
 Connect a phone and run `./scripts/perf.py` to benchmark canvas gestures, Cover Flow, Audius source switching, layout transitions, and the settings sheet. Results are written to `build/performance/all.json`. See the [performance test guide](test/performance/README.md) for individual suites and live Audius runs.
 
+## Third-party music sources
+
+On Android, iOS, and macOS, open Settings → Laboratory and turn on Music source extensions. Install a signed `.musaic` file and tap its name to grant network access, connect an account, and browse its catalog. The [catalog and account guide](dev/extension_lab/docs/catalog-and-accounts.md) covers installation, authoring, the public Deezer example, and a self-hosted private music library.
+
+To build your own music source, follow the [extension development guide](dev/extension_lab/docs/extension-development.md) to write, test, and sign a `.musaic` package.
+
 ## Audius music source
 
 Choose Audius in Settings → Music source to browse trending public albums.
-Set `AUDIUS_API_KEY` in the project-root `.env` and run
-`mise exec -- dart run build_runner build` before building the app. Envied
-generates the configuration used by both account login and the public catalog.
+Set `AUDIUS_API_KEY` in `.env.local` to use your own Audius developer app.
+Envied generates the configuration used by both account login and the public catalog.
 The public catalog can also load without a key.
 
 The Audius tab appears in Settings while Audius is selected. Its optional account
 connection runs on Android, iOS, and macOS. In Audius Developer Apps, register
 `com.deskbtm.musaic.audius://oauth/callback` for the developer app whose public
-API key is in `.env`.
+API key is configured for the build.
 My Audius displays favorite tracks, favorite albums, and
 public playlists. Choose the favorite-albums canvas explicitly to replace the
 trending catalog. The first favorite or unfavorite prompts for write access.
@@ -46,17 +67,16 @@ from the Audius tab to remove the stored session.
 The Dart SDK is pinned to a source revision. Dependency resolution requires
 read access to the Indiebase Git repository. The app defaults to the Musaic
 Sandbox storefront and its `pro.yearly` plan in Debug and Release. To use a
-different Project, supply both
-`--dart-define=MUSAIC_INDIEBASE_BASE_URL=<project-runtime-url>` and
-`--dart-define=MUSAIC_INDIEBASE_API_KEY=<project-api-key>`. Use the Project
-Runtime URL and its client API key. Keep admin credentials server-side.
+different Project, set `MUSAIC_INDIEBASE_BASE_URL` to the Project Runtime URL
+and `MUSAIC_INDIEBASE_API_KEY` to its client API key in `.env.local`. Keep admin
+credentials server-side.
 
 In the Indiebase Project, enable email authentication and configure email
 delivery if verification is required. Map the Apple subscription and Paddle
 sales plan to the same entitlement. The app uses `pro` by default. Use the same
 Project and sign in with the same Musaic account on every device.
 
-Set these `--dart-define` values when you need a different plan or distribution.
+Set these values in `.env.local` when you need a different plan or distribution.
 
 | Build | Payment | Build settings |
 | --- | --- | --- |
@@ -71,6 +91,13 @@ price and recovers unfinished purchases for the signed-in account. A Mac build
 without a distribution value can only read account membership. Use the app's
 provisioning profile so its private Keychain can persist sign-in. Sign and
 notarize the website build with Developer ID.
+
+On iOS, Pro queries StoreKit first and falls back to Indiebase for the same
+App Store storefront. On Android, a Google Play install uses Play Billing
+first when `MUSAIC_PRO_GOOGLE_PRODUCT_ID` and `MUSAIC_PRO_GOOGLE_BASE_PLAN_ID`
+are configured. Indiebase can supply the same Play base plan price as a
+fallback. Other Android installs load the Paddle storefront through
+Indiebase. The Google Play price is labeled separately from Paddle checkout.
 
 For Paddle, link the sales plan to the configured entitlement. The default
 payment link must open a page that loads Paddle.js. After payment, return to

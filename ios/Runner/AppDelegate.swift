@@ -13,6 +13,7 @@ import UIKit
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    ExtensionCookieLogin.register(engineBridge.applicationRegistrar.messenger())
     let channel = FlutterMethodChannel(
       name: "com.deskbtm.musaic/coverflow_photos",
       binaryMessenger: engineBridge.applicationRegistrar.messenger()

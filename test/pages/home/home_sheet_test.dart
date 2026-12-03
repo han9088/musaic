@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_email_sender_method_channel/flutter_email_sender_method_channel.dart';
@@ -59,11 +60,14 @@ void main() {
     );
   }
 
-  setUp(() {
+  setUp(() async {
     final previous = SharedPreferencesAsyncPlatform.instance;
     SharedPreferencesAsyncPlatform.instance =
         InMemorySharedPreferencesAsync.empty();
     addTearDown(() => SharedPreferencesAsyncPlatform.instance = previous);
+    if (kIsWeb) {
+      await UsageGuidePreference.markIntroSeen(UsageGuideIntro.playback);
+    }
   });
 
   testWidgets('first-use guide demonstrates two pulls on the playback bar', (
@@ -119,7 +123,7 @@ void main() {
     expect(touch, findsNothing);
     expect(find.text('Previous track'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
-  });
+  }, skip: kIsWeb);
 
   testWidgets('first-use guide waits for input to finish before starting', (
     tester,
@@ -151,11 +155,12 @@ void main() {
     await tester.pump(const Duration(milliseconds: 680));
     expect(spotlight, findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
-  });
+  }, skip: kIsWeb);
 
   testWidgets('first-use guide reveals and closes the first settings detent', (
     tester,
   ) async {
+    if (kIsWeb) await UsageGuidePreference.resetIntros();
     const viewport = Size(402, 874);
     tester.view.physicalSize = viewport;
     tester.view.devicePixelRatio = 1;
@@ -222,6 +227,97 @@ void main() {
     expect(settingsCaption, findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets('Web first-use playback guide locks input until it finishes', (
+    tester,
+  ) async {
+    await UsageGuidePreference.resetIntros();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final playback = AlbumPlayback();
+    addTearDown(playback.dispose);
+    var taps = 0;
+    var keys = 0;
+    var scrolls = 0;
+    const outside = Offset(40, 90);
+    final spotlight = find.byType(GestureGuideSpotlight);
+    final settingsCaption = find.text('Swipe Up for Settings');
+
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: AppBottomSheetHost(
+          child: HomeSheet(
+            playback: playback,
+            child: Focus(
+              autofocus: true,
+              onKeyEvent: (_, event) {
+                if (event is KeyDownEvent) keys++;
+                return KeyEventResult.handled;
+              },
+              child: Listener(
+                onPointerSignal: (_) => scrolls++,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => taps++,
+                  child: const SizedBox.expand(),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final host = DeskBottomSheet.of(tester.element(find.byType(HomeSheet)));
+
+    Future<void> tryInput() async {
+      await tester.tapAt(outside);
+      await tester.sendEventToBinding(
+        const PointerScrollEvent(position: outside, scrollDelta: Offset(0, 30)),
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+    }
+
+    await tester.pump();
+    await tryInput();
+    expect([taps, scrolls, keys], [0, 0, 0]);
+    await tester.pump(const Duration(milliseconds: 1800));
+    await tester.pump(const Duration(milliseconds: 680));
+    expect(spotlight, findsOneWidget);
+    await tryInput();
+    expect(spotlight, findsOneWidget);
+    expect([taps, scrolls, keys], [0, 0, 0]);
+    expect(
+      await UsageGuidePreference.shouldPlayIntro(UsageGuideIntro.playback),
+      isTrue,
+    );
+
+    await tester.pump(const Duration(milliseconds: 4690));
+    await tester.pumpAndSettle();
+    expect(settingsCaption, findsOneWidget);
+    expect(host.isPresented, isTrue);
+    final handle = tester.getCenter(find.byType(BottomSheetHandle));
+    await tester.tapAt(handle.translate(0, 45));
+    await tester.dragFrom(handle, const Offset(0, 130));
+    await tryInput();
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(host.isPresented, isTrue);
+    expect(spotlight, findsOneWidget);
+
+    await tester.pump(const Duration(milliseconds: 900));
+    await tester.pumpAndSettle();
+    expect(host.isPresented, isFalse);
+    expect(spotlight, findsNothing);
+    expect(
+      await UsageGuidePreference.shouldPlayIntro(UsageGuideIntro.playback),
+      isFalse,
+    );
+    await tryInput();
+    expect([taps, scrolls, keys], [1, 1, 1]);
+    await tester.pumpWidget(const SizedBox.shrink());
+  }, skip: !kIsWeb);
 
   testWidgets(
     'five quick About icon taps unlock options and reset both demos',

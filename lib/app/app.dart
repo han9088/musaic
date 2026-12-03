@@ -83,13 +83,18 @@ class _MusaicAppState extends State<MusaicApp> {
     final channel = proPaymentChannel(defaultTargetPlatform);
     return ProBilling(
       runtime: runtime,
-      entitlementKey: proEntitlementKey,
+      entitlementKey: Env.proEntitlementKey,
       appleProductId: channel == ProPaymentChannel.apple
-          ? proAppleProductId
+          ? Env.proAppleProductId
           : '',
       paddleOfferKey: channel == ProPaymentChannel.paddle
-          ? proPaddleOfferKey
+          ? Env.proPaddleOfferKey
           : '',
+      googleProductId:
+          !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+          ? Env.proGoogleProductId
+          : '',
+      googleBasePlanId: Env.proGoogleBasePlanId,
     );
   }
 

@@ -4,7 +4,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:musaic/config/indiebase_config.dart';
+import 'package:musaic/config/env.dart';
 import 'package:musaic/features/pro/pro_billing.dart';
 import 'package:musaic/services/indiebase_runtime.dart';
 
@@ -12,7 +12,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test(
-    'uses the default Sandbox offer and retries checkout for the same account',
+    'uses the Sandbox offer and retries checkout for the same account',
     () async {
       FlutterSecureStorage.setMockInitialValues({});
       final actionIds = <String>[];
@@ -20,6 +20,8 @@ void main() {
       var grantActive = false;
       var storefrontEnvironment = 'sandbox';
       final runtime = IndiebaseRuntime.fromEnvironment(
+        baseUrl: Env.indiebaseSandboxBaseUrl,
+        apiKey: '',
         httpClient: MockClient((request) async {
           expect(request.url.host, 'indiebase-musaic.deskbtm.workers.dev');
           expect(request.headers['X-Indiebase-Key'], isNull);
@@ -69,7 +71,7 @@ void main() {
       final billing = ProBilling(
         runtime: runtime,
         entitlementKey: 'pro',
-        paddleOfferKey: proPaddleOfferKey,
+        paddleOfferKey: 'pro.yearly',
         openCheckout: (uri) async {
           opened.add(uri);
           return opened.length > 1;

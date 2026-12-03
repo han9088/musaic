@@ -1,0 +1,17 @@
+appId: com.deskbtm.musaic
+---
+- repeat:
+    times: 3
+    commands:
+      - extendedWaitUntil:
+          visible: ".*Shelf password.*"
+          timeout: 55000
+      - tapOn: ".*Shelf password.*"
+      - inputText: ${QA_PASSWORD}
+      - tapOn:
+          text: "Open my library"
+          retryTapIfNoChange: true
+      - extendedWaitUntil:
+          visible: "Signed in to Record Shelf"
+          timeout: 30000
+      - tapOn: "Done|完成|确定"

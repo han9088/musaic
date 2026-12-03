@@ -33,8 +33,144 @@
 
   <title>Musaic</title>
   <link rel="manifest" href="manifest.json">
+  <style>
+    html, body { margin: 0; background: #000; }
+
+    #musaic-startup {
+      --musaic-accent: #c20040;
+      position: fixed;
+      inset: 0;
+      z-index: 2147483647;
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+      background: #000;
+    }
+
+    .startup-grid {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      pointer-events: none;
+    }
+
+    .startup-grid-surface {
+      position: absolute;
+      inset: calc(-2 * var(--cell-size)) 0 auto calc(-2 * var(--cell-size));
+    }
+
+    .startup-grid-row {
+      height: var(--cell-size);
+      background-image: linear-gradient(90deg, #202020 50%, transparent 50%);
+      background-size: calc(2 * var(--cell-size)) 100%;
+      opacity: 0.36;
+    }
+
+    .startup-grid-row:nth-child(even) { background-position-x: var(--cell-size); }
+
+    .startup-content { position: relative; }
+
+    .startup-title {
+      position: absolute;
+      inset-inline: 0;
+      bottom: 100%;
+      margin: 0 0 22px;
+      color: var(--musaic-accent);
+      font: 700 16px/1.2 system-ui, sans-serif;
+      text-align: center;
+    }
+
+    #musaic-startup [role="progressbar"] {
+      width: min(128px, 40vw);
+      height: 2px;
+      background: #303030;
+    }
+
+    #musaic-startup span {
+      display: block;
+      width: var(--progress, 20%);
+      height: 100%;
+      background: #fff;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      #musaic-startup span { transition: width 180ms ease-out; }
+    }
+  </style>
 </head>
 <body>
+  <div id="musaic-startup">
+    <div class="startup-grid" aria-hidden="true">
+      <div class="startup-grid-surface"></div>
+    </div>
+    <div class="startup-content">
+      <p class="startup-title">Musaic</p>
+      <div role="progressbar" aria-label="Loading Musaic" aria-valuenow="20">
+        <span></span>
+      </div>
+    </div>
+  </div>
+  <script>
+    (() => {
+      const grid = document.querySelector('.startup-grid');
+      const surface = grid.firstElementChild;
+      const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+      const direction = Math.random() * Math.PI * 2;
+      const velocityX = Math.cos(direction) * 22;
+      const velocityY = Math.sin(direction) * 22;
+      const started = performance.now();
+      let cellSize = 64;
+      let viewportHeight = 0;
+      let rows = [];
+      let frame = 0;
+
+      function render(now) {
+        if (!grid.isConnected || !viewportHeight) return;
+        const moving = !reducedMotion.matches;
+        const seconds = moving ? (now - started) / 1000 : 0;
+        // Two tiles repeat the checker pattern without a visible jump.
+        const period = cellSize * 2;
+        const offsetX = ((seconds * velocityX) % period + period) % period;
+        const offsetY = ((seconds * velocityY) % period + period) % period;
+        surface.style.transform = `translate3d(${offsetX}px, ${offsetY}px, 0)`;
+
+        const waveY = viewportHeight * (1 - Math.cos(seconds * Math.PI * 2 / 6.2)) / 2;
+        rows.forEach((row, index) => {
+          const center = (index - 1.5) * cellSize + offsetY;
+          const intensity = Math.max(0, 1 - Math.abs(center - waveY) / (viewportHeight * 0.28));
+          row.style.opacity = moving ? 0.3 + 0.46 * intensity ** 2 * (3 - 2 * intensity) : 0.36;
+        });
+        if (moving) frame = requestAnimationFrame(render);
+      }
+
+      function refresh() {
+        cancelAnimationFrame(frame);
+        render(performance.now());
+      }
+
+      const resize = new ResizeObserver(([{contentRect: {width, height}}]) => {
+        if (!grid.isConnected) {
+          cancelAnimationFrame(frame);
+          resize.disconnect();
+          reducedMotion.removeEventListener('change', refresh);
+          return;
+        }
+
+        viewportHeight = height;
+        cellSize = Math.round(Math.min(148, Math.max(64, Math.min(width, height) / 7)));
+        rows = Array.from({length: Math.ceil(height / cellSize) + 2}, () => {
+          const row = document.createElement('div');
+          row.className = 'startup-grid-row';
+          return row;
+        });
+        grid.style.setProperty('--cell-size', `${cellSize}px`);
+        surface.replaceChildren(...rows);
+        refresh();
+      });
+      resize.observe(grid);
+      reducedMotion.addEventListener('change', refresh);
+    })();
+  </script>
   <!--
     You can customize the "flutter_bootstrap.js" script.
     This is useful to provide a custom configuration to the Flutter loader

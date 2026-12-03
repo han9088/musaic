@@ -16,6 +16,76 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsLaboratory => '实验室';
 
   @override
+  String get extensionActionFailed => '请求失败，请检查扩展账号和网络授权。';
+
+  @override
+  String get extensionLoadFailed => '无法打开此扩展。';
+
+  @override
+  String get extensionRetry => '重试';
+
+  @override
+  String extensionCookieOrigins(String login, String api) {
+    return '登录：$login\nAPI：$api';
+  }
+
+  @override
+  String get extensionCookieGrant => '请先在「网络访问」中允许登录状态查询。';
+
+  @override
+  String extensionCookieNames(String names) {
+    return '网站会话 Cookie：$names';
+  }
+
+  @override
+  String get extensionToken => '个人访问令牌';
+
+  @override
+  String get extensionAccount => '扩展账号';
+
+  @override
+  String get extensionSignedIn => '已登录 · 查看用户资料';
+
+  @override
+  String get extensionConnect => '登录此音源';
+
+  @override
+  String get extensionDisconnect => '退出此音源';
+
+  @override
+  String get extensionNetwork => '网络访问';
+
+  @override
+  String get extensionCatalog => '曲库查询';
+
+  @override
+  String get extensionArtists => '艺人';
+
+  @override
+  String get extensionPlaylists => '歌单';
+
+  @override
+  String get extensionTracks => '曲目';
+
+  @override
+  String get extensionAlbums => '专辑';
+
+  @override
+  String get extensionArtwork => '封面';
+
+  @override
+  String get extensionQuery => '搜索曲库';
+
+  @override
+  String get extensionBrowse => '查询';
+
+  @override
+  String get extensionNoResults => '没有结果';
+
+  @override
+  String get extensionNextPage => '下一页';
+
+  @override
   String get extensionEnable => '音乐源拓展';
 
   @override

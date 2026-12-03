@@ -21,6 +21,8 @@ dependencies:
       url: https://github.com/indiebase/sdks.git
       ref: 6a68ccc852e78614afb8f228606556b438912887
       path: dart
+  in_app_purchase: ^3.3.1
+  in_app_purchase_android: ^0.5.3
   in_app_purchase_platform_interface: ^1.4.1
   in_app_purchase_storekit: ^0.4.17
   package_info_plus: ^10.2.2
@@ -62,6 +64,10 @@ dependencies:
   in_app_review: ^2.0.12
   share_plus: ^13.3.1
   cryptography: ^2.7.0
+  musaic_extension_api:
+    path: dev/extension_lab/packages/musaic_extension_api
+  musaic_extension_runtime_flutter_eval:
+    path: dev/extension_lab/packages/musaic_extension_runtime_flutter_eval
   musaic_extension_runtime:
     path: dev/extension_lab/packages/musaic_extension_runtime
   file_picker: ^13.4.1

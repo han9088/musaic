@@ -5,13 +5,21 @@ import 'package:signals_flutter/signals_flutter.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../../services/extensions/extension_library.dart';
+import '../../storage/extensions/installed_extension.dart';
 import '../../ui/dialogs/app_notification.dart';
 import '../../ui/widgets/settings_section_heading.dart';
+import 'extension_details.dart';
 
 class ExtensionLabSettings extends StatefulWidget {
-  const ExtensionLabSettings({super.key, required this.library});
+  const ExtensionLabSettings({
+    super.key,
+    required this.library,
+    this.openDetails = openExtensionDetails,
+  });
 
   final ExtensionLibrary library;
+  final void Function(BuildContext, ExtensionLibrary, InstalledExtension)
+  openDetails;
 
   @override
   State<ExtensionLabSettings> createState() => _ExtensionLabSettingsState();
@@ -93,7 +101,11 @@ class _ExtensionLabSettingsState extends State<ExtensionLabSettings> {
               for (final entry in library.installed.value)
                 ListTile(
                   title: Text(entry.name),
-                  subtitle: Text(entry.version),
+                  subtitle: Text('${entry.version} · ${entry.id}'),
+                  trailing: const Icon(PhosphorIcons.caretRight),
+                  onTap: _busy
+                      ? null
+                      : () => widget.openDetails(context, library, entry),
                 ),
             ],
           ],

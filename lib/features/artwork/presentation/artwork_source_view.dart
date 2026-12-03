@@ -2,6 +2,7 @@
 
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/widgets.dart';
 
 import '../../../services/music/directory_music_library.dart';
@@ -14,6 +15,7 @@ import 'artwork_accent.dart';
 import 'artwork_renderer.dart';
 import 'custom_artwork_scope.dart';
 import 'directory_artwork.dart';
+import 'initial_artwork_scope.dart';
 
 /// 负责资源请求与展示之间的生命周期，不直接接触下载器或缓存实现。
 class ArtworkSourceView extends StatefulWidget {
@@ -67,12 +69,27 @@ class _ArtworkSourceViewState extends State<ArtworkSourceView> {
   int? _originalDecodeResolution;
   int? _xeroxResolution;
   XeroxRasterKey? _lastBackgroundKey;
+  VoidCallback? _completeInitialArtwork;
+
+  @override
+  void initState() {
+    super.initState();
+    if (kIsWeb) {
+      _completeInitialArtwork = InitialArtworkScope.read(context)?.track();
+    }
+  }
+
+  void _finishInitialArtwork() {
+    _completeInitialArtwork?.call();
+    _completeInitialArtwork = null;
+  }
 
   void _retry() {
     if (mounted) setState(_resolve);
   }
 
   void _failed({(int, bool)? render}) {
+    if (kIsWeb) _finishInitialArtwork();
     _resourceLease?.requestRetry(_retry, render: render);
   }
 
@@ -112,6 +129,7 @@ class _ArtworkSourceViewState extends State<ArtworkSourceView> {
 
   @override
   void dispose() {
+    if (kIsWeb) _finishInitialArtwork();
     _resourceLease?.release();
     super.dispose();
   }
@@ -165,9 +183,9 @@ class _ArtworkSourceViewState extends State<ArtworkSourceView> {
       processedImage: processedImage,
       originalFrameBuilder: widget.originalFrameBuilder,
       onOriginalFrame: () {
-        if (revision == _resourceRevision &&
-            widget.prepareXerox &&
-            widget.request.previewResolution == null) {
+        if (revision != _resourceRevision) return;
+        if (kIsWeb) _finishInitialArtwork();
+        if (widget.prepareXerox && widget.request.previewResolution == null) {
           _scheduleBackgroundXerox(plan);
         }
       },
@@ -233,6 +251,7 @@ class _ArtworkSourceViewState extends State<ArtworkSourceView> {
             request: plan.xeroxRequest,
             pipeline: _pipeline,
             builder: (image, error) {
+              if (kIsWeb && image != null) _finishInitialArtwork();
               if (error != null && image == null) {
                 _failed(render: (resolution, true));
               }

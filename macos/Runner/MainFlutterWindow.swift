@@ -4,6 +4,14 @@ import FlutterMacOS
 class MainFlutterWindow: NSWindow {
   private(set) var desktopWallpaper: DesktopWallpaper?
   private var settingsWindow: MacSettingsWindow?
+  private var windowedState: (
+    frame: NSRect, style: NSWindow.StyleMask, movable: Bool,
+    presentation: NSApplication.PresentationOptions
+  )?
+
+  var isCanvasFullScreen: Bool { windowedState != nil }
+  override var canBecomeKey: Bool { isCanvasFullScreen || super.canBecomeKey }
+  override var canBecomeMain: Bool { isCanvasFullScreen || super.canBecomeMain }
 
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
@@ -20,9 +28,11 @@ class MainFlutterWindow: NSWindow {
     self.contentViewController = flutterViewController
     self.setFrame(windowFrame, display: true)
     self.minSize = NSSize(width: 360, height: 400)
+    collectionBehavior.insert(.fullScreenPrimary)
     applyMusaicChrome()
 
     RegisterGeneratedPlugins(registry: flutterViewController)
+    ExtensionCookieLogin.register(flutterViewController.engine.binaryMessenger)
     AppIconPlugin.register(with: flutterViewController.registrar(forPlugin: "AppIconPlugin"))
     desktopWallpaper = DesktopWallpaper(window: self, messenger: flutterViewController.engine.binaryMessenger)
     if supportsMultiView {
@@ -34,6 +44,52 @@ class MainFlutterWindow: NSWindow {
 
   func requestSettings() {
     settingsWindow?.requestOpen()
+  }
+
+  override func toggleFullScreen(_ sender: Any?) {
+    if let state = windowedState {
+      windowedState = nil
+      styleMask = state.style
+      isMovable = state.movable
+      applyMusaicChrome()
+      NSApp.presentationOptions = state.presentation
+      setFrame(state.frame, display: true)
+      return
+    }
+
+    guard isVisible, !isMiniaturized, attachedSheet == nil,
+      desktopWallpaper?.isActive != true, let screen
+    else { return }
+
+    windowedState = (frame, styleMask, isMovable, NSApp.presentationOptions)
+    // AppKit's full-screen Space fits below the camera housing. Use the full display frame.
+    NSApp.presentationOptions = [.autoHideMenuBar, .autoHideDock]
+    styleMask = .borderless
+    isMovable = false
+    setFrame(screen.frame, display: true)
+  }
+
+  override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
+    isCanvasFullScreen ? frameRect : super.constrainFrameRect(frameRect, to: screen)
+  }
+
+  override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+    if item.action == #selector(toggleFullScreen(_:)) {
+      (item as? NSMenuItem)?.title = isCanvasFullScreen ? "Exit Full Screen" : "Enter Full Screen"
+      return isVisible && !isMiniaturized && desktopWallpaper?.isActive != true
+    }
+    return super.validateUserInterfaceItem(item)
+  }
+
+  func fitCanvasFullScreenToDisplay() {
+    if isCanvasFullScreen, let display = screen ?? NSScreen.main {
+      setFrame(display.frame, display: true)
+    }
+  }
+
+  override func close() {
+    if isCanvasFullScreen { toggleFullScreen(nil) }
+    super.close()
   }
 }
 

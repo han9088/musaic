@@ -16,6 +16,78 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsLaboratory => 'Laboratory';
 
   @override
+  String get extensionActionFailed =>
+      'Request failed. Check the account and network permissions.';
+
+  @override
+  String get extensionLoadFailed => 'Could not open this extension.';
+
+  @override
+  String get extensionRetry => 'Retry';
+
+  @override
+  String extensionCookieOrigins(String login, String api) {
+    return 'Sign-in: $login\nAPI: $api';
+  }
+
+  @override
+  String get extensionCookieGrant =>
+      'Allow the session check under Network access to sign in.';
+
+  @override
+  String extensionCookieNames(String names) {
+    return 'Website session cookies: $names';
+  }
+
+  @override
+  String get extensionToken => 'Personal access token';
+
+  @override
+  String get extensionAccount => 'Extension account';
+
+  @override
+  String get extensionSignedIn => 'Signed in · View profile';
+
+  @override
+  String get extensionConnect => 'Sign in';
+
+  @override
+  String get extensionDisconnect => 'Sign out';
+
+  @override
+  String get extensionNetwork => 'Network access';
+
+  @override
+  String get extensionCatalog => 'Catalog';
+
+  @override
+  String get extensionArtists => 'Artists';
+
+  @override
+  String get extensionPlaylists => 'Playlists';
+
+  @override
+  String get extensionTracks => 'Tracks';
+
+  @override
+  String get extensionAlbums => 'Albums';
+
+  @override
+  String get extensionArtwork => 'Artwork';
+
+  @override
+  String get extensionQuery => 'Search the catalog';
+
+  @override
+  String get extensionBrowse => 'Browse';
+
+  @override
+  String get extensionNoResults => 'No results';
+
+  @override
+  String get extensionNextPage => 'Next page';
+
+  @override
   String get extensionEnable => 'Music source extensions';
 
   @override
