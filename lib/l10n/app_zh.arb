@@ -236,6 +236,7 @@
   "settingsSensorPerspective": "传感器跟随",
   "settingsStaticPerspective": "静态透视",
   "settingsStaticPerspectiveDescription": "画布边缘会显示阴影",
+  "settingsPerspectiveOff": "关闭",
   "settingsCanvasPerspective": "画布透视",
   "settingsCanvasPerspectiveReset": "回正",
   "settingsCanvasPitch": "俯仰",
@@ -254,6 +255,10 @@
     }
   },
   "settingsSystem": "系统",
+  "settingsOther": "其他",
+  "settingsPocketProtection": "防误触",
+  "settingsPocketProtectionDescription": "近距传感器被遮挡时暂停触摸，移开遮挡后自动恢复。",
+  "settingsPocketProtectionUnavailable": "此设备没有可用的近距传感器。",
   "settingsLanguageSystem": "跟随系统",
   "settingsLanguageSearch": "搜索语言",
   "settingsLanguageNoResults": "未找到匹配的语言",

@@ -687,6 +687,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsStaticPerspectiveDescription => '画布边缘会显示阴影';
 
   @override
+  String get settingsPerspectiveOff => '关闭';
+
+  @override
   String get settingsCanvasPerspective => '画布透视';
 
   @override
@@ -726,6 +729,18 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsSystem => '系统';
+
+  @override
+  String get settingsOther => '其他';
+
+  @override
+  String get settingsPocketProtection => '防误触';
+
+  @override
+  String get settingsPocketProtectionDescription => '近距传感器被遮挡时暂停触摸，移开遮挡后自动恢复。';
+
+  @override
+  String get settingsPocketProtectionUnavailable => '此设备没有可用的近距传感器。';
 
   @override
   String get settingsLanguageSystem => '跟随系统';

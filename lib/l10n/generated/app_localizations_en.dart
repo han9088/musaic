@@ -744,6 +744,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Adds a shadow around the canvas edges';
 
   @override
+  String get settingsPerspectiveOff => 'Off';
+
+  @override
   String get settingsCanvasPerspective => 'Canvas perspective';
 
   @override
@@ -783,6 +786,20 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsSystem => 'System';
+
+  @override
+  String get settingsOther => 'Other';
+
+  @override
+  String get settingsPocketProtection => 'Pocket touch protection';
+
+  @override
+  String get settingsPocketProtectionDescription =>
+      'Blocks touches when the proximity sensor is covered. Touches resume when you uncover it.';
+
+  @override
+  String get settingsPocketProtectionUnavailable =>
+      'This device has no available proximity sensor.';
 
   @override
   String get settingsLanguageSystem => 'System default';

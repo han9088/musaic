@@ -1389,6 +1389,12 @@ abstract class AppLocalizations {
   /// **'画布边缘会显示阴影'**
   String get settingsStaticPerspectiveDescription;
 
+  /// No description provided for @settingsPerspectiveOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'关闭'**
+  String get settingsPerspectiveOff;
+
   /// No description provided for @settingsCanvasPerspective.
   ///
   /// In zh, this message translates to:
@@ -1466,6 +1472,30 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'系统'**
   String get settingsSystem;
+
+  /// No description provided for @settingsOther.
+  ///
+  /// In zh, this message translates to:
+  /// **'其他'**
+  String get settingsOther;
+
+  /// No description provided for @settingsPocketProtection.
+  ///
+  /// In zh, this message translates to:
+  /// **'防误触'**
+  String get settingsPocketProtection;
+
+  /// No description provided for @settingsPocketProtectionDescription.
+  ///
+  /// In zh, this message translates to:
+  /// **'近距传感器被遮挡时暂停触摸，移开遮挡后自动恢复。'**
+  String get settingsPocketProtectionDescription;
+
+  /// No description provided for @settingsPocketProtectionUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'此设备没有可用的近距传感器。'**
+  String get settingsPocketProtectionUnavailable;
 
   /// No description provided for @settingsLanguageSystem.
   ///

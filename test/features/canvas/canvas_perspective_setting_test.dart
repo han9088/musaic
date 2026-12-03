@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:musaic/app/app.dart';
 import 'package:musaic/features/canvas/canvas_perspective_setting.dart';
+import 'package:musaic/features/canvas/canvas_perspective_shadow.dart';
 import 'package:musaic/l10n/generated/app_localizations.dart';
 import 'package:musaic/storage/session/app_session_store.dart';
 import 'package:musaic/storage/settings/canvas_perspective_preference.dart';
@@ -18,6 +19,7 @@ import 'package:musaic/ui/bottom_sheet/bottom_sheet.dart';
 import 'package:musaic/ui/theme/app_colors.dart';
 import 'package:musaic/ui/widgets/app_selection_dot.dart';
 import 'package:sensors_plus/sensors_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:signals_flutter/signals_flutter.dart';
 
 void main() {
@@ -137,7 +139,24 @@ void main() {
     }
   });
 
-  testWidgets('static perspective stops motion and sensor mode recalibrates', (
+  test('restores both legacy perspective choices', () async {
+    final store = SharedPreferencesAsync();
+    final preference = CanvasPerspectivePreference();
+    addTearDown(preference.dispose);
+    for (final mode in [
+      CanvasPerspectiveMode.fixed,
+      CanvasPerspectiveMode.sensor,
+    ]) {
+      await store.setBool(
+        'settings.canvas_perspective_follows_sensor',
+        mode == CanvasPerspectiveMode.sensor,
+      );
+      await preference.restore();
+      expect(preference.mode.value, mode);
+    }
+  });
+
+  testWidgets('only sensor perspective responds to device motion', (
     tester,
   ) async {
     final events = StreamController<AccelerometerEvent>.broadcast();
@@ -148,20 +167,23 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     const staticAngle = Offset(.2, -.1);
 
-    Future<void> setMode({bool followsSensor = true}) => tester.pumpWidget(
+    Future<void> setMode(CanvasPerspectiveMode mode) => tester.pumpWidget(
       MaterialApp(
         home: PortraitTilt(
           events: events.stream,
-          sensorEnabled: followsSensor,
-          baseAngle: followsSensor ? Offset.zero : staticAngle,
+          enabled: mode != CanvasPerspectiveMode.off,
+          sensorEnabled: mode == CanvasPerspectiveMode.sensor,
+          baseAngle: mode == CanvasPerspectiveMode.sensor
+              ? Offset.zero
+              : staticAngle,
           child: const SizedBox.expand(),
         ),
       ),
     );
-    double pitch() => tester
-        .widget<Transform>(find.byKey(const ValueKey('portrait-sensor-plane')))
-        .transform
-        .entry(2, 1);
+    Transform plane() => tester.widget<Transform>(
+      find.byKey(const ValueKey('portrait-sensor-plane')),
+    );
+    double pitch() => plane().transform.entry(2, 1);
     Future<void> sample(double y, double z, {int count = 1}) async {
       for (var i = 0; i < count; i++) {
         events.add(AccelerometerEvent(0, y, z, DateTime.now()));
@@ -169,13 +191,13 @@ void main() {
       }
     }
 
-    await setMode();
+    await setMode(CanvasPerspectiveMode.sensor);
     expect(events.hasListener, isTrue);
     await sample(9.81, 0, count: 4);
     await sample(8, 5.7, count: 20);
     expect(pitch().abs(), greaterThan(.05));
 
-    await setMode(followsSensor: false);
+    await setMode(CanvasPerspectiveMode.fixed);
     expect(events.hasListener, isFalse);
     final staticPitch = PortraitTilt.projection(
       staticAngle,
@@ -185,12 +207,19 @@ void main() {
     await sample(0, 9.81, count: 20);
     expect(pitch(), staticPitch);
 
-    await setMode();
+    await setMode(CanvasPerspectiveMode.sensor);
     expect(events.hasListener, isTrue);
     await sample(8, 5.7, count: 4);
     expect(pitch(), 0);
     await sample(9.81, 0, count: 20);
     expect(pitch().abs(), greaterThan(.05));
+
+    await setMode(CanvasPerspectiveMode.off);
+    expect(events.hasListener, isFalse);
+    expect(plane().transform.isIdentity(), isTrue);
+    expect(find.byType(CanvasPerspectiveShadow), findsNothing);
+    await sample(0, 9.81, count: 20);
+    expect(plane().transform.isIdentity(), isTrue);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -277,6 +306,7 @@ void main() {
       expect(find.text('Perspective'), findsOneWidget);
       final sensor = find.widgetWithText(ListTile, 'Follow device motion');
       final perspective = find.widgetWithText(ListTile, 'Static perspective');
+      final off = find.widgetWithText(ListTile, 'Off');
       final description = find.text('Adds a shadow around the canvas edges');
       expect(tester.widget<Text>(description).style?.fontSize, 12);
       bool selected(Finder row) => tester.widget<ListTile>(row).selected;
@@ -286,6 +316,7 @@ void main() {
       Offset canvasAngle() => canvasTilt().baseAngle;
       expect(selected(sensor), isTrue);
       expect(selected(perspective), isFalse);
+      expect(selected(off), isFalse);
       expect(canvasTilt().sensorEnabled, isTrue);
       await tester.ensureVisible(perspective);
       await tester.tap(perspective);
@@ -353,6 +384,16 @@ void main() {
         tester.getCenter(dot).dy,
         closeTo(tester.getCenter(perspective).dy, .5),
       );
+      await tester.ensureVisible(off);
+      await tester.tap(off);
+      await finishTransition();
+      expect(selected(off), isTrue);
+      expect(selected(sensor), isFalse);
+      expect(selected(perspective), isFalse);
+      expect(canvasTilt().enabled, isFalse);
+      expect(canvasTilt().sensorEnabled, isFalse);
+      expect(canvasAngle(), Offset.zero);
+      expect((await store.read())?.canvas?.perspective, angle);
       await tester.ensureVisible(sensor);
       await tester.tap(sensor);
       await finishTransition();
@@ -380,6 +421,9 @@ void main() {
       final savedAngle = canvasAngle();
       expect(savedAngle.dx, lessThan(0));
       expect(savedAngle.dy, lessThan(0));
+      await tester.ensureVisible(off);
+      await tester.tap(off);
+      await finishTransition();
       await tester.binding.handlePopRoute();
       await finishTransition();
       expect(home.sheets.single.id, homeSheet.id);
@@ -393,8 +437,10 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
       await open(await store.read());
-      expect(canvasAngle(), savedAngle);
+      expect(canvasAngle(), Offset.zero);
+      expect(canvasTilt().enabled, isFalse);
       expect(canvasTilt().sensorEnabled, isFalse);
+      expect((await store.read())?.canvas?.perspective, savedAngle);
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );

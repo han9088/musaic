@@ -26,6 +26,7 @@ enum SettingsSection {
   music,
   appIcon,
   cacheManagement,
+  other,
   laboratory,
   keyboardShortcuts,
   usageGuide,
@@ -49,6 +50,7 @@ class SettingsSheet extends StatelessWidget {
     this.language,
     this.musicAccount,
     this.cacheManagementVisible = false,
+    this.otherVisible = false,
     this.laboratoryVisible = false,
   });
 
@@ -64,6 +66,7 @@ class SettingsSheet extends StatelessWidget {
   final AppLanguagePreference? language;
   final ({Widget icon, Widget page})? musicAccount;
   final bool cacheManagementVisible;
+  final bool otherVisible;
   final bool laboratoryVisible;
 
   Widget _section(IconData icon, String title, SettingsSection section) =>
@@ -168,7 +171,10 @@ class SettingsSheet extends StatelessWidget {
             showSelectedLabel: false,
           ),
         ),
-    if (cacheManagementVisible || laboratoryVisible || kIsWeb) ...[
+    if (cacheManagementVisible ||
+        laboratoryVisible ||
+        kIsWeb ||
+        otherVisible) ...[
       SettingsSectionHeading(
         l10n.settingsSystem,
         horizontalPadding: sidebarInset ?? settingsContentInset,
@@ -186,6 +192,12 @@ class SettingsSheet extends StatelessWidget {
           SettingsSection.laboratory,
         ),
       if (kIsWeb) const FullscreenControl(),
+      if (otherVisible)
+        buildSection(
+          PhosphorIcons.dotsThree,
+          l10n.settingsOther,
+          SettingsSection.other,
+        ),
     ],
     SettingsSectionHeading(
       l10n.settingsAboutAndHelp,

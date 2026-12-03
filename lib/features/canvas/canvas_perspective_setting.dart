@@ -31,7 +31,7 @@ class CanvasPerspectiveSetting extends StatelessWidget {
   void _open(BuildContext context) {
     final host = DeskBottomSheet.of(context);
     if (host.isPresented) return;
-    preference.setFollowsSensor(false);
+    preference.setMode(CanvasPerspectiveMode.fixed);
     final initial = angle.value;
     var draft = initial;
     var closed = false;
@@ -71,7 +71,10 @@ class CanvasPerspectiveSetting extends StatelessWidget {
   Widget build(BuildContext context) => SignalBuilder(
     builder: (context) {
       final l10n = AppLocalizations.of(context);
-      final followsSensor = preference.followsSensor.value;
+      final mode = preference.mode.value;
+      final followsSensor = mode == CanvasPerspectiveMode.sensor;
+      final fixed = mode == CanvasPerspectiveMode.fixed;
+      final off = mode == CanvasPerspectiveMode.off;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -82,10 +85,10 @@ class CanvasPerspectiveSetting extends StatelessWidget {
               selected: followsSensor,
               child: Text(l10n.settingsSensorPerspective),
             ),
-            onTap: () => preference.setFollowsSensor(true),
+            onTap: () => preference.setMode(CanvasPerspectiveMode.sensor),
           ),
           ListTile(
-            selected: !followsSensor,
+            selected: fixed,
             titleAlignment: ListTileTitleAlignment.center,
             title: Text(l10n.settingsStaticPerspective),
             subtitle: Text(
@@ -96,11 +99,19 @@ class CanvasPerspectiveSetting extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               spacing: settingsItemTitleGap,
               children: [
-                if (!followsSensor) const AppSelectionDot(),
+                if (fixed) const AppSelectionDot(),
                 const Icon(PhosphorIcons.caretUp, size: settingsItemArrowSize),
               ],
             ),
             onTap: () => _open(context),
+          ),
+          ListTile(
+            selected: off,
+            title: AppSelectionTitle(
+              selected: off,
+              child: Text(l10n.settingsPerspectiveOff),
+            ),
+            onTap: () => preference.setMode(CanvasPerspectiveMode.off),
           ),
         ],
       );

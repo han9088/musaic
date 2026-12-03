@@ -47,6 +47,7 @@ dependencies:
   musaic_audio:
     path: packages/musaic_audio/packages/musaic_audio
   sensors_plus: 7.1.1
+  proximity_sensor: ^2.0.0
   dynamic_app_icon_flutter_plus: 2.2.1
   sqflite: ^2.4.6
   sqflite_common_ffi: ^2.4.7

@@ -26,6 +26,7 @@ import 'package:musaic/services/diagnostics/diagnostic_log.dart';
 import 'package:musaic/services/music/music_source_controller.dart';
 import 'package:musaic/storage/settings/album_movement_speed_preference.dart';
 import 'package:musaic/storage/settings/app_language_preference.dart';
+import 'package:musaic/storage/settings/pocket_protection_preference.dart';
 import 'package:musaic/storage/settings/screensaver_delay_preference.dart';
 import 'package:musaic/storage/settings/usage_guide_preference.dart';
 import 'package:musaic/ui/bottom_sheet/bottom_sheet.dart';
@@ -664,6 +665,75 @@ void main() {
         pageRect.bottom - buttonRect.bottom,
         closeTo(bottomInset + 24, 0.5),
       );
+    },
+    variant: TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.iOS,
+    }),
+  );
+
+  testWidgets(
+    'System opens the Other page with a persistent pocket protection switch',
+    (tester) async {
+      const sensorChannel = MethodChannel('proximity_sensor_enable');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(sensorChannel, (_) async => true);
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(sensorChannel, null),
+      );
+      final preference = PocketProtectionPreference();
+      addTearDown(preference.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: AppBottomSheetHost(
+            child: HomeSheet(
+              pocketProtection: preference,
+              child: const SizedBox.expand(),
+            ),
+          ),
+        ),
+      );
+      await tester.drag(capsule, const Offset(0, -140));
+      await tester.pumpAndSettle();
+      final sheet = DeskBottomSheet.of(tester.element(find.byType(HomeSheet)));
+      sheet.topSheetController!.expand();
+      await tester.pumpAndSettle();
+
+      final other = find.widgetWithText(ListTile, 'Other');
+      final toggle = find.widgetWithText(
+        SwitchListTile,
+        'Pocket touch protection',
+      );
+      await tester.ensureVisible(other);
+      expect(find.text('System'), findsOneWidget);
+      expect(
+        tester.getTopLeft(other).dy,
+        greaterThan(tester.getTopLeft(find.text('System')).dy),
+      );
+      expect(toggle, findsNothing);
+      await tester.tap(other);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<SettingsPage>(find.byType(SettingsPage)).title,
+        'Other',
+      );
+      expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+
+      final restored = PocketProtectionPreference();
+      addTearDown(restored.dispose);
+      await restored.restore();
+      expect(restored.enabled.value, isTrue);
+
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      expect(toggle, findsNothing);
+      expect(other, findsOneWidget);
     },
     variant: TargetPlatformVariant({
       TargetPlatform.android,

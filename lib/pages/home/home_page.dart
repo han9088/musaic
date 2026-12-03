@@ -11,6 +11,7 @@ import '../../storage/settings/album_movement_speed_preference.dart';
 import '../../storage/settings/app_language_preference.dart';
 import '../../storage/settings/canvas_perspective_preference.dart';
 import '../../storage/settings/manual_rotation_preference.dart';
+import '../../storage/settings/pocket_protection_preference.dart';
 import '../../storage/settings/screensaver_delay_preference.dart';
 import '../../storage/session/app_session_store.dart';
 import '../../services/album_haptics.dart';
@@ -76,6 +77,7 @@ class HomePage extends StatefulWidget {
     required this.albumCache,
     this.sources,
     this.language,
+    this.pocketProtection,
     this.settingsWindow,
     this.sessionStore,
     this.initialSession,
@@ -84,6 +86,7 @@ class HomePage extends StatefulWidget {
 
   final MusicSourceController? sources;
   final AppLanguagePreference? language;
+  final PocketProtectionPreference? pocketProtection;
   final DesktopSettingsWindow? settingsWindow;
   final AppSessionStore? sessionStore;
   final AppSession? initialSession;
@@ -134,10 +137,12 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   bool _catalogLoadFailed = false;
   final _cacheClearOperations = <CacheKind, Future<void>>{};
 
-  Offset get _canvasBaseAngle =>
-      _canvasPerspectivePreference.followsSensor.value
-      ? Offset.zero
-      : _canvasPerspective.value;
+  Offset? get _staticCanvasAngle =>
+      _canvasPerspectivePreference.mode.value == CanvasPerspectiveMode.fixed
+      ? _canvasPerspective.value
+      : null;
+
+  Offset get _canvasBaseAngle => _staticCanvasAngle ?? Offset.zero;
 
   _HomeMusicSource get _currentSource => _sources.catalog.value == null
       ? _HomeMusicSource.mock
@@ -1193,6 +1198,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
           onSourceSelection: _selectMusicSource,
           prepareAudiusArtwork: _prepareAudiusArtwork,
           language: widget.language,
+          pocketProtection: widget.pocketProtection,
           manualRotation: _manualRotation,
           onClearCache: _clearCaches,
           screensaverDelay: _screensaverDelay,
@@ -1325,9 +1331,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
       return AlbumLayoutTransition(
         albums: _albumLayout.flowAlbums ?? albums,
         snapshot: _albumLayout.snapshot!,
-        canvasPerspective: _canvasPerspectivePreference.followsSensor.value
-            ? null
-            : _canvasPerspective.value,
+        canvasPerspective: _staticCanvasAngle,
         position: _albumLayout.flowPosition,
         tilt: _albumLayout.flowTilt,
         gridOffset: _albumLayout.gridOffset,
@@ -1370,6 +1374,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
         ? null
         : _colorOrganization.family;
     _albumLayout.colorOrganized = organizedAlbums.isNotEmpty;
+    final perspectiveMode = _canvasPerspectivePreference.mode.value;
     final canvas = AlbumCanvasViewport(
       wallpaperKeys: _desktopWallpaperEnabled ? DesktopWallpaper.keys : null,
       albums: organizedAlbums.isEmpty ? albums : organizedAlbums,
@@ -1380,7 +1385,8 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
       xerox: _artworkMode.enabled,
       tileMotionEnabled: _animatedCovers.enabled.value,
       perspective: _canvasBaseAngle,
-      sensorEnabled: _canvasPerspectivePreference.followsSensor.value,
+      perspectiveEnabled: perspectiveMode != CanvasPerspectiveMode.off,
+      sensorEnabled: perspectiveMode == CanvasPerspectiveMode.sensor,
       curvedWall: _curvedWall,
       interactionBlocked:
           _sourceTransition.preparing ||
@@ -1415,7 +1421,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
         _renderedSource,
         _artworkMode.enabled,
         _artworkMode.palette.value,
-        _canvasBaseAngle,
+        _staticCanvasAngle,
       ),
       child: canvas,
     );

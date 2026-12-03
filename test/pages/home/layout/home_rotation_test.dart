@@ -17,6 +17,7 @@ import 'package:musaic/l10n/generated/app_localizations.dart';
 import 'package:musaic/services/mock_album_cache.dart';
 import 'package:musaic/services/music/music_models.dart';
 import 'package:musaic/services/music/music_source_controller.dart';
+import 'package:musaic/storage/settings/canvas_perspective_preference.dart';
 import 'package:musaic/ui/bottom_sheet/bottom_sheet.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
@@ -89,7 +90,7 @@ void main() {
         .widget<HomeSheet>(find.byType(HomeSheet))
         .canvasPerspective!
         .preference
-        .setFollowsSensor(false);
+        .setMode(CanvasPerspectiveMode.fixed);
     await tester.pump();
     double opacity() => tester
         .widgetList<FadeTransition>(

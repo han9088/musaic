@@ -24,6 +24,7 @@ import '../../features/artwork/presentation/album_color_organization_settings.da
 import '../../features/canvas/curved_wall/curved_wall_controller.dart';
 import '../../features/canvas/canvas_perspective_setting.dart';
 import '../../features/music/presentation/music_source_picker.dart';
+import '../../features/pocket_protection/pocket_protection_setting.dart';
 import '../../features/pro/pro_settings.dart';
 import '../../features/settings/about_settings.dart';
 import '../../features/settings/app_icon_picker.dart';
@@ -46,6 +47,7 @@ import '../../storage/settings/app_language_preference.dart';
 import '../../storage/settings/animated_covers_preference.dart';
 import '../../storage/settings/developer_options_preference.dart';
 import '../../storage/settings/manual_rotation_preference.dart';
+import '../../storage/settings/pocket_protection_preference.dart';
 import '../../storage/settings/screensaver_delay_preference.dart';
 import '../../storage/settings/usage_guide_preference.dart';
 import '../../ui/bottom_sheet/bottom_sheet.dart';
@@ -75,6 +77,7 @@ class HomeSheet extends StatefulWidget {
     this.onSourceSelection,
     this.prepareAudiusArtwork,
     this.language,
+    this.pocketProtection,
     this.manualRotation,
     this.onClearCache,
     this.screensaverDelay,
@@ -108,6 +111,7 @@ class HomeSheet extends StatefulWidget {
   final Future<void> Function(Future<void> Function())? onSourceSelection;
   final Future<void> Function(List<ProviderAlbum>)? prepareAudiusArtwork;
   final AppLanguagePreference? language;
+  final PocketProtectionPreference? pocketProtection;
   final ManualRotationPreference? manualRotation;
   final Future<void> Function(Set<CacheKind>)? onClearCache;
   final ScreensaverDelayPreference? screensaverDelay;
@@ -264,6 +268,7 @@ class _HomeSheetState extends State<HomeSheet> {
         developerOptionsEnabled: _developerOptions.enabled,
         keyboardShortcutsVisible: widget.desktopShortcuts != null,
         cacheManagementVisible: widget.onClearCache != null,
+        otherVisible: widget.pocketProtection != null,
         xeroxEnabled: widget.xeroxEnabled,
         onXeroxChanged: widget.onXeroxChanged == null
             ? null
@@ -401,6 +406,11 @@ class _HomeSheetState extends State<HomeSheet> {
         '/settings/cache-management',
         (AppLocalizations l10n) => l10n.settingsCacheManagement,
         CacheManagementSettings(onClearCache: widget.onClearCache!),
+      ),
+      SettingsSection.other => (
+        '/settings/other',
+        (AppLocalizations l10n) => l10n.settingsOther,
+        PocketProtectionSetting(preference: widget.pocketProtection!),
       ),
       SettingsSection.keyboardShortcuts => (
         '/settings/keyboard-shortcuts',

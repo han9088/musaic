@@ -188,6 +188,7 @@ class PortraitTilt extends StatefulWidget {
     this.events,
     this.rotations,
     this.paused = false,
+    this.enabled = true,
     this.sensorEnabled = true,
     this.baseAngle = Offset.zero,
     this.onProjection,
@@ -242,6 +243,7 @@ class PortraitTilt extends StatefulWidget {
   final Stream<AccelerometerEvent>? events;
   final Stream<GyroscopeEvent>? rotations;
   final bool paused;
+  final bool enabled;
   final bool sensorEnabled;
   final ValueChanged<Matrix4?>? onProjection;
 
@@ -277,7 +279,7 @@ class _PortraitTiltState extends State<PortraitTilt>
   DiagnosticEvent? _lastSampleIssue;
   int _generation = 0;
 
-  bool get _enabled => widget.sensorEnabled && _motionAllowed;
+  bool get _enabled => widget.enabled && widget.sensorEnabled && _motionAllowed;
 
   @override
   void initState() {
@@ -359,6 +361,7 @@ class _PortraitTiltState extends State<PortraitTilt>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.events != widget.events ||
         oldWidget.rotations != widget.rotations ||
+        oldWidget.enabled != widget.enabled ||
         oldWidget.sensorEnabled != widget.sensorEnabled) {
       _waitingForMotionAfterReturn = false;
       _stop();
@@ -552,13 +555,13 @@ class _PortraitTiltState extends State<PortraitTilt>
           curve: Curves.easeOutCubic,
           child: _TiltHitArea(child: RepaintBoundary(child: widget.child)),
           builder: (context, motionAngle, child) {
-            final angle =
-                widget.baseAngle +
-                (widget.sensorEnabled ? motionAngle : Offset.zero);
-            final projection = PortraitTilt.projection(
-              angle,
-              constraints.biggest,
-            );
+            final angle = widget.enabled
+                ? widget.baseAngle +
+                      (widget.sensorEnabled ? motionAngle : Offset.zero)
+                : Offset.zero;
+            final projection = widget.enabled
+                ? PortraitTilt.projection(angle, constraints.biggest)
+                : Matrix4.identity();
             final onProjection = widget.onProjection;
             if (onProjection != null) {
               final center = constraints.biggest.center(Offset.zero);
@@ -581,7 +584,7 @@ class _PortraitTiltState extends State<PortraitTilt>
                   transform: projection,
                   child: child,
                 ),
-                if (!widget.sensorEnabled)
+                if (widget.enabled && !widget.sensorEnabled)
                   Positioned.fill(
                     child: CanvasPerspectiveShadow(angle: widget.baseAngle),
                   ),

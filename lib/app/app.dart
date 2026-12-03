@@ -18,6 +18,7 @@ import '../storage/music/music_index.dart';
 import '../storage/music/custom_artwork_store.dart';
 import '../storage/session/app_session_store.dart';
 import '../storage/settings/app_language_preference.dart';
+import '../storage/settings/pocket_protection_preference.dart';
 import '../services/music/directory_music_library.dart';
 import '../services/music/audius_account.dart';
 import '../services/music/audius_music_provider.dart';
@@ -26,6 +27,7 @@ import '../services/music/mobile_media_session.dart';
 import '../features/artwork/presentation/directory_artwork.dart';
 import '../features/artwork/presentation/custom_artwork_scope.dart';
 import '../features/indiebase/indiebase_scope.dart';
+import '../features/pocket_protection/pocket_touch_guard.dart';
 import '../features/pro/pro_billing.dart';
 import '../features/pro/pro_settings.dart';
 import '../features/desktop_tray/desktop_tray_host.dart';
@@ -92,6 +94,9 @@ class _MusaicAppState extends State<MusaicApp> {
   }
 
   late final _language = AppLanguagePreference(widget.initialLanguage);
+  final _pocketProtection = PocketTouchGuard.isSupportedPlatform
+      ? PocketProtectionPreference()
+      : null;
   final _settingsWindow = DesktopSettingsWindow.isEnabled
       ? DesktopSettingsWindow()
       : null;
@@ -178,6 +183,7 @@ class _MusaicAppState extends State<MusaicApp> {
     _lifecycle.dispose();
     _settingsWindow?.dispose();
     _language.dispose();
+    _pocketProtection?.dispose();
     _proBilling?.dispose();
     _indiebase?.close();
     unawaited(_sources.dispose());
@@ -189,6 +195,7 @@ class _MusaicAppState extends State<MusaicApp> {
   @override
   void initState() {
     super.initState();
+    unawaited(_pocketProtection?.restore());
     unawaited(_audiusAccount?.restore());
     if (_proBilling case final billing? when billing.usesApple) {
       unawaited(billing.prepareApplePurchases());
@@ -227,6 +234,12 @@ class _MusaicAppState extends State<MusaicApp> {
     if (_indiebase case final runtime?) {
       content = IndiebaseScope(runtime: runtime, child: content);
     }
+    if (_pocketProtection case final preference?) {
+      return SignalBuilder(
+        builder: (context) =>
+            PocketTouchGuard(enabled: preference.enabled.value, child: content),
+      );
+    }
     return content;
   }
 
@@ -256,6 +269,7 @@ class _MusaicAppState extends State<MusaicApp> {
             albumCache: _albumCache,
             sources: _sources,
             language: _language,
+            pocketProtection: _pocketProtection,
             settingsWindow: settingsWindow,
             sessionStore: widget.sessionStore,
             initialSession: widget.initialSession,
