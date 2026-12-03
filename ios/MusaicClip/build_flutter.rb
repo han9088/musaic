@@ -16,11 +16,14 @@ def write_changed(path, contents)
   File.write(path, contents) unless File.exist?(path) && File.read(path) == contents
 end
 
+def link_source(source, link)
+  FileUtils.ln_sf(source, link) unless File.symlink?(link) && File.readlink(link) == source
+end
+
 %w[assets lib shaders pubspec.lock ios/Flutter/AppFrameworkInfo.plist].each do |name|
   link = File.join(stage, name)
   FileUtils.mkdir_p(File.dirname(link))
-  source = File.join(root, name)
-  FileUtils.ln_sf(source, link) unless File.symlink?(link) && File.readlink(link) == source
+  link_source(File.join(root, name), link)
 end
 
 spec = YAML.load_file(File.join(root, 'pubspec.yaml'))
@@ -50,6 +53,20 @@ config.fetch('packages').each do |pkg|
     next
   end
   uri = URI.parse(pkg.fetch('rootUri'))
+  if pkg.fetch('name') == 'phosphoricons_flutter'
+    source = File.expand_path(URI::DEFAULT_PARSER.unescape(uri.path), source_tool)
+    target = File.join(stage, 'phosphoricons_flutter')
+    FileUtils.mkdir_p(target)
+    %w[lib LICENSE].each { |name| link_source(File.join(source, name), File.join(target, name)) }
+    # Flutter 保留完全未引用的字体文件。Clip 只需要这三套 Phosphor 图标。
+    font_spec = YAML.load_file(File.join(source, 'pubspec.yaml'))
+    font_spec.fetch('flutter').fetch('fonts').select! do |font|
+      %w[PhosphorRegular PhosphorBold PhosphorFill].include?(font.fetch('family'))
+    end
+    write_changed(File.join(target, 'pubspec.yaml'), font_spec.to_yaml)
+    pkg['rootUri'] = '../phosphoricons_flutter/'
+    next
+  end
   next if uri.absolute?
   path = File.expand_path(URI::DEFAULT_PARSER.unescape(uri.path), source_tool)
   pkg['rootUri'] = URI::Generic.build(scheme: 'file', path: URI::DEFAULT_PARSER.escape(path)).to_s

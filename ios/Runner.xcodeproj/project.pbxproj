@@ -36,17 +36,9 @@
 			isa = PBXBuildFile;
 			fileRef = 97C146FA1CF9000F007C117D /* Main.storyboard */;
 		};
-		38D9A0D225D5B6ACC300AFBF /* Clip LaunchScreen.storyboard in Resources */ = {
-			isa = PBXBuildFile;
-			fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */;
-		};
 		2362F9C9B0EA136D93F9DCF5 /* Clip Assets.xcassets in Resources */ = {
 			isa = PBXBuildFile;
-			fileRef = 97C146FD1CF9000F007C117D /* Assets.xcassets */;
-		};
-		5719E406D2F86869FADE9F4F /* Clip MusaicVinylPrimary.icon in Resources */ = {
-			isa = PBXBuildFile;
-			fileRef = A11800010000000000000002 /* MusaicVinylPrimary.icon */;
+			fileRef = 88F273FA2AF49F9C002C86DB /* Clip Assets.xcassets */;
 		};
 		22BC3382E88AD1EB33240ABF /* musaic-audio in Frameworks */ = {
 			isa = PBXBuildFile;
@@ -117,6 +109,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		88F273FA2AF49F9C002C86DB /* Clip Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		AF01420D30D44A4A906C83D4 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
 		1498D2321E8E86230040F4C2 /* GeneratedPluginRegistrant.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GeneratedPluginRegistrant.h; sourceTree = "<group>"; };
 		1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = GeneratedPluginRegistrant.m; sourceTree = "<group>"; };
@@ -285,6 +278,7 @@
 				3006230367742049698C5AE2 /* Clip.entitlements */,
 				C4CC5C2CF305DC0F7F307BA4 /* Info.plist */,
 				AF01420D30D44A4A906C83D4 /* InfoPlist.xcstrings */,
+				88F273FA2AF49F9C002C86DB /* Clip Assets.xcassets */,
 				E07FC0BB84F702B7DDC2FC77 /* build_flutter.rb */,
 			);
 			path = MusaicClip;
@@ -435,9 +429,7 @@
 			files = (
 				7F09F7CA6EA9D18B15DD3978 /* Clip Main.storyboard in Resources */,
 				36009243F72C4322A98B4C0B /* InfoPlist.xcstrings in Clip Resources */,
-				38D9A0D225D5B6ACC300AFBF /* Clip LaunchScreen.storyboard in Resources */,
 				2362F9C9B0EA136D93F9DCF5 /* Clip Assets.xcassets in Resources */,
-				5719E406D2F86869FADE9F4F /* Clip MusaicVinylPrimary.icon in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
