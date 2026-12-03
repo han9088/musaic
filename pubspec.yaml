@@ -29,6 +29,7 @@ dependencies:
   pub_semver: ^2.2.1
   url_launcher: ^6.3.3
   uuid: ^4.6.0
+  xml: ^7.1.0
   apple_music_kit:
     path: packages/apple_music_kit/packages/apple_music_kit
   material_ui: 1.11.1

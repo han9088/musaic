@@ -742,6 +742,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsAlbums => '专辑';
 
   @override
+  String get settingsCoverFloor => 'Cover Floor';
+
+  @override
+  String get settingsCoverFlow => 'Cover Flow';
+
+  @override
+  String get settingsEnableLyrics => '开启歌词';
+
+  @override
   String get settingsPerspective => '透视';
 
   @override

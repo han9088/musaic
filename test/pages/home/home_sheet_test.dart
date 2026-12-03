@@ -12,6 +12,7 @@ import 'package:musaic/app/bottom_sheet_host.dart';
 import 'package:musaic/features/artwork/presentation/album_color_family.dart';
 import 'package:musaic/features/artwork/presentation/xerox_palette.dart';
 import 'package:musaic/features/artwork/presentation/xerox_palette_picker.dart';
+import 'package:musaic/features/cover_floor_lyrics/cover_floor_lyrics_feature.dart';
 import 'package:musaic/features/music/playback/album_playback.dart';
 import 'package:musaic/features/music/playback/now_playing_capsule.dart';
 import 'package:musaic/features/music/playback/screensaver/screensaver_view.dart';
@@ -27,6 +28,8 @@ import 'package:musaic/services/diagnostics/diagnostic_log.dart';
 import 'package:musaic/services/music/music_source_controller.dart';
 import 'package:musaic/storage/settings/album_movement_speed_preference.dart';
 import 'package:musaic/storage/settings/app_language_preference.dart';
+import 'package:musaic/storage/settings/cover_floor_lyrics_preference.dart';
+import 'package:musaic/storage/settings/manual_rotation_preference.dart';
 import 'package:musaic/storage/settings/pocket_protection_preference.dart';
 import 'package:musaic/storage/settings/screensaver_delay_preference.dart';
 import 'package:musaic/storage/settings/usage_guide_preference.dart';
@@ -463,6 +466,69 @@ void main() {
     expect(entry.hitTestable(), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets(
+    'Music groups floor lyrics and the Cover Flow switcher independently',
+    (tester) async {
+      if (!CoverFloorLyricsFeature.available) {
+        await SharedPreferencesAsync().setBool(
+          'settings.cover_floor_lyrics',
+          true,
+        );
+      }
+      final feature = CoverFloorLyricsFeature.create();
+      final rotation = ManualRotationPreference();
+      addTearDown(() => feature?.dispose());
+      addTearDown(rotation.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('zh'),
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: AppBottomSheetHost(
+            child: HomeSheet(
+              coverFloorSettings: feature?.settings,
+              manualRotation: rotation,
+              child: const SizedBox.expand(),
+            ),
+          ),
+        ),
+      );
+      await tester.drag(capsule, const Offset(0, -140));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ListTile, '音乐'));
+      await tester.pumpAndSettle();
+      final toggle = find.widgetWithText(SwitchListTile, '开启歌词');
+      final flowToggle = find.widgetWithText(SwitchListTile, '显示布局切换按钮');
+      if (!CoverFloorLyricsFeature.available) {
+        expect(feature, isNull);
+        expect(find.text('Cover Floor'), findsNothing);
+        expect(toggle, findsNothing);
+        expect(flowToggle, findsOneWidget);
+        return;
+      }
+      double top(Finder finder) => tester.getTopLeft(finder).dy;
+      expect(top(find.text('Cover Floor')), lessThan(top(toggle)));
+      expect(top(toggle), lessThan(top(find.text('Cover Flow'))));
+      expect(top(find.text('Cover Flow')), lessThan(top(flowToggle)));
+      expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+      expect(rotation.enabled.value, isTrue);
+      final restored = CoverFloorLyricsPreference();
+      addTearDown(restored.dispose);
+      await restored.restore();
+      expect(restored.enabled.value, isTrue);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      await restored.restore();
+      expect(restored.enabled.value, isFalse);
+    },
+  );
 
   testWidgets('Music settings fine-tune and restore album movement speed', (
     tester,

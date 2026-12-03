@@ -52,6 +52,7 @@ import '../../features/artwork/presentation/xerox_palette_picker.dart';
 import '../../features/artwork/xerox/xerox_visible_artwork_planner.dart';
 import '../../features/artwork/xerox/xerox_raster_cache.dart';
 import '../../features/artwork/xerox/xerox_raster_request.dart';
+import '../../features/cover_floor_lyrics/cover_floor_lyrics_feature.dart';
 import '../../features/coverflow/album_coverflow.dart';
 import '../../features/desktop_shortcuts/desktop_shortcuts.dart';
 import '../../features/desktop_wallpaper/desktop_wallpaper.dart';
@@ -114,6 +115,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   final _manualRotation = ManualRotationPreference();
   final _screensaverDelay = ScreensaverDelayPreference();
   final _animatedCovers = AnimatedCoversPreference();
+  final _floorLyrics = CoverFloorLyricsFeature.create();
   final _albumMovementSpeed = AlbumMovementSpeedPreference();
   final _canvasPerspectivePreference = CanvasPerspectivePreference();
   final _canvasPerspective = signal(Offset.zero);
@@ -1111,6 +1113,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     _manualRotation.dispose();
     _screensaverDelay.dispose();
     _animatedCovers.dispose();
+    _floorLyrics?.dispose();
     _albumMovementSpeed.dispose();
     _canvasPerspectivePreference.dispose();
     _canvasPerspective.dispose();
@@ -1221,6 +1224,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
           onClearCache: _clearCaches,
           screensaverDelay: _screensaverDelay,
           animatedCovers: _animatedCovers,
+          coverFloorSettings: _floorLyrics?.settings,
           albumMovementSpeed: _albumMovementSpeed,
           canvasPerspective: CanvasPerspectiveSetting(
             preference: _canvasPerspectivePreference,
@@ -1435,7 +1439,13 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
       },
       onArtworkAccent: (album, accent) => _albumColors.register(album, accent),
     );
-    return _wrapPlaybackCanvas(canvas);
+    final artwork = _wrapPlaybackCanvas(canvas);
+    return _floorLyrics?.wrapCanvas(
+          artwork,
+          wall: _curvedWall,
+          playback: _playback,
+        ) ??
+        artwork;
   }
 
   Widget _wrapPlaybackCanvas(Widget canvas) {

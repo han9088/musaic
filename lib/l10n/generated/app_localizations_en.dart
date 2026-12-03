@@ -799,6 +799,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsAlbums => 'Albums';
 
   @override
+  String get settingsCoverFloor => 'Cover Floor';
+
+  @override
+  String get settingsCoverFlow => 'Cover Flow';
+
+  @override
+  String get settingsEnableLyrics => 'Enable lyrics';
+
+  @override
   String get settingsPerspective => 'Perspective';
 
   @override

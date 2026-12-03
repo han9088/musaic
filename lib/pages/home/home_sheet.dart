@@ -84,6 +84,7 @@ class HomeSheet extends StatefulWidget {
     this.onClearCache,
     this.screensaverDelay,
     this.animatedCovers,
+    this.coverFloorSettings,
     this.albumMovementSpeed,
     this.canvasPerspective,
     this.curvedWall,
@@ -119,6 +120,7 @@ class HomeSheet extends StatefulWidget {
   final Future<void> Function(Set<CacheKind>)? onClearCache;
   final ScreensaverDelayPreference? screensaverDelay;
   final AnimatedCoversPreference? animatedCovers;
+  final Widget? coverFloorSettings;
   final AlbumMovementSpeedPreference? albumMovementSpeed;
   final CanvasPerspectiveSetting? canvasPerspective;
   final CurvedWallController? curvedWall;
@@ -393,7 +395,6 @@ class _HomeSheetState extends State<HomeSheet> {
           children: [
             if (widget.animatedCovers != null ||
                 widget.albumMovementSpeed != null ||
-                widget.manualRotation != null ||
                 (widget.colorIndex != null &&
                     widget.colorOrganizeEnabled != null &&
                     widget.onColorOrganizeChanged != null))
@@ -417,8 +418,13 @@ class _HomeSheetState extends State<HomeSheet> {
                 selectedFamily: widget.selectedColorFamily,
                 onFamilySelected: widget.onColorFamilySelected,
               ),
-            if (widget.manualRotation case final rotation?)
+            ?widget.coverFloorSettings,
+            if (widget.manualRotation case final rotation?) ...[
+              SettingsSectionHeading(
+                AppLocalizations.of(source).settingsCoverFlow,
+              ),
               LayoutSwitchSetting(preference: rotation),
+            ],
             ?widget.canvasPerspective,
             if (widget.screensaverDelay case final delay?)
               ScreensaverSettings(screensaverDelay: delay),

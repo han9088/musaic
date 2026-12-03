@@ -1491,6 +1491,24 @@ abstract class AppLocalizations {
   /// **'专辑'**
   String get settingsAlbums;
 
+  /// No description provided for @settingsCoverFloor.
+  ///
+  /// In zh, this message translates to:
+  /// **'Cover Floor'**
+  String get settingsCoverFloor;
+
+  /// No description provided for @settingsCoverFlow.
+  ///
+  /// In zh, this message translates to:
+  /// **'Cover Flow'**
+  String get settingsCoverFlow;
+
+  /// No description provided for @settingsEnableLyrics.
+  ///
+  /// In zh, this message translates to:
+  /// **'开启歌词'**
+  String get settingsEnableLyrics;
+
   /// No description provided for @settingsPerspective.
   ///
   /// In zh, this message translates to:
