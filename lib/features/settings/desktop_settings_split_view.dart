@@ -15,7 +15,6 @@ class _DesktopSettingsSplitViewState extends State<_DesktopSettingsSplitView>
   static const _rowInset = 8.0;
   static const _tileInset = 10.0;
   static const _iconInset = _rowInset + _tileInset;
-  static const _iconSize = 18.0;
 
   final _details = GlobalKey<NavigatorState>();
   ({SettingsSection section, PageRoute<void> route})? _selection;
@@ -38,6 +37,10 @@ class _DesktopSettingsSplitViewState extends State<_DesktopSettingsSplitView>
       return;
     }
     final navigator = _details.currentState!;
+    if (widget.sheet.detailSheetHost != null) {
+      final host = DeskBottomSheet.of(navigator.context);
+      if (host.topSheetId case final id?) host.dismissImmediately(id);
+    }
     navigator.popUntil((route) => route.isFirst);
     final route = widget.sheet.onOpenSection(navigator.context, section);
     if (route == null) return;
@@ -64,11 +67,11 @@ class _DesktopSettingsSplitViewState extends State<_DesktopSettingsSplitView>
       visualDensity: VisualDensity.compact,
       contentPadding: const EdgeInsets.symmetric(horizontal: _tileInset),
       horizontalTitleGap: 10,
-      minLeadingWidth: _iconSize,
+      minLeadingWidth: _sidebarIconSize,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       leading: Icon(
         icon,
-        size: _iconSize,
+        size: _sidebarIconSize,
         color: iconColor ?? (selected ? AppColors.settingsAccent : null),
       ),
       title: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
@@ -84,6 +87,13 @@ class _DesktopSettingsSplitViewState extends State<_DesktopSettingsSplitView>
     final l10n = AppLocalizations.of(context);
     final sheet = widget.sheet;
     final sidebar = _selection?.section;
+    final details = HeroControllerScope.none(
+      child: Navigator(
+        key: _details,
+        pages: const [MaterialPage<void>(child: SizedBox.shrink())],
+        onDidRemovePage: (_) {},
+      ),
+    );
     return LayoutBuilder(
       builder: (context, constraints) => Row(
         children: [
@@ -119,13 +129,7 @@ class _DesktopSettingsSplitViewState extends State<_DesktopSettingsSplitView>
           Expanded(
             child: Theme(
               data: buildDesktopSettingsTheme(Theme.of(context)),
-              child: HeroControllerScope.none(
-                child: Navigator(
-                  key: _details,
-                  pages: const [MaterialPage<void>(child: SizedBox.shrink())],
-                  onDidRemovePage: (_) {},
-                ),
-              ),
+              child: sheet.detailSheetHost?.call(details) ?? details,
             ),
           ),
         ],

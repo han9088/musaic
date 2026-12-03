@@ -224,14 +224,37 @@ class _HomeSheetState extends State<HomeSheet> {
     super.dispose();
   }
 
-  Widget _buildDesktopSettings(BuildContext context) => AppBottomSheetHost(
-    child: Scaffold(
+  Widget _buildDesktopSettings(BuildContext context) {
+    final macOS = !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS;
+    final settings = Scaffold(
       backgroundColor: AppColors.sheetBackground,
-      body: _buildSettingsSheet(desktop: true),
+      body: _buildSettingsSheet(
+        desktop: true,
+        detailSheetHost: macOS ? _buildMacOSDetailSheetHost : null,
+      ),
+    );
+    return macOS ? settings : AppBottomSheetHost(child: settings);
+  }
+
+  Widget _buildMacOSDetailSheetHost(Widget child) => LayoutBuilder(
+    builder: (context, constraints) => ClipRect(
+      child: MediaQuery(
+        data: MediaQuery.of(context).copyWith(size: constraints.biggest),
+        child: AppBottomSheetHost(
+          layout: const BottomSheetLayoutOptionsPartial(
+            hostHorizontalInset: 0,
+            hostVerticalGap: 10,
+          ),
+          child: child,
+        ),
+      ),
     ),
   );
 
-  Widget _buildSettingsSheet({bool desktop = false}) => SignalBuilder(
+  Widget _buildSettingsSheet({
+    bool desktop = false,
+    Widget Function(Widget)? detailSheetHost,
+  }) => SignalBuilder(
     builder: (context) {
       final sources = widget.sources;
       final musicAccount = switch (sources?.selectedProviderId) {
@@ -260,6 +283,7 @@ class _HomeSheetState extends State<HomeSheet> {
       };
       return SettingsSheet(
         desktop: desktop,
+        detailSheetHost: detailSheetHost,
         musicAccount: musicAccount,
         musicSourceVisible: widget.sources != null,
         laboratoryVisible: sources != null && ExtensionLibrary.supported,

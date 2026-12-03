@@ -1,7 +1,9 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:musaic/features/canvas/canvas_perspective_setting.dart';
 import 'package:musaic/features/settings/cache_management_settings.dart';
 import 'package:musaic/features/settings/desktop_settings_window.dart';
 import 'package:musaic/features/settings/legal_document_view.dart';
@@ -12,12 +14,14 @@ import 'package:musaic/services/app_icon_service.dart';
 import 'package:musaic/services/cache_size.dart';
 import 'package:musaic/services/music/music_source_controller.dart';
 import 'package:musaic/storage/settings/app_language_preference.dart';
+import 'package:musaic/storage/settings/canvas_perspective_preference.dart';
 import 'package:musaic/ui/dialogs/app_alert_dialog.dart';
 import 'package:musaic/ui/theme/app_theme.dart';
 import 'package:musaic/ui/widgets/app_navigation_back_button.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+import 'package:signals_flutter/signals_flutter.dart';
 
 void main() {
   setUp(() {
@@ -100,6 +104,79 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
   });
+
+  testWidgets(
+    'only macOS confines the perspective sheet to the settings detail pane',
+    (tester) async {
+      addTearDown(tester.pump);
+      final macOS = defaultTargetPlatform == TargetPlatform.macOS;
+      final window = DesktopSettingsWindow();
+      final preference = CanvasPerspectivePreference();
+      final angle = signal(Offset.zero);
+      addTearDown(window.dispose);
+      addTearDown(preference.dispose);
+      addTearDown(angle.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: Stack(
+            fit: StackFit.expand,
+            children: [
+              HomeSheet(
+                settingsWindow: window,
+                icons: const _Icons(),
+                canvasPerspective: CanvasPerspectiveSetting(
+                  preference: preference,
+                  angle: angle,
+                  onChanged: (value) => angle.value = value,
+                ),
+                child: const SizedBox.expand(),
+              ),
+              Padding(
+                padding: EdgeInsets.only(top: macOS ? 34 : 0),
+                child: Builder(builder: (context) => window.content!(context)),
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final sidebar = find.byKey(const ValueKey('desktop-settings-sidebar'));
+      final details = find.byType(SettingsPage);
+      final pad = find.byKey(const ValueKey('canvas-perspective-pad'));
+      await tester.tap(find.widgetWithText(ListTile, 'Music'));
+      await tester.pumpAndSettle();
+      final sidebarBefore = tester.getRect(sidebar);
+      final detailsBefore = tester.getRect(details);
+      await tester.tap(find.text('Static perspective'));
+      await tester.pumpAndSettle();
+      final panel = tester.getRect(pad);
+      final pushed = tester.getRect(details);
+      expect(pushed.top, lessThan(detailsBefore.top));
+      expect(panel.right, detailsBefore.right);
+      expect(panel.bottom, closeTo(detailsBefore.bottom, 0.01));
+      expect(panel.left, macOS ? detailsBefore.left : sidebarBefore.left);
+      expect(panel.top - pushed.bottom, closeTo(macOS ? 10 : 16, 0.01));
+      if (macOS) {
+        expect(tester.getRect(sidebar), sidebarBefore);
+        await tester.drag(pad, const Offset(40, 30));
+        await tester.tap(find.widgetWithText(ListTile, 'App icon'));
+        await tester.pumpAndSettle();
+        expect(pad, findsNothing);
+        expect(angle.value, isNot(Offset.zero));
+        expect(tester.widget<SettingsPage>(details).title, 'App icon');
+        expect(tester.getRect(details), detailsBefore);
+      } else {
+        expect(tester.getTopLeft(sidebar).dy, pushed.top);
+      }
+    },
+    variant: TargetPlatformVariant({
+      TargetPlatform.macOS,
+      TargetPlatform.windows,
+      TargetPlatform.linux,
+    }),
+  );
 
   testWidgets('desktop settings open directly in split navigation', (
     tester,

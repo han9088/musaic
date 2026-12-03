@@ -19,6 +19,7 @@ import 'settings_support_section.dart';
 part 'desktop_settings_split_view.dart';
 
 const _proIconColor = Color.fromARGB(255, 195, 153, 68);
+const _sidebarIconSize = 18.0;
 
 enum SettingsSection {
   pro,
@@ -43,6 +44,7 @@ class SettingsSheet extends StatelessWidget {
     required this.usageGuideVisible,
     required this.developerOptionsEnabled,
     this.desktop = false,
+    this.detailSheetHost,
     this.keyboardShortcutsVisible = false,
     this.xeroxEnabled,
     this.onXeroxChanged,
@@ -59,6 +61,7 @@ class SettingsSheet extends StatelessWidget {
   final ReadonlySignal<bool> usageGuideVisible;
   final ReadonlySignal<bool> developerOptionsEnabled;
   final bool desktop;
+  final Widget Function(Widget)? detailSheetHost;
   final bool keyboardShortcutsVisible;
   final ValueListenable<bool>? xeroxEnabled;
   final ValueChanged<bool>? onXeroxChanged;
@@ -164,11 +167,14 @@ class SettingsSheet extends StatelessWidget {
           dense: true,
           visualDensity: VisualDensity.compact,
           contentPadding: EdgeInsets.symmetric(horizontal: sidebarInset),
-          minLeadingWidth: 18,
+          minLeadingWidth: _sidebarIconSize,
           horizontalTitleGap: 10,
-          child: SettingsLanguagePicker(
-            preference: preference,
-            showSelectedLabel: false,
+          child: IconTheme.merge(
+            data: const IconThemeData(size: _sidebarIconSize),
+            child: SettingsLanguagePicker(
+              preference: preference,
+              showSelectedLabel: false,
+            ),
           ),
         ),
     if (cacheManagementVisible ||
