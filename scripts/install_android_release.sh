@@ -1,14 +1,13 @@
-
 #!/usr/bin/env bash
 
 set -Eeuo pipefail
 
 # MUSAIC Android Release Build & Install
 
-APK_PATH="build/app/outputs/flutter-apk/app-release.apk"
+APK_PATH="build/app/outputs/flutter-apk/app-arm64-v8a-release.apk"
 
 echo "======================================"
-echo " MUSAIC - Android Release"
+echo " MUSAIC - Android Release (ARM64)"
 echo "======================================"
 
 # 检查环境
@@ -42,7 +41,7 @@ else
   elif [[ "$DEVICE_COUNT" -gt 1 ]]; then
     echo "错误：检测到多个设备，请指定设备序列号："
     adb devices
-    echo "用法：./build_android_release.sh <device-serial>"
+    echo "用法：$0 <device-serial>"
     exit 1
   fi
 
@@ -57,7 +56,8 @@ fi
 echo ""
 echo "[1/2] Building Release APK..."
 
-flutter build apk --release
+flutter build apk --release --target-platform android-arm64 --split-per-abi \
+  --android-project-arg=force-version-code-ignoring-abi=true
 
 if [[ ! -f "$APK_PATH" ]]; then
   echo "错误：APK 文件不存在：$APK_PATH"
