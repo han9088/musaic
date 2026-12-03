@@ -2723,11 +2723,6 @@ abstract class AudioSource {
   /// The [tag] is for associating your app's own data with each audio source,
   /// e.g. title, cover art, a primary key for your DB. Such data can be
   /// conveniently retrieved from the tag while rendering the UI.
-  ///
-  /// When using musaic_audio_background, [tag] must be a MediaItem, a class
-  /// provided by that package. If you wish to have more control over the tag
-  /// for background audio purposes, consider using the plugin audio_service
-  /// instead of musaic_audio_background.
   static UriAudioSource uri(Uri uri,
       {Map<String, String>? headers, dynamic tag}) {
     bool hasExtension(Uri uri, String extension) =>

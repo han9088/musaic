@@ -4,7 +4,7 @@ musaic_audio is a feature-rich audio player for Android, iOS, macOS, Windows, Li
 
 This package is a fork of [just_audio](https://github.com/ryanheise/just_audio) by Ryan Heise and the project contributors. It retains the upstream [MIT license](LICENSE). See the [Musaic Audio usage guide](../../README.md) for installation and examples.
 
-[Platform Support](#platform-support) — [Upstream API Documentation](https://pub.dev/documentation/just_audio/latest/just_audio/just_audio-library.html) — [Tutorials](#tutorials) — [Background Audio](../musaic_audio_background) — [Community Support](https://stackoverflow.com/questions/tagged/just-audio)
+[Platform Support](#platform-support) — [Upstream API Documentation](https://pub.dev/documentation/just_audio/latest/just_audio/just_audio-library.html) — [Tutorials](#tutorials) — [Background Audio](https://pub.dev/packages/audio_service) — [Community Support](https://stackoverflow.com/questions/tagged/just-audio)
 
 ![Screenshot with arrows pointing to features](https://user-images.githubusercontent.com/19899190/125459608-e89cd6d4-9f09-426c-abcc-ed7513d9acfc.png)
 
@@ -373,8 +373,7 @@ The flutter plugin ecosystem contains a wide variety of useful audio plugins. In
 
 Other common audio capabilities are optionally provided by separate plugins:
 
-* [musaic_audio_background](../musaic_audio_background): Use this to allow your app to play audio in the background and respond to controls on the lockscreen, media notification, headset, AndroidAuto/CarPlay or smart watch.
-* [audio_service](https://pub.dev/packages/audio_service): Use this if your app has more advanced background audio requirements than can be supported by `musaic_audio_background`.
+* Use [audio_service](https://pub.dev/packages/audio_service) to implement background playback and handle media controls from the lock screen, notifications, and headsets.
 * [audio_session](https://pub.dev/packages/audio_session): Use this to configure and manage how your app interacts with other audio apps (e.g. phone call or navigator interruptions).
 * [just_waveform](https://pub.dev/packages/just_waveform): Use this to extract an audio file's waveform suitable for visual rendering.
 
@@ -459,7 +458,6 @@ Apps that wish to react to both orthogonal states through a single combined stre
 The `playing` state normally changes only according to direct method calls by the app. However, there are some exceptions:
 
 * When the `hundleInterruptions` constructor parameter is `true`, musaic_audio will automatically pause the player whenever there is an interruption to the audio session (such as a phone call), and will in some cases resume playback when the interruption ends.
-* When musaic_audio_background is used and the user interacts with the media notification's play/pause buttons, these will automatically call the `play` and `pause` methods on the player.
 * When the `maxSkipsOnError` parameter is set to a positive number `N`, musaic_audio will automatically pause the player after encountering `N` consecutive errors in the playlist.
 
 ## Configuring the audio session
