@@ -6,8 +6,6 @@
 
 #include <chrono>
 #include <functional>
-#include <filesystem>
-#include <fstream>
 #include <memory>
 #include <stdexcept>
 
@@ -123,7 +121,7 @@ public:
     const auto error = Command([&] {
       if (mediaPlayer && state_ != State::kCompleted && !target_ &&
           !resume_after_seek_ && !failed_)
-        mediaPlayer.Play();
+        StartPlayback();
       playing_ = true;
     });
     if (error || state_ == State::kCompleted)
@@ -263,7 +261,8 @@ private:
     session.BufferedRangesChanged(refresh);
     session.PositionChanged([dispatch](const auto &, const auto &) {
       dispatch([](AudioPlayer &player) {
-        if (player.loop_mode_ == api::RepeatMode::kOne)
+        if (player.playback_start_ ||
+            player.loop_mode_ == api::RepeatMode::kOne)
           player.Refresh();
       });
     });
@@ -332,6 +331,7 @@ private:
 
   void CloseMedia() {
     ++generation_;
+    playback_start_.reset();
     reported_seek_.reset();
     error_transition_item_.reset();
     resume_after_seek_ = false;
@@ -382,20 +382,6 @@ private:
       order.push_back(static_cast<uint32_t>(index));
     }
     return order;
-  }
-
-  void Trace(const char *where, int64_t argument = -1) const {
-    std::ofstream out(std::filesystem::temp_directory_path() / "musaic-pigeon-timeline.log", std::ios::app);
-    out << "[DEBUG-winpos] " << where << " gen=" << generation_ << " idx=" << index_.value_or(999)
-        << " arg=" << argument << " saved=" << position_ << " targetPos=" << target_position_.value_or(-1)
-        << " reported=" << reported_seek_.value_or(-1) << " targetId=" << target_.value_or(-1)
-        << " playing=" << playing_ << " pendingLoad=" << bool(load_result_);
-    if (mediaPlayer) {
-      const auto session = mediaPlayer.PlaybackSession();
-      out << " native=" << Micros(session.Position()) << " state=" << static_cast<int>(session.PlaybackState())
-          << " canSeek=" << session.CanSeek() << " rate=" << session.PlaybackRate();
-    }
-    out << std::endl;
   }
 
   void OpenPlaylist(const api::Playlist &playlist, int64_t index,
@@ -478,6 +464,7 @@ private:
       queued_seek_result_ = std::exchange(result, {});
       return;
     }
+    playback_start_.reset();
     Abort(seek_result_);
     seek_result_ = std::exchange(result, {});
     const auto current = CurrentIndex();
@@ -512,7 +499,6 @@ private:
   }
 
   void SeekCompleted() {
-    Trace("seek-completed");
     const bool reached_end = std::exchange(end_after_seek_, false);
     reported_seek_.reset();
     Refresh(true);
@@ -533,7 +519,6 @@ private:
 
   void seekToPosition(std::optional<int64_t> position) {
     const auto session = mediaPlayer.PlaybackSession();
-    Trace("seek-to", position.value_or(-1));
     if (!session.CanSeek() || !index_)
       return;
     const auto offset = ClipOffset();
@@ -582,6 +567,43 @@ private:
     return *clip_offset_;
   }
 
+  void StartPlayback() {
+    const auto session = mediaPlayer.PlaybackSession();
+    const auto current = CurrentIndex();
+    if (current && session.PlaybackState() == MediaPlaybackState::Paused &&
+        session.CanSeek()) {
+      const auto start = session.Position();
+      if (start > TimeSpan::zero())
+        playback_start_.emplace(entries_[*current].id, start);
+    }
+    mediaPlayer.Play();
+  }
+
+  // WinRT can confirm a seek while paused, then start its render clock at zero.
+  // Check the first advancing timestamp of this item and restore the native
+  // position once if playback started behind the confirmed seek.
+  void CheckPlaybackStart(const MediaPlaybackSession &session,
+                          const Entry &entry, TimeSpan position,
+                          TimeSpan clip_offset) {
+    if (!playback_start_)
+      return;
+    const auto [item, start] = *playback_start_;
+    if (item != entry.id) {
+      playback_start_.reset();
+      return;
+    }
+    const auto state = session.PlaybackState();
+    const bool just_paused = !playing_ && state == MediaPlaybackState::Paused;
+    if (position == start ||
+        (state != MediaPlaybackState::Playing && !just_paused))
+      return;
+    playback_start_.reset();
+    if (position < start && session.CanSeek()) {
+      session.Position(start);
+      reported_seek_ = std::max<int64_t>(0, Micros(start - clip_offset));
+    }
+  }
+
   void ReadTimeline() {
     const auto session = mediaPlayer.PlaybackSession();
     const auto &entry = entries_[*index_];
@@ -598,6 +620,7 @@ private:
                     ? std::optional(Micros(length))
                     : std::nullopt;
     const auto position = session.Position();
+    CheckPlaybackStart(session, entry, position, offset);
     position_ = reported_seek_.value_or(
         std::max<int64_t>(0, Micros(position - offset)));
     if (duration_)
@@ -678,7 +701,7 @@ private:
       if (resume_after_seek_) {
         resume_after_seek_ = false;
         if (playing_)
-          mediaPlayer.Play();
+          StartPlayback();
       }
       Complete(load_result_);
       Complete(seek_result_);
@@ -699,6 +722,7 @@ private:
     }
     position_ = duration_.value_or(position_);
     buffered_ = std::max(buffered_, position_);
+    playback_start_.reset();
     state_ = State::kCompleted;
     broadcastPlaybackEvent();
     Complete(play_result_);
@@ -726,7 +750,6 @@ private:
 
   void ReloadEditedPlaylist(const api::Playlist &playlist, uint32_t index,
                             int64_t position, Completion &result) {
-    Trace("reopen", position);
     // Both the original load and this edit wait for the replacement to open.
     auto previous = std::exchange(load_result_, {});
     auto edit = std::exchange(result, {});
@@ -791,14 +814,12 @@ private:
     const bool settled = active == index_ && !target_ && !reported_seek_ &&
                          !failed_ && state_ != State::kCompleted &&
                          ReadyToSeek();
-    Trace("edit-before", settled);
     if (anchor && settled)
       ReadTimeline();
     const auto previous_position =
         target_ ? target_position_.value_or(0) : position_;
     // WinRT can asynchronously restart a retained item when its index changes.
     // Reopen it at the saved position before acknowledging the edit.
-    Trace("edit-position", previous_position);
     if (anchor && anchor != active && settled && previous_position > 0) {
       ReloadEditedPlaylist(playlist, *anchor, previous_position, result);
       return;
@@ -855,6 +876,7 @@ private:
         // Keep the original playback error.
       }
     }
+    playback_start_.reset();
     failed_ = true;
     target_.reset();
     reported_seek_.reset();
@@ -872,7 +894,6 @@ private:
 
   void broadcastPlaybackEvent(std::optional<int32_t> code = {},
                               const std::string &message = "") {
-    Trace("emit", static_cast<int64_t>(state_));
     if (!listening_)
       return;
     const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -907,6 +928,7 @@ private:
   std::optional<int64_t> error_transition_item_;
   std::optional<int64_t> target_position_;
   std::optional<int64_t> reported_seek_;
+  std::optional<std::pair<int64_t, TimeSpan>> playback_start_;
   std::optional<TimeSpan> clip_offset_;
   Completion load_result_;
   Completion seek_result_;

@@ -53,6 +53,26 @@ void main() {
     expect(player.position, greaterThanOrEqualTo(start));
   }, skip: !Platform.isWindows);
 
+  testWidgets('Windows resumes from a paused seek at non-default speed',
+      (tester) async {
+    final player = AudioPlayer(handleAudioSessionActivation: false);
+    addTearDown(player.dispose);
+    await player.setAsset('audio/nature.mp3').timeout(timeout);
+    const start = Duration(seconds: 1);
+    await player.seek(start).timeout(timeout);
+    await player.setSpeed(1.25);
+    final playing = player.play();
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    await player.pause().timeout(timeout);
+    await playing.timeout(timeout);
+    expect(player.playbackEvent.updatePosition, greaterThanOrEqualTo(start));
+
+    const earlier = Duration(milliseconds: 100);
+    await player.seek(earlier).timeout(timeout);
+    expect(player.playbackEvent.updatePosition.inMilliseconds,
+        closeTo(earlier.inMilliseconds, 30));
+  }, skip: !Platform.isWindows);
+
   testWidgets('disposing a playing Windows instance keeps its peer usable',
       (tester) async {
     final first = AudioPlayer(handleAudioSessionActivation: false);

@@ -128,11 +128,8 @@ jobs:
         if: ${{ !cancelled() && steps.audio.outcome == 'success' }}
         working-directory: packages/musaic_audio/packages/musaic_audio/example
         run: |
-          $failed = $false
           foreach ($attempt in 1..4) {
-            flutter test integration_test/windows_playback_test.dart -d windows --plain-name 'Windows plays and edits a native queue' --reporter expanded
-            if ($LASTEXITCODE -ne 0) { $failed = $true }
+            Write-Host "Windows playback suite $attempt/4"
+            flutter test integration_test/windows_playback_test.dart -d windows --reporter expanded
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-          Get-Content (Join-Path $env:TEMP 'musaic-pigeon-timeline.log')
-          if ($failed) { exit 1 }
-
