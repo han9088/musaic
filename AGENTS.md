@@ -54,6 +54,7 @@ Flutter 应用，支持 Android 和 iOS。
 ## 代码设计规范
 
 - 应用 UI 和静态页面样式必须遵循 [设计规范文档](docs/design-guidelines.md)。
+- 新增或修改设置项的说明文字前，先查看同一 Sheet 或同级设置页中同类控件的现有说明。普通列表项和开关项的说明复用 `lib/ui/theme/app_theme.dart` 中的 `settingsDescriptionStyle`，继承设置页字体。完成前对照实际渲染的字体、字号和颜色，覆盖该说明的各个显示状态。
 - 编写优雅、易读的代码：
   - 使用准确、明确的命名。
   - 保持控制流程简单直接。

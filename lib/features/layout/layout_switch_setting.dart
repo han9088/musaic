@@ -3,6 +3,7 @@ import 'package:signals_flutter/signals_flutter.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../../storage/settings/manual_rotation_preference.dart';
+import '../../ui/theme/app_theme.dart';
 
 class LayoutSwitchSetting extends StatelessWidget {
   const LayoutSwitchSetting({super.key, required this.preference});
@@ -17,7 +18,7 @@ class LayoutSwitchSetting extends StatelessWidget {
         title: Text(l10n.settingsShowLayoutSwitch),
         subtitle: Text(
           l10n.settingsShowLayoutSwitchDescription,
-          style: const TextStyle(fontSize: 12, color: Colors.white60),
+          style: settingsDescriptionStyle,
         ),
         value: preference.enabled.value,
         onChanged: preference.setEnabled,

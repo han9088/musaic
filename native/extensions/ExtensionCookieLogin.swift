@@ -130,7 +130,7 @@ final class ExtensionCookieLogin: NSObject, WKNavigationDelegate {
   @objc private func confirm() {
     guard let page = web, let api = scope, let host = api.host, permits(page.url) else { return }
     let store = page.configuration.websiteDataStore.httpCookieStore
-    let collect: ([HTTPCookie]) -> Void = { [weak self, weak page] cookies in
+    let collect: @MainActor @Sendable ([HTTPCookie]) -> Void = { [weak self, weak page] cookies in
       guard let self, let page, self.web === page else { return }
       let date = DateFormatter()
       date.locale = Locale(identifier: "en_US_POSIX")

@@ -16,6 +16,7 @@ const settingsItemPadding = EdgeInsets.symmetric(
 const settingsItemArrowSize = 12.0;
 const settingsItemTitleGap = 12.0;
 const desktopSettingsItemIconSize = 18.0;
+const settingsDescriptionStyle = TextStyle(fontSize: 12, color: Colors.white60);
 
 /// Shared foreground and control colors for the settings sheet and detail pages.
 ThemeData buildSettingsContentTheme(ThemeData base) => base.copyWith(
