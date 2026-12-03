@@ -12,22 +12,13 @@
 // This must be included before many other Windows headers.
 #include <windows.h>
 
-#include <flutter/event_channel.h>
-#include <flutter/event_stream_handler_functions.h>
-#include <flutter/method_channel.h>
-#include <flutter/standard_method_codec.h>
-
-#include "adaptive_source.hpp"
 #include "platform_thread.hpp"
+#include "playback_item.hpp"
 #include "playlist_order.hpp"
-#include "uri_utils.hpp"
 
 #include <winrt/Windows.Foundation.Collections.h>
-#include <winrt/Windows.Foundation.h>
-#include <winrt/Windows.Media.Core.h>
 #include <winrt/Windows.Media.Playback.h>
 #include <winrt/Windows.Media.h>
-#include <winrt/Windows.Storage.h>
 
 #include <algorithm>
 #include <cmath>
@@ -40,40 +31,11 @@
 #include <vector>
 
 namespace musaic_audio {
-using Value = flutter::EncodableValue;
-using Map = flutter::EncodableMap;
-using List = flutter::EncodableList;
-using Result = std::unique_ptr<flutter::MethodResult<Value>>;
-using winrt::Windows::Foundation::TimeSpan;
-using winrt::Windows::Foundation::Uri;
-using winrt::Windows::Media::Core::MediaSource;
 using namespace winrt::Windows::Media::Playback;
+using State = api::PlaybackState;
+using Completion = std::function<void(std::optional<api::FlutterError>)>;
 
-inline constexpr char kMethods[] = "com.deskbtm.musaic.audio.methods";
-inline constexpr char kEvents[] = "com.deskbtm.musaic.audio.events";
-enum class State { kIdle, kLoading, kBuffering, kReady, kCompleted };
-
-inline const Value &ValueOrNull(const Map &map, const char *key) {
-  static const Value null;
-  const auto entry = map.find(Value(key));
-  return entry == map.end() ? null : entry->second;
-}
-
-inline int64_t Integer(const Value &value) {
-  if (const auto *int32_value = std::get_if<int32_t>(&value))
-    return *int32_value;
-  return std::get<int64_t>(value);
-}
-
-inline std::optional<int64_t> ReadInteger(const Map &map, const char *key) {
-  const auto &value = ValueOrNull(map, key);
-  return value.IsNull() ? std::nullopt : std::optional(Integer(value));
-}
-
-inline std::optional<uint32_t> ReadPeakBitrate(const Value &value) {
-  if (value.IsNull())
-    return std::nullopt;
-  const double rate = std::get<double>(value);
+inline std::optional<uint32_t> ReadPeakBitrate(double rate) {
   if (!std::isfinite(rate) || rate < 0 ||
       rate > std::numeric_limits<uint32_t>::max()) {
     throw std::invalid_argument("Invalid peak bitrate.");
@@ -82,346 +44,188 @@ inline std::optional<uint32_t> ReadPeakBitrate(const Value &value) {
                    : std::optional(static_cast<uint32_t>(std::max(1.0, rate)));
 }
 
-inline TimeSpan ToTimeSpan(int64_t micros) {
-  return std::chrono::microseconds(
-      std::clamp<int64_t>(micros, 0, std::numeric_limits<int64_t>::max() / 10));
+inline void Complete(Completion &pending,
+                     std::optional<api::FlutterError> error = std::nullopt) {
+  if (auto reply = std::exchange(pending, {}))
+    reply(std::move(error));
 }
 
-inline int64_t Micros(TimeSpan time) {
-  return std::chrono::duration_cast<std::chrono::microseconds>(time).count();
+inline void Abort(Completion &pending) {
+  Complete(pending, api::FlutterError("abort", "Audio operation interrupted."));
 }
 
-inline void Reply(Result &result, const Map &response = {}) {
-  if (auto pending = std::move(result))
-    pending->Success(Value(response));
-}
-
-inline void Abort(Result &result) {
-  if (auto pending = std::move(result)) {
-    pending->Error("abort", "Audio operation interrupted.");
-  }
-}
-
-struct Entry {
-  int64_t id;
-  MediaPlaybackItem item;
-  TimeSpan start;
-  std::optional<TimeSpan> end;
-  bool local = false;
-  std::shared_ptr<AdaptiveSourceSettings> adaptive;
-  bool opened = false;
-  std::optional<std::pair<int32_t, std::string>> failure = std::nullopt;
-};
-
-inline winrt::fire_and_forget
-BindLocalFile(winrt::Windows::Media::Core::MediaBindingEventArgs args,
-              winrt::hstring path) {
-  try {
-    const auto deferral = args.GetDeferral();
-    try {
-      const auto operation =
-          winrt::Windows::Storage::StorageFile::GetFileFromPathAsync(path);
-      const auto canceled =
-          args.Canceled(winrt::auto_revoke,
-                        [operation](auto &&, auto &&) { operation.Cancel(); });
-      args.SetStorageFile(co_await operation);
-    } catch (const winrt::hresult_error &) {
-      // The playback list reports an item error for an unresolved binding.
-    }
-    deferral.Complete();
-  } catch (const winrt::hresult_error &) {
-    // WinRT can cancel the binding when an item is removed.
-  }
-}
-
-inline MediaSource
-createMediaSource(const Map &source, bool &local,
-                  const std::shared_ptr<AdaptiveSourceSettings> &adaptive) {
-  const auto *path = std::get_if<std::string>(&ValueOrNull(source, "filePath"));
-  local = path != nullptr;
-  if (local) {
-    winrt::Windows::Media::Core::MediaBinder binder;
-    binder.Binding([path = winrt::to_hstring(*path)](auto &&, const auto &args) {
-      BindLocalFile(args, path);
-    });
-    return MediaSource::CreateFromMediaBinder(binder);
-  }
-
-  const auto *address = std::get_if<std::string>(&ValueOrNull(source, "uri"));
-  if (!address)
-    throw std::invalid_argument("This audio source is unavailable on Windows.");
-  const Uri uri(winrt::to_hstring(EncodeSpacesInUri(*address)));
-  if (uri.SchemeName() != L"http" && uri.SchemeName() != L"https") {
-    throw std::invalid_argument("Unsupported Windows media URL scheme.");
-  }
-  const auto *headers = std::get_if<Map>(&ValueOrNull(source, "headers"));
-  if (adaptive) {
-    RequestHeaders request_headers;
-    if (headers) {
-      for (const auto &[key, value] : *headers) {
-        request_headers.emplace_back(
-            winrt::to_hstring(std::get<std::string>(key)),
-            winrt::to_hstring(std::get<std::string>(value)));
-      }
-    }
-    return CreateAdaptiveSource(uri, std::move(request_headers), adaptive);
-  }
-  if (headers && !headers->empty()) {
-    throw std::invalid_argument(
-        "Windows request headers require the Dart HTTP proxy.");
-  }
-
-  return MediaSource::CreateFromUri(uri);
-}
-
-inline Entry createMediaPlaybackItem(int64_t id, const Map &arguments,
-                                     std::optional<uint32_t> peak) {
-  const auto start = ToTimeSpan(ReadInteger(arguments, "start").value_or(0));
-  const auto end_us = ReadInteger(arguments, "end");
-  const auto end = end_us ? std::optional(ToTimeSpan(*end_us)) : std::nullopt;
-  if (end && *end <= start) {
-    throw std::invalid_argument("The clip end must be later than its start.");
-  }
-  const auto *adaptive_flag =
-      std::get_if<bool>(&ValueOrNull(arguments, "adaptive"));
-  auto adaptive = adaptive_flag && *adaptive_flag
-                      ? std::make_shared<AdaptiveSourceSettings>(peak)
-                      : nullptr;
-  bool local = false;
-  const auto source = createMediaSource(arguments, local, adaptive);
-  if (end)
-    return {id,    MediaPlaybackItem(source, start, *end - start),
-            start, end,
-            local, std::move(adaptive)};
-  if (start != TimeSpan::zero()) {
-    return {id,    MediaPlaybackItem(source, start),
-            start, end,
-            local, std::move(adaptive)};
-  }
-  return {id,    MediaPlaybackItem(source), start, end,
-          local, std::move(adaptive)};
-}
-
-class PlaybackEventSink {
-public:
-  // Prevent copying.
-  PlaybackEventSink(PlaybackEventSink const &) = delete;
-  PlaybackEventSink &operator=(PlaybackEventSink const &) = delete;
-
-  PlaybackEventSink(flutter::BinaryMessenger *messenger, const std::string &id)
-      : channel_(messenger, id, &flutter::StandardMethodCodec::GetInstance()) {}
-
-  void Listen(std::function<void()> on_listen) {
-
-    auto event_handler = std::make_unique<flutter::StreamHandlerFunctions<>>(
-        [self = this, on_listen = std::move(on_listen)](
-            const Value *, std::unique_ptr<flutter::EventSink<>> &&events)
-            -> std::unique_ptr<flutter::StreamHandlerError<>> {
-          self->sink = std::move(events);
-          on_listen();
-          return nullptr;
-        },
-        [self = this](
-            const Value *) -> std::unique_ptr<flutter::StreamHandlerError<>> {
-          self->sink.reset();
-          return nullptr;
-        });
-
-    channel_.SetStreamHandler(std::move(event_handler));
-  }
-
-  void Success(const Value &event) const {
-    if (sink) {
-      sink->Success(event);
-    }
-  }
-
-  void Close() {
-    channel_.SetStreamHandler(nullptr);
-    sink.reset();
-  }
-
-private:
-  flutter::EventChannel<Value> channel_;
-  std::unique_ptr<flutter::EventSink<>> sink;
-};
-
-class AudioPlayer : public std::enable_shared_from_this<AudioPlayer> {
+class AudioPlayer final : public api::PlayerHost,
+                          public std::enable_shared_from_this<AudioPlayer> {
 public:
   AudioPlayer(const std::string &id, flutter::BinaryMessenger *messenger,
               std::shared_ptr<PlatformThreadDispatcher> dispatcher,
-              const Map &request)
-      : methods_(messenger, std::string(kMethods) + "." + id,
-                 &flutter::StandardMethodCodec::GetInstance()),
-        event_sink_(messenger, std::string(kEvents) + "." + id),
-        dispatcher_(std::move(dispatcher)) {
-    const auto *configuration =
-        std::get_if<Map>(&ValueOrNull(request, "audioLoadConfiguration"));
-    const auto *defaults =
-        configuration ? std::get_if<Map>(
-                            &ValueOrNull(*configuration, "darwinLoadControl"))
-                      : nullptr;
-    if (defaults)
-      peak_bitrate_ =
-          ReadPeakBitrate(ValueOrNull(*defaults, "preferredPeakBitRate"));
-  }
+              const double *peak)
+      : id_(id), messenger_(messenger), events_(messenger, id),
+        dispatcher_(std::move(dispatcher)),
+        peak_bitrate_(ReadPeakBitrate(peak ? *peak : 0)) {}
 
-  void RegisterChannels() {
-    methods_.SetMethodCallHandler([this](const auto &call, auto result) {
-      HandleMethodCall(call, std::move(result));
-    });
-    event_sink_.Listen([this] { broadcastPlaybackEvent(); });
-  }
+  void RegisterChannels() { SetUp(messenger_, this, id_); }
 
-  ~AudioPlayer() { Dispose(false); }
+  ~AudioPlayer() override { Dispose(false); }
 
-  void DisposeForEngineShutdown() { Dispose(true); }
-
-private:
   void Dispose(bool engine_shutting_down) {
     if (disposed_)
       return;
     disposed_ = true;
-    // The engine has already dropped its message handlers at registrar
-    // teardown.
+    listening_ = false;
     if (!engine_shutting_down) {
-      methods_.SetMethodCallHandler(nullptr);
-      event_sink_.Close();
+      SetUp(messenger_, nullptr, id_);
       Abort(load_result_);
       Abort(seek_result_);
       Abort(queued_seek_result_);
-      Reply(play_result_);
+      Complete(play_result_);
     }
     CloseMedia();
   }
 
-  bool disposed_ = false;
+  void Load(const api::Playlist &playlist, int64_t index, int64_t position,
+            std::function<void(api::ErrorOr<std::optional<int64_t>>)> reply)
+      override {
+    OpenPlaylist(playlist, index, position,
+                 [this, reply = std::move(reply)](auto error) {
+                   if (error)
+                     reply(*error);
+                   else
+                     reply(duration_);
+                 });
+  }
 
-  void HandleMethodCall(const flutter::MethodCall<Value> &call, Result result) {
+  void SetPlaylist(const api::Playlist &playlist, Completion result) override {
+    CatchPlaybackError([&] { UpdatePlaylist(playlist, result); },
+                       [&](int32_t code, const std::string &message) {
+                         if (!mediaPlaybackList)
+                           Failed(code, message, index_);
+                         Complete(result, PlaybackError(code, message));
+                       });
+    Complete(result);
+  }
+
+  void Seek(const api::SeekTarget &target, Completion result) override {
+    CatchPlaybackError([&] { StartSeek(target, result); },
+                       [&](int32_t code, const std::string &message) {
+                         if (result)
+                           Complete(result, PlaybackError(code, message));
+                         else
+                           Failed(code, message, index_);
+                       });
+  }
+
+  void Play(Completion result) override {
+    if (playing_)
+      return Complete(result);
+    const auto error = Command([&] {
+      if (mediaPlayer && state_ != State::kCompleted && !target_ &&
+          !resume_after_seek_ && !failed_)
+        mediaPlayer.Play();
+      playing_ = true;
+    });
+    if (error || state_ == State::kCompleted)
+      return Complete(result, error);
+    play_result_ = std::move(result);
+  }
+
+  std::optional<api::FlutterError> Pause() override {
+    return Command([&] {
+      if (mediaPlayer)
+        mediaPlayer.Pause();
+      playing_ = false;
+      Refresh(true);
+      Complete(play_result_);
+    });
+  }
+
+  std::optional<api::FlutterError> SetVolume(double volume) override {
+    return Command([&] {
+      if (!std::isfinite(volume))
+        throw std::invalid_argument("Invalid volume.");
+      if (mediaPlayer)
+        mediaPlayer.Volume(volume);
+      volume_ = volume;
+    });
+  }
+
+  std::optional<api::FlutterError> SetSpeed(double speed) override {
+    return Command([&] {
+      if (!std::isfinite(speed) || speed <= 0)
+        throw std::invalid_argument("Invalid playback speed.");
+      if (mediaPlayer && !target_)
+        mediaPlayer.PlaybackSession().PlaybackRate(speed);
+      speed_ = speed;
+      Refresh(true);
+    });
+  }
+
+  std::optional<api::FlutterError>
+  SetRepeat(const api::RepeatMode &mode) override {
+    return Command([&] {
+      loop_mode_ = mode;
+      ApplyLoop();
+    });
+  }
+
+  std::optional<api::FlutterError> SetShuffle(bool enabled) override {
+    return Command([&] {
+      shuffle_ = enabled;
+      setShuffleOrder();
+    });
+  }
+
+  std::optional<api::FlutterError>
+  SetPreferredPeakBitRate(double rate) override {
+    return Command([&] {
+      const auto peak = ReadPeakBitrate(rate);
+      for (const auto &entry : entries_) {
+        if (entry.adaptive)
+          entry.adaptive->SetPeakBitrate(peak);
+      }
+      peak_bitrate_ = peak;
+    });
+  }
+
+  std::optional<api::FlutterError> SetListening(bool enabled) override {
+    listening_ = enabled;
+    if (enabled)
+      broadcastPlaybackEvent();
+    return std::nullopt;
+  }
+
+private:
+  // Preserve the integer error code and Dart's public PlayerException.index.
+  api::FlutterError PlaybackError(int32_t code,
+                                  const std::string &message) const {
+    using flutter::EncodableValue;
+    return api::FlutterError(
+        std::to_string(code), message,
+        EncodableValue(flutter::EncodableMap{
+            {EncodableValue("index"),
+             index_ ? EncodableValue(static_cast<int64_t>(*index_))
+                    : EncodableValue()}}));
+  }
+
+  template <typename Action, typename OnError>
+  static void CatchPlaybackError(Action action, OnError on_error) {
     try {
-      const auto &method = call.method_name();
-      const auto *request = std::get_if<Map>(call.arguments());
-      if (!request) {
-        result->Error("argument_error", "Expected an audio request map.");
-        return;
-      }
-      const auto &args = *request;
-      if (method == "load")
-        return loadSource(args, result);
-      if (method == "seek")
-        return Seek(args, result);
-      if (method == "play") {
-        if (playing_)
-          return Reply(result);
-        if (mediaPlayer && state_ != State::kCompleted && !target_ &&
-            !resume_after_seek_ && !failed_)
-          mediaPlayer.Play();
-        playing_ = true;
-        play_result_ = std::move(result);
-        if (state_ == State::kCompleted)
-          Reply(play_result_);
-        return;
-      }
-      if (method == "pause") {
-        if (mediaPlayer)
-          mediaPlayer.Pause();
-        playing_ = false;
-        Refresh(true);
-        Reply(play_result_);
-      } else if (method == "setPlaylist") {
-        UpdatePlaylist(args, result);
-        if (result)
-          result->Success();
-        return;
-      } else if (method == "setVolume") {
-        const double volume = std::get<double>(ValueOrNull(args, "volume"));
-        if (!std::isfinite(volume))
-          throw std::invalid_argument("Invalid volume.");
-        if (mediaPlayer)
-          mediaPlayer.Volume(volume);
-        volume_ = volume;
-      } else if (method == "setSpeed") {
-        const double speed = std::get<double>(ValueOrNull(args, "speed"));
-        if (!std::isfinite(speed) || speed <= 0) {
-          throw std::invalid_argument("Invalid playback speed.");
-        }
-        if (mediaPlayer && !target_)
-          mediaPlayer.PlaybackSession().PlaybackRate(speed);
-        speed_ = speed;
-        Refresh(true);
-      } else if (method == "setLoopMode") {
-        const auto mode = Integer(ValueOrNull(args, "loopMode"));
-        if (mode < 0 || mode > 2)
-          throw std::invalid_argument("Invalid loop mode.");
-        loop_mode_ = mode;
-        ApplyLoop();
-      } else if (method == "setShuffleMode") {
-        const auto mode = Integer(ValueOrNull(args, "shuffleMode"));
-        if (mode < 0 || mode > 1)
-          throw std::invalid_argument("Invalid shuffle mode.");
-        shuffle_ = mode == 1;
-        setShuffleOrder();
-      } else if (method == "setPreferredPeakBitRate") {
-        const auto peak = ReadPeakBitrate(ValueOrNull(args, "bitRate"));
-        for (const auto &entry : entries_) {
-          if (entry.adaptive)
-            entry.adaptive->SetPeakBitrate(peak);
-        }
-        peak_bitrate_ = peak;
-      } else if (method == "setPitch") {
-        if (std::get<double>(ValueOrNull(args, "pitch")) != 1.0) {
-          result->Error("unsupported",
-                        "Independent pitch is unavailable on Windows.");
-          return;
-        }
-      } else if (method == "setSkipSilence") {
-        if (std::get<bool>(ValueOrNull(args, "enabled"))) {
-          result->Error("unsupported",
-                        "Skipping silence is unavailable on Windows.");
-          return;
-        }
-      } else if (method != "setAutomaticallyWaitsToMinimizeStalling" &&
-                 method !=
-                     "setCanUseNetworkResourcesForLiveStreamingWhilePaused" &&
-                 method != "setAllowsExternalPlayback" &&
-                 method != "setAndroidAudioAttributes") {
-        result->NotImplemented();
-        return;
-      }
-      Reply(result);
+      action();
     } catch (const winrt::hresult_error &error) {
-      CommandFailed(call, result, static_cast<int32_t>(error.code()),
-                    winrt::to_string(error.message()));
+      on_error(static_cast<int32_t>(error.code()),
+               winrt::to_string(error.message()));
     } catch (const std::exception &error) {
-      CommandFailed(call, result, 4, error.what());
+      on_error(4, error.what());
     }
   }
 
-  void CommandFailed(const flutter::MethodCall<Value> &call, Result &result,
-                     int32_t code, const std::string &message) {
-    if (call.method_name() == "load" && result) {
-      Abort(load_result_);
-      Abort(seek_result_);
-      Abort(queued_seek_result_);
-      CloseMedia();
-      entries_.clear();
-      order_.clear();
-      duration_.reset();
-      index_.reset();
-      position_ = 0;
-      buffered_ = 0;
-      failed_ = false;
-      load_result_ = std::move(result);
-    }
-    if (result) {
-      if (call.method_name() == "setPlaylist" && !mediaPlaybackList) {
-        Failed(code, message, index_);
-      }
-      result->Error(std::to_string(code), message,
-                    Value(Map{{Value("index"), IndexValue()}}));
-      return;
-    }
-    Failed(code, message, index_);
+  template <typename Action>
+  std::optional<api::FlutterError> Command(Action action) {
+    std::optional<api::FlutterError> result;
+    CatchPlaybackError(action, [&](int32_t code, const std::string &message) {
+      result = PlaybackError(code, message);
+    });
+    return result;
   }
 
   // Only a queued platform-thread callback can lock the player. A full load
@@ -457,7 +261,7 @@ private:
     session.BufferedRangesChanged(refresh);
     session.PositionChanged([dispatch](const auto &, const auto &) {
       dispatch([](AudioPlayer &player) {
-        if (player.loop_mode_ == 1)
+        if (player.loop_mode_ == api::RepeatMode::kOne)
           player.Refresh();
       });
     });
@@ -542,30 +346,33 @@ private:
     mediaPlaybackList = nullptr;
   }
 
-  std::vector<Entry> ReadEntries(const Map &args) const {
+  std::vector<Entry> ReadEntries(const api::Playlist &playlist) const {
     std::unordered_map<int64_t, const Entry *> old;
     for (const auto &entry : entries_)
       old.emplace(entry.id, &entry);
     std::vector<Entry> entries;
-    for (const auto &value : std::get<List>(ValueOrNull(args, "items"))) {
-      const auto &item = std::get<Map>(value);
-      const auto id = Integer(ValueOrNull(item, "id"));
+    entries.reserve(playlist.items().size());
+    for (const auto &value : playlist.items()) {
+      const auto &item = std::any_cast<const api::Track &>(
+          std::get<flutter::CustomEncodableValue>(value));
+      const auto id = item.id();
       const auto found = old.find(id);
       entries.push_back(found == old.end()
-                            ? createMediaPlaybackItem(id, item, peak_bitrate_)
+                            ? createMediaPlaybackItem(item, peak_bitrate_)
                             : *found->second);
     }
     return entries;
   }
 
-  static std::vector<uint32_t> ReadOrder(const Map &args, size_t count) {
-    const auto &values = std::get<List>(ValueOrNull(args, "shuffleOrder"));
+  static std::vector<uint32_t> ReadOrder(const api::Playlist &playlist,
+                                         size_t count) {
+    const auto &values = playlist.shuffle_order();
     if (values.size() != count)
       throw std::invalid_argument("Invalid shuffle order.");
     std::vector<uint32_t> order;
     std::vector<bool> seen(count);
-    for (const auto &value : values) {
-      const auto index = Integer(value);
+    order.reserve(count);
+    for (const auto index : values) {
       if (index < 0 || static_cast<size_t>(index) >= count ||
           seen[static_cast<size_t>(index)])
         throw std::invalid_argument("Invalid shuffle index.");
@@ -575,32 +382,44 @@ private:
     return order;
   }
 
-  void loadSource(const Map &args, Result &result) {
-    auto entries = ReadEntries(args);
-    auto order = ReadOrder(args, entries.size());
-    const auto requested = ReadInteger(args, "initialIndex").value_or(0);
-    if (!entries.empty() &&
-        (requested < 0 || static_cast<size_t>(requested) >= entries.size())) {
-      throw std::invalid_argument("Initial index is outside the playlist.");
-    }
-    const auto position = ReadInteger(args, "initialPosition").value_or(0);
+  void OpenPlaylist(const api::Playlist &playlist, int64_t index,
+                    int64_t position, Completion result) {
     Abort(load_result_);
     Abort(seek_result_);
     Abort(queued_seek_result_);
     CloseMedia();
-    entries_ = std::move(entries);
-    order_ = std::move(order);
-    index_ = std::nullopt;
-    target_ = std::nullopt;
+    entries_.clear();
+    order_.clear();
+    index_.reset();
+    target_.reset();
+    duration_.reset();
     position_ = 0;
-    duration_ = std::nullopt;
     buffered_ = 0;
     failed_ = false;
+    load_result_ = std::move(result);
+    CatchPlaybackError([&] { OpenMedia(playlist, index, position); },
+                       [&](int32_t code, const std::string &message) {
+                         CloseMedia();
+                         entries_.clear();
+                         order_.clear();
+                         Failed(code, message, index_);
+                       });
+  }
+
+  void OpenMedia(const api::Playlist &playlist, int64_t requested,
+                 int64_t position) {
+    auto entries = ReadEntries(playlist);
+    auto order = ReadOrder(playlist, entries.size());
+    if (!entries.empty() &&
+        (requested < 0 || static_cast<size_t>(requested) >= entries.size()))
+      throw std::invalid_argument("Initial index is outside the playlist.");
+    entries_ = std::move(entries);
+    order_ = std::move(order);
     if (entries_.empty()) {
       state_ = State::kIdle;
       broadcastPlaybackEvent();
-      Reply(result, {{Value("duration"), Value()}});
-      Reply(play_result_);
+      Complete(load_result_);
+      Complete(play_result_);
       return;
     }
 
@@ -609,7 +428,6 @@ private:
     target_position_ = position;
     position_ = position;
     state_ = State::kLoading;
-    load_result_ = std::move(result);
     broadcastPlaybackEvent();
 
     mediaPlaybackList = MediaPlaybackList();
@@ -628,26 +446,29 @@ private:
     mediaPlayer.Source(mediaPlaybackList);
   }
 
-  void Seek(const Map &args, Result &result) {
+  void StartSeek(const api::SeekTarget &target, Completion &result) {
     if (entries_.empty())
-      return Reply(result);
-    const auto requested =
-        ReadInteger(args, "index").value_or(index_.value_or(0));
+      return Complete(result);
+    const auto requested = target.index()
+                               ? *target.index()
+                               : static_cast<int64_t>(index_.value_or(0));
     if (requested < 0 || static_cast<size_t>(requested) >= entries_.size()) {
       throw std::invalid_argument("Seek index is outside the playlist.");
     }
     const auto index = static_cast<uint32_t>(requested);
     if (result && reported_seek_) {
       Abort(queued_seek_result_);
-      queued_seek_ = args;
-      queued_seek_result_ = std::move(result);
+      queued_seek_ = target;
+      queued_seek_result_ = std::exchange(result, {});
       return;
     }
     Abort(seek_result_);
-    seek_result_ = std::move(result);
+    seek_result_ = std::exchange(result, {});
     const auto current = CurrentIndex();
     const bool changing = current != index || failed_;
-    const auto position = ReadInteger(args, "position");
+    const auto position = target.position_us()
+                              ? std::optional(*target.position_us())
+                              : std::nullopt;
     if (!changing && !target_ && ReadyToSeek()) {
       const bool resume = state_ == State::kCompleted;
       if (resume)
@@ -683,20 +504,8 @@ private:
         Ended();
       return;
     }
-    auto pending = std::move(queued_seek_result_);
-    auto args = std::move(queued_seek_);
-    try {
-      Seek(args, pending);
-    } catch (const winrt::hresult_error &error) {
-      if (pending)
-        seek_result_ = std::move(pending);
-      Failed(static_cast<int32_t>(error.code()),
-             winrt::to_string(error.message()), index_);
-    } catch (const std::exception &error) {
-      if (pending)
-        seek_result_ = std::move(pending);
-      Failed(4, error.what(), index_);
-    }
+    auto pending = std::exchange(queued_seek_result_, {});
+    Seek(queued_seek_, std::move(pending));
   }
 
   bool ReadyToSeek() const {
@@ -843,7 +652,7 @@ private:
       }
     }
     if (force || old_state != state_ || old_index != index_ ||
-        (loop_mode_ == 1 && position_ < old_position) ||
+        (loop_mode_ == api::RepeatMode::kOne && position_ < old_position) ||
         old_duration != duration_ || old_buffered != buffered_) {
       broadcastPlaybackEvent();
     }
@@ -853,14 +662,14 @@ private:
         if (playing_)
           mediaPlayer.Play();
       }
-      Reply(load_result_, {{Value("duration"), DurationValue()}});
-      Reply(seek_result_);
+      Complete(load_result_);
+      Complete(seek_result_);
     }
   }
 
   void Ended() {
-    if (!mediaPlayer || target_ || failed_ || !index_ || loop_mode_ != 0 ||
-        state_ == State::kCompleted)
+    if (!mediaPlayer || target_ || failed_ || !index_ ||
+        loop_mode_ != api::RepeatMode::kOff || state_ == State::kCompleted)
       return;
     const auto last =
         shuffle_ ? order_.back() : static_cast<uint32_t>(entries_.size() - 1);
@@ -874,14 +683,14 @@ private:
     buffered_ = std::max(buffered_, position_);
     state_ = State::kCompleted;
     broadcastPlaybackEvent();
-    Reply(play_result_);
+    Complete(play_result_);
   }
 
   void ApplyLoop() {
     if (mediaPlayer)
-      mediaPlayer.IsLoopingEnabled(loop_mode_ == 1);
+      mediaPlayer.IsLoopingEnabled(loop_mode_ == api::RepeatMode::kOne);
     if (mediaPlaybackList)
-      mediaPlaybackList.AutoRepeatEnabled(loop_mode_ == 2);
+      mediaPlaybackList.AutoRepeatEnabled(loop_mode_ == api::RepeatMode::kAll);
   }
 
   void setShuffleOrder() {
@@ -897,38 +706,32 @@ private:
     }
   }
 
-  void ReloadEditedPlaylist(const Map &args, uint32_t index, int64_t position,
-                            Result &result) {
-    Map reload = args;
-    reload[Value("initialIndex")] = Value(static_cast<int64_t>(index));
-    reload[Value("initialPosition")] = Value(position);
-    auto pending_load = std::move(load_result_);
-    CloseMedia();
-    entries_.clear();
-    try {
-      loadSource(reload, pending_load ? pending_load : result);
-    } catch (...) {
-      if (pending_load)
-        load_result_ = std::move(pending_load);
-      throw;
-    }
+  void ReloadEditedPlaylist(const api::Playlist &playlist, uint32_t index,
+                            int64_t position, Completion &result) {
+    // Both the original load and this edit wait for the replacement to open.
+    auto previous = std::exchange(load_result_, {});
+    auto edit = std::exchange(result, {});
+    OpenPlaylist(playlist, index, position,
+                 [previous = std::move(previous),
+                  edit = std::move(edit)](auto error) mutable {
+                   Complete(previous, error);
+                   Complete(edit, error);
+                 });
   }
 
-  void UpdatePlaylist(const Map &args, Result &result) {
-    auto entries = ReadEntries(args);
-    auto order = ReadOrder(args, entries.size());
+  void UpdatePlaylist(const api::Playlist &playlist, Completion &result) {
     if (!mediaPlaybackList) {
-      if (entries.empty())
-        return;
-      Result ignored;
-      loadSource(args, ignored);
+      if (!playlist.items().empty())
+        OpenPlaylist(playlist, 0, 0, std::exchange(result, {}));
       return;
     }
+    auto entries = ReadEntries(playlist);
+    auto order = ReadOrder(playlist, entries.size());
     if (entries.empty()) {
       Abort(load_result_);
       Abort(seek_result_);
       Abort(queued_seek_result_);
-      Reply(play_result_);
+      Complete(play_result_);
       CloseMedia();
       entries_.clear();
       order_.clear();
@@ -967,7 +770,8 @@ private:
     const auto next_index = std::min(
         active.value_or(0) - removed_before_current, entries.size() - 1);
     const bool settled = active == index_ && !target_ && !reported_seek_ &&
-                         !failed_ && state_ != State::kCompleted && ReadyToSeek();
+                         !failed_ && state_ != State::kCompleted &&
+                         ReadyToSeek();
     if (anchor && settled)
       ReadTimeline();
     const auto previous_position =
@@ -975,7 +779,7 @@ private:
     // WinRT can asynchronously restart a retained item when its index changes.
     // Reopen it at the saved position before acknowledging the edit.
     if (anchor && anchor != active && settled && previous_position > 0) {
-      ReloadEditedPlaylist(args, *anchor, previous_position, result);
+      ReloadEditedPlaylist(playlist, *anchor, previous_position, result);
       return;
     }
     try {
@@ -990,7 +794,7 @@ private:
       setShuffleOrder();
     } catch (const winrt::hresult_error &) {
       // A partially edited native list can no longer be indexed by entries_.
-      ReloadEditedPlaylist(args,
+      ReloadEditedPlaylist(playlist,
                            anchor.value_or(static_cast<uint32_t>(next_index)),
                            anchor ? previous_position : int64_t{0}, result);
       return;
@@ -1002,10 +806,10 @@ private:
       if (state_ == State::kCompleted || failed_)
         broadcastPlaybackEvent();
     } else {
-      Map next{{Value("index"), Value(static_cast<int64_t>(next_index))},
-               {Value("position"), Value(int64_t{0})}};
-      Result ignored;
-      Seek(next, ignored);
+      api::SeekTarget next;
+      next.set_index(static_cast<int64_t>(next_index));
+      next.set_position_us(int64_t{0});
+      Seek(next, std::exchange(result, {}));
     }
   }
 
@@ -1038,44 +842,37 @@ private:
     index_ = index;
     state_ = State::kIdle;
     broadcastPlaybackEvent(code, message);
-    const Value details(Map{{Value("index"), IndexValue()}});
-    if (auto pending = std::move(load_result_))
-      pending->Error(std::to_string(code), message, details);
-    if (auto pending = std::move(seek_result_))
-      pending->Error(std::to_string(code), message, details);
-    if (auto pending = std::move(queued_seek_result_))
-      pending->Error(std::to_string(code), message, details);
-    Reply(play_result_);
-  }
-
-  Value IndexValue() const {
-    return index_ ? Value(static_cast<int64_t>(*index_)) : Value();
-  }
-
-  Value DurationValue() const {
-    return duration_ ? Value(*duration_) : Value();
+    const auto error = PlaybackError(code, message);
+    Complete(load_result_, error);
+    Complete(seek_result_, error);
+    Complete(queued_seek_result_, error);
+    Complete(play_result_);
   }
 
   void broadcastPlaybackEvent(std::optional<int32_t> code = {},
-                              const std::string &message = "") const {
+                              const std::string &message = "") {
+    if (!listening_)
+      return;
     const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(
                          std::chrono::system_clock::now().time_since_epoch())
                          .count();
-    Map event{{Value("processingState"), Value(static_cast<int32_t>(state_))},
-              {Value("updateTime"), Value(static_cast<int64_t>(now))},
-              {Value("updatePosition"), Value(position_)},
-              {Value("bufferedPosition"), Value(buffered_)},
-              {Value("duration"), DurationValue()},
-              {Value("currentIndex"), IndexValue()}};
+    api::PlaybackEvent event(state_, now, position_, buffered_);
+    if (duration_)
+      event.set_duration_us(*duration_);
+    if (index_)
+      event.set_current_index(*index_);
     if (code) {
-      event.emplace(Value("errorCode"), Value(*code));
-      event.emplace(Value("errorMessage"), Value(message));
+      event.set_error_code(*code);
+      event.set_error_message(message);
     }
-    event_sink_.Success(Value(event));
+    events_.PlaybackChanged(event, [] {}, [](const api::FlutterError &) {});
   }
 
-  flutter::MethodChannel<Value> methods_;
-  PlaybackEventSink event_sink_;
+  const std::string id_;
+  flutter::BinaryMessenger *messenger_;
+  api::PlayerEvents events_;
+  bool listening_ = false;
+  bool disposed_ = false;
   std::shared_ptr<PlatformThreadDispatcher> dispatcher_;
   uint64_t generation_ = 0;
 
@@ -1089,11 +886,11 @@ private:
   std::optional<int64_t> target_position_;
   std::optional<int64_t> reported_seek_;
   std::optional<TimeSpan> clip_offset_;
-  Result load_result_;
-  Result seek_result_;
-  Map queued_seek_;
-  Result queued_seek_result_;
-  Result play_result_;
+  Completion load_result_;
+  Completion seek_result_;
+  api::SeekTarget queued_seek_;
+  Completion queued_seek_result_;
+  Completion play_result_;
 
   State state_ = State::kIdle;
   std::optional<int64_t> duration_;
@@ -1102,7 +899,7 @@ private:
   double volume_ = 1.0;
   std::optional<uint32_t> peak_bitrate_;
   double speed_ = 1.0;
-  int64_t loop_mode_ = 0;
+  api::RepeatMode loop_mode_ = api::RepeatMode::kOff;
   bool shuffle_ = false;
   bool playing_ = false;
   bool resume_after_seek_ = false;

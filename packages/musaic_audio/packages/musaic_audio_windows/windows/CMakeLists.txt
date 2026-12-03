@@ -23,6 +23,8 @@ add_library(${PLUGIN_NAME} SHARED
   "adaptive_source.hpp"
   "platform_thread.hpp"
   "playlist_order.hpp"
+  "playback_item.hpp"
+  "player.g.cpp"
   "player.hpp"
 )
 apply_standard_settings(${PLUGIN_NAME})

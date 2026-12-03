@@ -1,214 +1,249 @@
+import 'dart:async';
+import 'dart:typed_data' show Int64List;
+
 import 'package:flutter/services.dart';
-import 'package:musaic_audio_platform_interface/method_channel_musaic_audio.dart';
+import 'package:musaic_audio_platform_interface/desktop_playlist.dart';
 import 'package:musaic_audio_platform_interface/musaic_audio_platform_interface.dart';
 
-const _channelName = 'com.deskbtm.musaic.audio.methods';
+import 'src/player.g.dart' as native;
 
 /// The Windows implementation of the Musaic audio platform interface.
-final class MusaicAudioWindows extends MethodChannelMusaicAudio {
+final class MusaicAudioWindows extends MusaicAudioPlatform {
+  final _host = native.PlayersHost();
+  final _players = <String, _WindowsAudioPlayer>{};
+  Future<void> _lifecycle = Future.value();
+
+  // Creation and disposal use different Pigeon channels. Finish updating both
+  // registries before another operation can register callbacks for the same ID.
+  Future<T> _changePlayers<T>(Future<T> Function() action) {
+    final result = _lifecycle.then((_) => action());
+    _lifecycle = result.then<void>((_) {}, onError: (Object _) {});
+    return result;
+  }
+
   static void registerWith() {
     MusaicAudioPlatform.instance = MusaicAudioWindows();
   }
 
   @override
-  Future<AudioPlayerPlatform> init(InitRequest request) async {
-    await const MethodChannel(_channelName)
-        .invokeMethod<void>('init', request.toMap());
-    return _WindowsAudioPlayer(request.id);
-  }
+  Future<AudioPlayerPlatform> init(InitRequest request) =>
+      _changePlayers(() async {
+        final peak = request
+            .audioLoadConfiguration?.darwinLoadControl?.preferredPeakBitRate;
+        await _host.create(request.id, peak);
+        return _players[request.id] = _WindowsAudioPlayer(request.id);
+      });
+
+  @override
+  Future<DisposePlayerResponse> disposePlayer(DisposePlayerRequest request) =>
+      _changePlayers(() async {
+        await _host.dispose(request.id);
+        _players.remove(request.id)?.close();
+        return DisposePlayerResponse();
+      });
+
+  @override
+  Future<DisposeAllPlayersResponse> disposeAllPlayers(
+          DisposeAllPlayersRequest request) =>
+      _changePlayers(() async {
+        await _host.disposeAll();
+        for (final player in _players.values) {
+          player.close();
+        }
+        _players.clear();
+        return DisposeAllPlayersResponse();
+      });
 }
 
-final class _WindowsAudioPlayer extends MethodChannelAudioPlayer {
+final class _WindowsAudioPlayer extends AudioPlayerPlatform
+    with DesktopPlaylistPlayer
+    implements native.PlayerEvents {
   _WindowsAudioPlayer(String id)
-      : _channel = MethodChannel('$_channelName.$id'),
-        super(id);
-
-  final MethodChannel _channel;
-  _PlaylistNode? _playlist;
-  Future<void> _pendingEdit = Future.value();
-  int _loadGeneration = 0;
-  int _nextItemId = 0;
-
-  int _allocateId() => _nextItemId++;
-
-  // Windows owns playback progress. The Dart player owns playback intent.
-  @override
-  Stream<PlayerDataMessage> get playerDataMessageStream => const Stream.empty();
-
-  @override
-  Future<LoadResponse> load(LoadRequest request) async {
-    final playlist =
-        _PlaylistNode.decode(request.audioSourceMessage, _allocateId);
-    final arguments = {
-      ...playlist.toMap(),
-      'initialIndex': request.initialIndex,
-      'initialPosition': request.initialPosition?.inMicroseconds,
-    };
-    _loadGeneration++;
-    _playlist = playlist;
-    final response =
-        await _channel.invokeMapMethod<String, dynamic>('load', arguments);
-    return LoadResponse.fromMap(response!);
+      : _host = native.PlayerHost(messageChannelSuffix: id),
+        super(id) {
+    native.PlayerEvents.setUp(this, messageChannelSuffix: id);
   }
 
-  @override
-  Future<ConcatenatingInsertAllResponse> concatenatingInsertAll(
-    ConcatenatingInsertAllRequest request,
-  ) async {
-    await _edit(request.id, request.shuffleOrder, (children) {
-      children.insertAll(
-        request.index,
-        request.children
-            .map((source) => _PlaylistNode.decode(source, _allocateId)),
-      );
-    });
-    return ConcatenatingInsertAllResponse();
-  }
+  final native.PlayerHost _host;
+  late final _events = StreamController<PlaybackEventMessage>.broadcast(
+    onListen: () => _setListening(true),
+    onCancel: () => _setListening(false),
+  );
 
-  @override
-  Future<ConcatenatingRemoveRangeResponse> concatenatingRemoveRange(
-    ConcatenatingRemoveRangeRequest request,
-  ) async {
-    await _edit(request.id, request.shuffleOrder, (children) {
-      children.removeRange(request.startIndex, request.endIndex);
-    });
-    return ConcatenatingRemoveRangeResponse();
-  }
-
-  @override
-  Future<ConcatenatingMoveResponse> concatenatingMove(
-    ConcatenatingMoveRequest request,
-  ) async {
-    await _edit(request.id, request.shuffleOrder, (children) {
-      children.insert(
-        request.newIndex,
-        children.removeAt(request.currentIndex),
-      );
-    });
-    return ConcatenatingMoveResponse();
-  }
-
-  @override
-  Future<SetShuffleOrderResponse> setShuffleOrder(
-    SetShuffleOrderRequest request,
-  ) async {
-    final orders = <String, List<int>>{};
-
-    void collect(AudioSourceMessage source) {
-      if (source is ConcatenatingAudioSourceMessage) {
-        orders[source.id] = source.shuffleOrder;
-        source.children.forEach(collect);
-      } else if (source is LoopingAudioSourceMessage) {
-        collect(source.child);
-      }
+  Future<void> _setListening(bool enabled) async {
+    if (_events.isClosed) return;
+    try {
+      await _host.setListening(enabled);
+    } catch (error, stack) {
+      if (!_events.isClosed) _events.addError(error, stack);
     }
-
-    collect(request.audioSourceMessage);
-    await _replacePlaylist((playlist) => playlist.edit(orders));
-    return SetShuffleOrderResponse();
   }
 
-  Future<void> _edit(
-    String id,
-    List<int> order,
-    void Function(List<_PlaylistNode>) edit,
-  ) {
-    return _replacePlaylist((playlist) => playlist.edit({id: order}, edit));
+  void close() {
+    native.PlayerEvents.setUp(null, messageChannelSuffix: id);
+    unawaited(_events.close());
   }
 
-  Future<void> _replacePlaylist(_PlaylistNode Function(_PlaylistNode) update) {
-    final generation = _loadGeneration;
-    final edit = _pendingEdit.then((_) async {
-      final previous = _playlist;
-      if (previous == null || generation != _loadGeneration) return;
-      final playlist = update(previous);
-      await _channel.invokeMethod<void>('setPlaylist', playlist.toMap());
-      if (identical(_playlist, previous)) _playlist = playlist;
-    });
-    _pendingEdit = edit.then<void>((_) {}, onError: (Object _) {});
-    return edit;
+  @override
+  Stream<PlaybackEventMessage> get playbackEventMessageStream => _events.stream;
+
+  @override
+  void playbackChanged(native.PlaybackEvent event) {
+    _events.add(PlaybackEventMessage(
+      processingState: switch (event.state) {
+        native.PlaybackState.idle => ProcessingStateMessage.idle,
+        native.PlaybackState.loading => ProcessingStateMessage.loading,
+        native.PlaybackState.buffering => ProcessingStateMessage.buffering,
+        native.PlaybackState.ready => ProcessingStateMessage.ready,
+        native.PlaybackState.completed => ProcessingStateMessage.completed,
+      },
+      updateTime: DateTime.fromMillisecondsSinceEpoch(event.updateTimeMs),
+      updatePosition: Duration(microseconds: event.positionUs),
+      bufferedPosition: Duration(microseconds: event.bufferedUs),
+      duration: _duration(event.durationUs),
+      currentIndex: event.currentIndex,
+      icyMetadata: null,
+      androidAudioSessionId: null,
+      errorCode: event.errorCode,
+      errorMessage: event.errorMessage,
+    ));
   }
-}
 
-/// Each occurrence gets its own native item, even when several entries share
-/// one source ID. Edits retain the identity of every surviving occurrence.
-final class _PlaylistNode {
-  _PlaylistNode.group(this.sourceId, this.children, this.shuffleOrder)
-      : item = null;
+  static Duration? _duration(int? micros) =>
+      micros == null ? null : Duration(microseconds: micros);
 
-  _PlaylistNode.item(this.sourceId, this.item)
-      : children = const [],
-        shuffleOrder = const [];
+  @override
+  Future<LoadResponse> loadPlaylist(
+      DesktopPlaylist playlist, LoadRequest request) async {
+    final micros = await _host.load(
+        _encode(playlist),
+        request.initialIndex ?? 0,
+        request.initialPosition?.inMicroseconds ?? 0);
+    return LoadResponse(duration: _duration(micros));
+  }
 
-  final String sourceId;
-  final Map<String, Object?>? item;
-  final List<_PlaylistNode> children;
-  final List<int> shuffleOrder;
+  @override
+  Future<void> updatePlaylist(DesktopPlaylist playlist) =>
+      _host.setPlaylist(_encode(playlist));
 
-  factory _PlaylistNode.decode(
-    AudioSourceMessage source,
-    int Function() allocateId,
-  ) {
-    if (source is ConcatenatingAudioSourceMessage) {
-      return _PlaylistNode.group(
-        source.id,
-        source.children
-            .map((child) => _PlaylistNode.decode(child, allocateId))
-            .toList(),
-        source.shuffleOrder,
-      );
-    }
-    if (source is LoopingAudioSourceMessage) {
-      return _PlaylistNode.group(
-        source.id,
-        List.generate(
-          source.count,
-          (_) => _PlaylistNode.decode(source.child, allocateId),
-        ),
-        List.generate(source.count, (index) => index),
-      );
-    }
+  native.Playlist _encode(DesktopPlaylist playlist) => native.Playlist(
+      items: playlist.items.map(_encodeTrack).toList(),
+      shuffleOrder: Int64List.fromList(playlist.shuffleOrder));
 
+  native.Track _encodeTrack(DesktopTrack track) {
+    final source = track.source;
     final clip = source is ClippingAudioSourceMessage ? source : null;
-    final uriSource = clip?.child ?? source;
-    final uri = uriSource is UriAudioSourceMessage ? uriSource : null;
+    final child = clip?.child ?? source;
+    final uri = child is UriAudioSourceMessage ? child : null;
     final address = uri == null ? null : Uri.tryParse(uri.uri);
-    return _PlaylistNode.item(source.id, {
-      'id': allocateId(),
-      'uri': uri?.uri,
-      if (address?.scheme == 'file')
-        'filePath': address!.toFilePath(windows: true),
-      'adaptive': uri is HlsAudioSourceMessage || uri is DashAudioSourceMessage,
-      'start': clip?.start?.inMicroseconds,
-      'end': clip?.end?.inMicroseconds,
-      'headers': uri?.headers,
+    return native.Track(
+      id: track.id,
+      uri: uri?.uri,
+      filePath:
+          address?.scheme == 'file' ? address!.toFilePath(windows: true) : null,
+      adaptive: uri is HlsAudioSourceMessage || uri is DashAudioSourceMessage,
+      startUs: clip?.start?.inMicroseconds,
+      endUs: clip?.end?.inMicroseconds,
+      headers: uri?.headers,
+    );
+  }
+
+  @override
+  Future<PlayResponse> play(PlayRequest request) async {
+    await _host.play();
+    return PlayResponse();
+  }
+
+  @override
+  Future<PauseResponse> pause(PauseRequest request) async {
+    await _host.pause();
+    return PauseResponse();
+  }
+
+  @override
+  Future<SeekResponse> seek(SeekRequest request) async {
+    await _host.seek(native.SeekTarget(
+        index: request.index, positionUs: request.position?.inMicroseconds));
+    return SeekResponse();
+  }
+
+  @override
+  Future<SetVolumeResponse> setVolume(SetVolumeRequest request) async {
+    await _host.setVolume(request.volume);
+    return SetVolumeResponse();
+  }
+
+  @override
+  Future<SetSpeedResponse> setSpeed(SetSpeedRequest request) async {
+    await _host.setSpeed(request.speed);
+    return SetSpeedResponse();
+  }
+
+  @override
+  Future<SetLoopModeResponse> setLoopMode(SetLoopModeRequest request) async {
+    await _host.setRepeat(switch (request.loopMode) {
+      LoopModeMessage.off => native.RepeatMode.off,
+      LoopModeMessage.one => native.RepeatMode.one,
+      LoopModeMessage.all => native.RepeatMode.all,
     });
+    return SetLoopModeResponse();
   }
 
-  _PlaylistNode edit(
-    Map<String, List<int>> orders, [
-    void Function(List<_PlaylistNode>)? editChildren,
-  ]) {
-    if (item != null) return this;
-    final updated =
-        children.map((child) => child.edit(orders, editChildren)).toList();
-    final order = orders[sourceId];
-    if (order != null) editChildren?.call(updated);
-    return _PlaylistNode.group(sourceId, updated, order ?? shuffleOrder);
+  @override
+  Future<SetShuffleModeResponse> setShuffleMode(
+      SetShuffleModeRequest request) async {
+    await _host.setShuffle(request.shuffleMode == ShuffleModeMessage.all);
+    return SetShuffleModeResponse();
   }
 
-  Map<String, Object?> toMap() {
-    final items = <Map<String, Object?>>[];
-    List<int> flatten(_PlaylistNode node) {
-      final item = node.item;
-      if (item != null) {
-        items.add(item);
-        return [items.length - 1];
-      }
-      final childOrders = node.children.map(flatten).toList();
-      return [for (final index in node.shuffleOrder) ...childOrders[index]];
+  @override
+  Future<SetPreferredPeakBitRateResponse> setPreferredPeakBitRate(
+      SetPreferredPeakBitRateRequest request) async {
+    await _host.setPreferredPeakBitRate(request.bitRate);
+    return SetPreferredPeakBitRateResponse();
+  }
+
+  @override
+  Future<SetPitchResponse> setPitch(SetPitchRequest request) async {
+    if (request.pitch != 1.0) {
+      throw PlatformException(
+          code: 'unsupported',
+          message: 'Independent pitch is unavailable on Windows.');
     }
-
-    return {'items': items, 'shuffleOrder': flatten(this)};
+    return SetPitchResponse();
   }
+
+  @override
+  Future<SetSkipSilenceResponse> setSkipSilence(
+      SetSkipSilenceRequest request) async {
+    if (request.enabled) {
+      throw PlatformException(
+          code: 'unsupported',
+          message: 'Skipping silence is unavailable on Windows.');
+    }
+    return SetSkipSilenceResponse();
+  }
+
+  @override
+  Future<SetAutomaticallyWaitsToMinimizeStallingResponse>
+      setAutomaticallyWaitsToMinimizeStalling(
+              SetAutomaticallyWaitsToMinimizeStallingRequest request) async =>
+          SetAutomaticallyWaitsToMinimizeStallingResponse();
+
+  @override
+  Future<SetCanUseNetworkResourcesForLiveStreamingWhilePausedResponse>
+      setCanUseNetworkResourcesForLiveStreamingWhilePaused(
+              SetCanUseNetworkResourcesForLiveStreamingWhilePausedRequest
+                  request) async =>
+          SetCanUseNetworkResourcesForLiveStreamingWhilePausedResponse();
+
+  @override
+  Future<SetAllowsExternalPlaybackResponse> setAllowsExternalPlayback(
+          SetAllowsExternalPlaybackRequest request) async =>
+      SetAllowsExternalPlaybackResponse();
+
+  @override
+  Future<SetAndroidAudioAttributesResponse> setAndroidAudioAttributes(
+          SetAndroidAudioAttributesRequest request) async =>
+      SetAndroidAudioAttributesResponse();
 }
