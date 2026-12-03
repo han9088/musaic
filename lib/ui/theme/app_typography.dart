@@ -20,19 +20,4 @@ abstract final class AppTypography {
       height: 1.3,
     );
   }
-
-  /// 执行当前模块中的displaynumeric操作，用于应用视觉令牌、主题配置与排版规范。
-  static TextStyle displayNumeric({
-    required double fontSize,
-    FontWeight fontWeight = FontWeight.w600,
-    Color color = AppColors.primary,
-  }) {
-    return GoogleFonts.barlowCondensed(
-      fontSize: fontSize,
-      fontWeight: fontWeight,
-      color: color,
-      fontFeatures: const [FontFeature.tabularFigures()],
-      height: 1.0,
-    );
-  }
 }

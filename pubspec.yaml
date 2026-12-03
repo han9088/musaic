@@ -104,7 +104,12 @@ flutter:
     - assets/sounds/
     - assets/albums/
     - assets/usage_guide/camera_sky.jpg
-    - assets/google_fonts/
+    - assets/google_fonts/Inter-Regular.ttf
+    - assets/google_fonts/Inter-SemiBold.ttf
+    - assets/google_fonts/Inter-ExtraBold.ttf
+    - assets/google_fonts/Italianno-Regular.ttf
+    - assets/google_fonts/OFL-Inter.txt
+    - assets/google_fonts/OFL-Italianno.txt
     - assets/textures/dialog_noise.png
   fonts:
     - family: Inter

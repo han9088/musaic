@@ -16,46 +16,49 @@ class PlaybackGestureIntro extends StatelessWidget {
     super.key,
     required this.enabled,
     required this.builder,
-    required this.sheetDetent,
-    required this.buildSheet,
+    this.sheetDetent,
+    this.buildSheet,
     this.lockInput = false,
-    this.sheetCaption,
-  });
+  }) : assert((sheetDetent == null) == (buildSheet == null));
 
   final bool enabled;
   final bool lockInput;
-  final String? sheetCaption;
-  final BottomSheetDetentFraction sheetDetent;
-  final Widget Function() buildSheet;
+  final BottomSheetDetentFraction? sheetDetent;
+  final Widget Function()? buildSheet;
   final Widget Function(BuildContext, Animation<PlaybackPullPreview>? preview)
   builder;
 
   @override
   Widget build(BuildContext context) {
-    final hasSheetHost = BottomSheetScope.maybeOf(context) != null;
+    final detent =
+        buildSheet != null && BottomSheetScope.maybeOf(context) != null
+        ? sheetDetent
+        : null;
     return FirstUseGestureGuide(
       intro: UsageGuideIntro.playback,
       enabled: enabled,
       lockInput: lockInput,
-      duration: hasSheetHost ? _PullTimeline.duration : _PullTimeline.playback,
-      holdFocus: hasSheetHost
-          ? (cancelled) => _showSheet(DeskBottomSheet.of(context), cancelled)
-          : null,
+      duration: detent == null
+          ? _PullTimeline.playback
+          : _PullTimeline.duration,
+      holdFocus: detent == null
+          ? null
+          : (cancelled) =>
+                _showSheet(DeskBottomSheet.of(context), detent, cancelled),
       builder: (context, intro) => builder(
         context,
         intro?.gesture.drive(
-          _PullTimeline(
-            AppLocalizations.of(context),
-            intro,
-            hasSheetHost ? sheetDetent : null,
-            sheetCaption,
-          ),
+          _PullTimeline(AppLocalizations.of(context), intro, detent),
         ),
       ),
     );
   }
 
-  Future<void> _showSheet(DeskBottomSheet host, Future<void> cancelled) async {
+  Future<void> _showSheet(
+    DeskBottomSheet host,
+    BottomSheetDetentFraction detent,
+    Future<void> cancelled,
+  ) async {
     if (host.isPresented) return;
     final release = Completer<void>();
     final dismissed = Completer<void>();
@@ -69,12 +72,12 @@ class PlaybackGestureIntro extends StatelessWidget {
       Listener(
         behavior: HitTestBehavior.opaque,
         onPointerDown: lockInput ? null : (_) => beginClosing(),
-        child: ExcludeSemantics(child: AbsorbPointer(child: buildSheet())),
+        child: ExcludeSemantics(child: AbsorbPointer(child: buildSheet!())),
       ),
       BottomSheetOptions(
         mode: BottomSheetMode.push,
         pushDirection: PushDirection.bottom,
-        snapPoints: [sheetDetent],
+        snapPoints: [detent],
         index: 0,
         enableDynamicSizing: false,
         enableContentPanningGesture: false,
@@ -102,7 +105,7 @@ class PlaybackGestureIntro extends StatelessWidget {
 }
 
 class _PullTimeline extends Animatable<PlaybackPullPreview> {
-  _PullTimeline(this.l10n, this.intro, this.detent, this.sheetCaption);
+  _PullTimeline(this.l10n, this.intro, this.detent);
 
   static const playback = Duration(milliseconds: 3600);
   static const _expand = Duration(milliseconds: 520);
@@ -145,7 +148,6 @@ class _PullTimeline extends Animatable<PlaybackPullPreview> {
   final AppLocalizations l10n;
   final GestureGuideAnimation intro;
   final BottomSheetDetentFraction? detent;
-  final String? sheetCaption;
 
   Widget _decorateTarget(Widget target) => GestureGuideSpotlight(
     opacity: intro.opacity,
@@ -158,7 +160,7 @@ class _PullTimeline extends Animatable<PlaybackPullPreview> {
       animation: intro.gesture,
       builder: (_, _) {
         final caption = detent != null && intro.gesture.value >= _expandStart
-            ? sheetCaption ?? l10n.usageGuideSwipeUpForSettings
+            ? l10n.usageGuideSwipeUpForSettings
             : l10n.usageGuidePlaybackControls;
         return AnimatedSwitcher(
           duration: const Duration(milliseconds: 200),

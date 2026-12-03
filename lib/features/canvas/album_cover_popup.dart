@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/diagnostics/diagnostic_log.dart';
@@ -54,6 +56,7 @@ Future<void> showAlbumCoverPopup({
     },
   );
   final popped = navigator.push(route);
+  unawaited(HapticFeedback.mediumImpact());
   diagnosticLog.record(DiagnosticEvent.albumPopupOpened);
   // Restore the grid in the same frame that removes the popup.
   route.animation!.addStatusListener((status) {
@@ -102,7 +105,9 @@ class _AlbumCoverRoute extends RawDialogRoute<void> {
   @override
   bool didPop(void result) {
     controller?.reverseDuration = reverseTransitionDuration;
-    return super.didPop(null);
+    final popped = super.didPop(null);
+    if (popped) unawaited(HapticFeedback.mediumImpact());
+    return popped;
   }
 }
 

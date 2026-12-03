@@ -2,7 +2,6 @@ import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'app/bottom_sheet_host.dart';
 import 'l10n/generated/app_localizations.dart';
 import 'pages/clip/clip_page.dart';
 import 'services/mock_album_cache.dart';
@@ -21,7 +20,7 @@ Future<void> main() async {
       ],
       supportedLocales: AppLocalizations.supportedLocales,
       theme: buildAppTheme(),
-      home: AppBottomSheetHost(child: ClipPage(albums: albums)),
+      home: ClipPage(albums: albums),
     ),
   );
 }

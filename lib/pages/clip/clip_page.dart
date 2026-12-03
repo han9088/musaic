@@ -14,8 +14,6 @@ import '../../features/layout/album_layout_transition.dart';
 import '../../features/music/playback/album_playback.dart';
 import '../../features/music/playback/now_playing_controls.dart';
 import '../../features/music/playback/playback_gesture_intro.dart';
-import '../../features/settings/playback_drag_demo.dart';
-import '../../ui/bottom_sheet/bottom_sheet.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../services/music/demo_music_provider.dart';
 import '../../ui/dialogs/app_notification.dart';
@@ -183,6 +181,7 @@ class _ClipPageState extends State<ClipPage> with TickerProviderStateMixin {
       xerox: false,
       interactionBlocked: false,
       tileMotionEnabled: true,
+      perspectiveEnabled: false,
       sensorEnabled: false,
       artworkFamilyOf: _colors.familyOf,
       onArtworkAccent: _colors.register,
@@ -193,27 +192,8 @@ class _ClipPageState extends State<ClipPage> with TickerProviderStateMixin {
       }),
       animateSourceTile: (_, _, child) => child,
     );
-    const detent = BottomSheetDetentFraction(0.38);
-    Widget guide() => SafeArea(
-      top: false,
-      child: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          Text(
-            AppLocalizations.of(context).usageGuidePlaybackTitle,
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          const SizedBox(height: 12),
-          const PlaybackDragDemo(),
-        ],
-      ),
-    );
-    final host = DeskBottomSheet.of(context);
     return PlaybackGestureIntro(
       enabled: true,
-      sheetDetent: detent,
-      sheetCaption: AppLocalizations.of(context).settingsUsageGuide,
-      buildSheet: guide,
       builder: (_, preview) => Stack(
         fit: StackFit.expand,
         children: [
@@ -227,20 +207,7 @@ class _ClipPageState extends State<ClipPage> with TickerProviderStateMixin {
                 playback: _playback,
                 visible: true,
                 pullPreview: preview,
-                onOpenSheet: () {
-                  if (!host.isPresented) {
-                    host.present(
-                      guide(),
-                      const BottomSheetOptions(
-                        snapPoints: [detent],
-                        enableDynamicSizing: false,
-                        enablePanDownToClose: true,
-                        dismissOnScrimPress: true,
-                        showHandle: true,
-                      ),
-                    );
-                  }
-                },
+                onOpenSheet: null,
                 onLocatePlayingAlbum: _locateAlbum,
               ),
             ),

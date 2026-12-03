@@ -1,4 +1,8 @@
+import com.android.build.api.artifact.SingleArtifact
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
 import java.util.Properties
+import javax.inject.Inject
 
 plugins {
     id("com.android.application")
@@ -10,6 +14,37 @@ val releaseKeys = Properties()
 val releaseKeysFile = rootProject.file("key.properties")
 if (releaseKeysFile.isFile) {
     releaseKeysFile.inputStream().use { releaseKeys.load(it) }
+}
+
+abstract class TrimFlutterNativeAssets @Inject constructor(
+    private val fileSystem: FileSystemOperations,
+) : DefaultTask() {
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val inputAssets: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val outputAssets: DirectoryProperty
+
+    @TaskAction
+    fun trim() {
+        fileSystem.sync {
+            from(inputAssets)
+            into(outputAssets)
+        }
+
+        val manifest = outputAssets.file("flutter_assets/NativeAssetsManifest.json").get().asFile
+        val json = JsonSlurper().parse(manifest) as Map<*, *>
+        val targets = json["native-assets"] as Map<*, *>
+        val filteredTargets = targets.mapValues { (target, assets) ->
+            if ((target as String).startsWith("android_")) {
+                (assets as Map<*, *>).filterKeys { it != "package:cnativeapi/cnativeapi.dart" }
+            } else {
+                assets
+            }
+        }
+        manifest.writeText(JsonOutput.toJson(json + ("native-assets" to filteredTargets)))
+    }
 }
 
 android {
@@ -56,6 +91,18 @@ android {
         release {
             signingConfig = signingConfigs.getByName("release")
         }
+    }
+}
+
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        // The desktop tray and shortcut code never calls nativeapi on Android.
+        variant.packaging.jniLibs.excludes.add("**/libcnativeapi.so")
+        val variantName = variant.name.replaceFirstChar { it.uppercaseChar() }
+        val trimNativeAssets = tasks.register<TrimFlutterNativeAssets>("trim${variantName}FlutterNativeAssets")
+        variant.artifacts.use(trimNativeAssets)
+            .wiredWithDirectories(TrimFlutterNativeAssets::inputAssets, TrimFlutterNativeAssets::outputAssets)
+            .toTransform(SingleArtifact.ASSETS)
     }
 }
 
