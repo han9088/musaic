@@ -152,6 +152,7 @@ class _AlbumCoverFlowState extends State<AlbumCoverFlow>
     if (target != previous) _settle(target.toDouble());
     if (key == WallpaperKey.play) {
       final album = widget.albums[target % widget.albums.length];
+      if (isPublishedCover(album)) return;
       widget.playback?.toggle(
         album['asset'] as String,
         album['title'] as String,
@@ -644,7 +645,9 @@ class _AlbumCoverFlowState extends State<AlbumCoverFlow>
                         // The camera only captures taps outside the card.
                         onTap: () {},
                         onLongPressStart: onLongPress,
-                        child: albumHasSingleTrack(album)
+                        child:
+                            isPublishedCover(album) ||
+                                albumHasSingleTrack(album)
                             ? _image(album, destination.width)
                             : AlbumTrackList(
                                 album: album,
@@ -668,7 +671,7 @@ class _AlbumCoverFlowState extends State<AlbumCoverFlow>
     double size,
   ) {
     final playback = widget.playback;
-    if (playback == null) return null;
+    if (playback == null || isPublishedCover(album)) return null;
     final button = AlbumPlayButton(
       diameter: 48,
       asset: album['asset'] as String,

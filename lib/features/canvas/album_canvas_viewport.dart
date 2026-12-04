@@ -189,6 +189,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
     }
     if (key == WallpaperKey.play) {
       final album = widget.layout.albumAt(cell.$1, cell.$2, widget.albums);
+      if (isPublishedCover(album)) return;
       widget.playback.toggle(
         album['asset'] as String,
         album['title'] as String,
@@ -666,7 +667,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
           semanticLabel: title,
           xerox: widget.xerox,
         ),
-        trackList: albumHasSingleTrack(album)
+        trackList: isPublishedCover(album) || albumHasSingleTrack(album)
             ? null
             : AlbumTrackList(
                 album: album,
@@ -798,7 +799,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
         key: ValueKey(('selected-cover', (row, column))),
         onOpen: (context) => _openAlbum(context, row, column),
         onPlaybackPressed: widget.interaction.pauseForSelection,
-        playback: widget.playback,
+        playback: isPublishedCover(album) ? null : widget.playback,
         liftScale: scale,
         showShadow: showShadow,
         xerox: widget.xerox,

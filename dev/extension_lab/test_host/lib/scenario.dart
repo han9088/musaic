@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:cryptography/cryptography.dart';
 import 'package:musaic_extension_api/music.dart';
 import 'package:musaic_extension_runtime/musaic_extension_runtime.dart';
+import 'package:musaic_extension_runtime/file_music_source_storage.dart';
 import 'package:musaic_extension_runtime_flutter_eval/musaic_extension_runtime_flutter_eval.dart';
 
 Future<void> runScenario(
@@ -42,8 +43,11 @@ Future<void> runScenario(
     throw StateError('Expected failure: $label');
   }
 
-  ExtensionHost host(ExtensionArtifact a) =>
-      ExtensionHost(a, logger: (id, m) => logs.add('$id $m'));
+  ExtensionHost host(ExtensionArtifact a) => ExtensionHost(
+    a,
+    logger: (id, m) => logs.add('$id $m'),
+    openStorage: (scope) => FileMusicSourceStorage(() async => inbox, scope),
+  );
   await runtime.initialize();
   try {
     final hello = await read('hello');
@@ -103,6 +107,7 @@ Future<void> runScenario(
     var redirect = false;
     final api = ExtensionHost(
       catalog,
+      openStorage: (scope) => FileMusicSourceStorage(() async => inbox, scope),
       logger: (id, m) => logs.add('$id $m'),
       transport: (method, uri, check) async {
         check();

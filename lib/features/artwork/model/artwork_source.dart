@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'artwork_identity.dart';
 
 /// 专辑封面实际存放或获取的位置；占位 UI 不属于图片来源。
-enum ArtworkSourceType { asset, network, directory, mediaStore }
+enum ArtworkSourceType { asset, network, directory, mediaStore, sourceCover }
 
 /// 将历史字符串引用解析为有明确类型的图片来源。
 @immutable
@@ -41,6 +41,14 @@ class ArtworkSource {
     }
 
     final uri = Uri.tryParse(reference);
+    if (uri != null && uri.scheme == 'source-cover') {
+      return ArtworkSource._(
+        type: ArtworkSourceType.sourceCover,
+        value: reference,
+        artworkIdentity: identity ?? ArtworkIdentity(reference),
+        version: version,
+      );
+    }
     if (uri != null && uri.scheme == 'media-store') {
       return ArtworkSource._(
         type: ArtworkSourceType.mediaStore,

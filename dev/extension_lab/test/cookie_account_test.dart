@@ -153,6 +153,9 @@ void main() {
       await a.signIn(network: net);
       expect(b.signedIn, isFalse);
       await b.signIn(network: net);
+      await a.bindUser('listener-A', a.revision);
+      await b.bindUser('listener-B', b.revision);
+      final oldRevision = a.revision;
       await a.request(net, 'GET', me);
       expect(seen, ['sid=A', 'sid=B', 'sid=A']);
       await expectLater(
@@ -165,6 +168,12 @@ void main() {
       );
       await a.signOut();
       expect(a.signedIn, isFalse);
+      expect(a.userId, isNull);
+      await expectLater(
+        a.bindUser('listener-A', oldRevision),
+        throwsStateError,
+      );
+      expect(b.userId, 'listener-B');
       expect(b.signedIn, isTrue);
       await b.request(net, 'GET', me);
       expect(seen.last, 'sid=B');
@@ -173,6 +182,7 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       final again = await account('second', () => null);
       expect(again.signedIn, isTrue);
+      expect(again.userId, 'listener-B');
       await again.request(net, 'GET', me);
       expect(seen.last, 'sid=B');
       again.close();

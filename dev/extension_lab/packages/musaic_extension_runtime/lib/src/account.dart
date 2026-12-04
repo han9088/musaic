@@ -51,12 +51,17 @@ class _Tokens {
       expires != null &&
       expires! <=
           DateTime.now().millisecondsSinceEpoch + (refresh == null ? 0 : 15000);
-  String encode() =>
-      jsonEncode({'access': access, 'refresh': refresh, 'expires': expires});
+  String encode(String? userId) => jsonEncode({
+    'access': access,
+    'refresh': refresh,
+    'expires': expires,
+    'userId': ?userId,
+  });
 }
 
 class _StoredSession {
   _Tokens? tokens;
+  String? userId;
   int revision = 0, handles = 0;
   Future<void> writes = Future.value();
   Future<void>? loading;
@@ -81,6 +86,7 @@ class _StoredSession {
       return;
     }
     tokens = token;
+    userId = data['userId'] as String?;
   }
 }
 
@@ -89,6 +95,12 @@ abstract interface class ExtensionAccount {
   String get sourceId;
   ExtensionAccountConfig get config;
   bool get signedIn;
+
+  /// Host-only namespace derived from the signed account configuration.
+  String get storageKey;
+  int get revision;
+  String? get userId;
+  Future<void> bindUser(String id, int revision);
   Future<void> signIn({ExtensionNetwork? network});
   Future<void> signInWithToken(String token);
   Future<NetworkReply> request(
@@ -155,6 +167,14 @@ class _TokenAccount implements ExtensionAccount {
   late final _state = _sessions.putIfAbsent(_key, _StoredSession.new);
   bool _closed = false;
   bool get signedIn => !_closed && _state.tokens != null;
+  String get storageKey => _key;
+  int get revision => _state.revision;
+  String? get userId => signedIn ? _state.userId : null;
+
+  Future<void> bindUser(String id, int revision) => _writeSession(revision, () {
+    if (!signedIn || id.isEmpty) throw StateError('Account unavailable');
+    return (tokens: _state.tokens, userId: id);
+  });
 
   static Future<ExtensionAccount> open(
     String sourceId,
@@ -193,13 +213,24 @@ class _TokenAccount implements ExtensionAccount {
       throw StateError('Account operation cancelled');
   }
 
-  Future<void> _save(_Tokens? next, int generation) {
+  Future<void> _save(_Tokens? next, int generation, {bool keepUser = false}) =>
+      _writeSession(
+        generation,
+        () => (tokens: next, userId: keepUser ? _state.userId : null),
+      );
+
+  Future<void> _writeSession(
+    int generation,
+    ({_Tokens? tokens, String? userId}) Function() update,
+  ) {
     final job = _state.writes.then((_) async {
-      if (next != null) _check(generation);
+      if (generation != _state.revision) throw StateError('Account changed');
+      final next = update();
+      if (next.tokens != null) _check(generation);
+      await store.write(_key, next.tokens?.encode(next.userId));
       if (generation != _state.revision) return;
-      await store.write(_key, next?.encode());
-      if (generation != _state.revision) return;
-      _state.tokens = next;
+      _state.tokens = next.tokens;
+      _state.userId = next.userId;
     });
     _state.writes = job.then<void>(
       (_) {},
@@ -304,7 +335,7 @@ class _TokenAccount implements ExtensionAccount {
       generation,
       refresh: token,
     );
-    await _save(next, generation);
+    await _save(next, generation, keepUser: true);
     return next;
   }
 

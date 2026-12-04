@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:cryptography/cryptography.dart';
 import 'lab_compiler.dart';
+import 'package:musaic_extension_runtime/file_music_source_storage.dart';
 import 'package:musaic_extension_runtime_flutter_eval/musaic_extension_runtime_flutter_eval.dart';
 import 'package:musaic_extension_runtime/musaic_extension_runtime.dart';
 import 'package:musaic_extension_runtime_flutter_eval/compiler.dart';
@@ -48,8 +49,8 @@ Future<void> main(List<String> args) async {
           xvcDescriptor,
           code,
           key,
-        );
           iconBytes: sources.iconBytes,
+        );
         final target = File(output).absolute;
         final staging = await target.parent.createTemp('.musaic-build-');
         try {
@@ -71,10 +72,10 @@ Future<void> main(List<String> args) async {
         stdout.writeln(
           'Capabilities: ${c.capabilities.map((c) => c.name).join(", ")}',
         );
-        if (c.account case final CookieAccountConfig account) {
         if (artifact.iconBytes case final bytes?) {
           stdout.writeln('Icon: ${c.icon} (${bytes.length} bytes)');
         }
+        if (c.account case final CookieAccountConfig account) {
           stdout.writeln(
             'Cookie login: ${account.loginOrigin}${account.loginPath}',
           );
@@ -93,6 +94,7 @@ Future<void> main(List<String> args) async {
         final host = ExtensionHost(
           artifact,
           logger: (id, msg) => stderr.writeln('[$id] $msg'),
+          openStorage: (scope) => FileMusicSourceStorage(() async => Directory('.lab'), scope),
         );
         final runtime = FlutterEvalRuntime(
           timeout: const Duration(seconds: 20),

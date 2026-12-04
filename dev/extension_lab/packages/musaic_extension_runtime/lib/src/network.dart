@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:musaic_extension_api/configuration.dart';
+import 'package:musaic_extension_api/playlist.dart';
 
 final _domain = RegExp(
   r'^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,62}$',
@@ -172,7 +173,7 @@ class ExtensionNetwork {
     required Future<void> Function(List<int>) onChunk,
   }) {
     final flight = _NetworkRequest();
-    final sink = _AudioSink(onHeaders, onChunk);
+    final sink = _MediaSink(onHeaders, onChunk);
     final done = _request('GET', url, sink, flight).then<void>((reply) {
       if (reply.status != 200 || sink.received == 0)
         throw StateError('Audio unavailable (HTTP ${reply.status})');
@@ -195,10 +196,24 @@ class ExtensionNetwork {
     );
   }
 
+  Future<Uint8List> loadArtwork(String url) async {
+    final bytes = BytesBuilder(copy: false);
+    final sink = _MediaSink(
+      (_, _) {},
+      (chunk) async => bytes.add(chunk),
+      artwork: true,
+    );
+    final reply = await _request('GET', url, sink);
+    if (reply.status != 200 || sink.received == 0) {
+      throw StateError('Artwork unavailable (HTTP ${reply.status})');
+    }
+    return bytes.takeBytes();
+  }
+
   Future<NetworkReply> _request(
     String method,
     String target,
-    _AudioSink? audio, [
+    _MediaSink? media, [
     _NetworkRequest? request,
     _PrivateRequest? private,
   ]) async {
@@ -207,7 +222,7 @@ class ExtensionNetwork {
     try {
       return await Future.any([
         flight.cancelled.future,
-        _follow(method, target, flight, audio, private),
+        _follow(method, target, flight, media, private),
       ]);
     } finally {
       _active.remove(flight);
@@ -219,7 +234,7 @@ class ExtensionNetwork {
     String method,
     String target,
     _NetworkRequest flight,
-    _AudioSink? audio,
+    _MediaSink? media,
     _PrivateRequest? private,
   ) async {
     for (var hop = 0; hop <= 4; hop++) {
@@ -248,17 +263,17 @@ class ExtensionNetwork {
             )
           : private == null && send != null
           ? await send(method, uri, recheck)
-          : await _send(method, uri, recheck, flight, audio, private);
+          : await _send(method, uri, recheck, flight, media, private);
       recheck();
       if (![301, 302, 303, 307, 308].contains(response.status)) {
         if (send != null &&
-            audio != null &&
+            media != null &&
             response.status == 200 &&
             response.media != null) {
           final data = response.media!;
-          audio.start(data.length, 'audio/mpeg');
+          media.start(data.length, media.artwork ? 'image/png' : 'audio/mpeg');
           recheck();
-          await audio.add(data);
+          await media.add(data);
           recheck();
         }
         return response;
@@ -288,7 +303,7 @@ class ExtensionNetwork {
     Uri uri,
     void Function() recheck,
     _NetworkRequest flight,
-    _AudioSink? audio,
+    _MediaSink? media,
     _PrivateRequest? private,
   ) async {
     final client = HttpClient()
@@ -357,23 +372,25 @@ class ExtensionNetwork {
             location: res.headers.value('location'),
           );
         }
-        if (audio != null) {
+        if (media != null) {
           if (res.statusCode != 200) return NetworkReply(res.statusCode, '');
           final type = res.headers.contentType?.mimeType;
           if (type == null ||
-              !(type.startsWith('audio/') ||
-                  type == 'application/octet-stream')) {
-            throw StateError('Unsupported audio content type');
+              !(type == 'application/octet-stream' ||
+                  (media.artwork
+                      ? type.startsWith('image/')
+                      : type.startsWith('audio/')))) {
+            throw StateError('Unsupported media content type');
           }
           final length = res.contentLength;
-          audio.start(length < 0 ? null : length, type);
+          media.start(length < 0 ? null : length, type);
           await for (final chunk in res) {
             if (flight.client != client) throw StateError('Request ended');
             flight.ensureActive();
-            await audio.add(chunk);
+            await media.add(chunk);
           }
-          if (length >= 0 && audio.received != length)
-            throw StateError('Truncated audio');
+          if (length >= 0 && media.received != length)
+            throw StateError('Truncated media');
           return NetworkReply(res.statusCode, '');
         }
         const limit = 256 * 1024;
@@ -391,7 +408,7 @@ class ExtensionNetwork {
               ? const []
               : res.headers[HttpHeaders.setCookieHeader] ?? const [],
         );
-      })().timeout(Duration(seconds: audio == null ? 10 : 60));
+      })().timeout(Duration(seconds: media == null ? 10 : 60));
     } finally {
       flight.client = null;
       client.close(force: true);
@@ -399,11 +416,12 @@ class ExtensionNetwork {
   }
 }
 
-class _AudioSink {
-  _AudioSink(this.onHeaders, this.onChunk);
+class _MediaSink {
+  _MediaSink(this.onHeaders, this.onChunk, {this.artwork = false});
+  final bool artwork;
   final void Function(int?, String) onHeaders;
   final Future<void> Function(List<int>) onChunk;
-  static const limit = 32 * 1024 * 1024;
+  int get limit => artwork ? PlaylistItem.maxArtworkBytes : 32 * 1024 * 1024;
   int received = 0;
   void start(int? length, String type) {
     if (length != null && length > limit)

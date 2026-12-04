@@ -36,7 +36,13 @@ final class AudiusAccount extends ChangeNotifier {
   AudiusUser? get user => _user;
   bool get canWrite => _tokens?.scope == AudiusOAuthScope.write;
 
-  Future<void> restore() => _run(() async {
+  Future<void>? _restoring;
+  Future<void>? get restoring => _restoring;
+
+  Future<void> restore() =>
+      _restoring ??= _restore().whenComplete(() => _restoring = null);
+
+  Future<void> _restore() => _run(() async {
     final saved = await _store.read();
     if (saved == null || _disposed) return;
     try {

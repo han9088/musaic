@@ -68,6 +68,7 @@ import '../../ui/transitions/source_tile_motion.dart';
 import '../../features/music/transition/home_source_transition.dart';
 import '../../features/music/playback/album_playback.dart';
 import '../../features/music/catalog/album_catalog_mapper.dart';
+import '../../features/music/catalog/source_canvas_catalog.dart';
 import '../../features/session/session_checkpoint.dart';
 
 /// 封装或定义首页音乐来源相关类型与行为，负责页面状态组织与业务流程协调。
@@ -140,7 +141,9 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
       _albumLayout.selectedAlbum = null;
     }),
   );
-  List<Map<String, dynamic>>? _catalog;
+  final _sourceCanvas = SourceCanvasCatalog();
+  late final VoidCallback _stopCanvasListener;
+  List<Map<String, dynamic>>? get _catalog => _sourceCanvas.visible;
   bool _catalogLoadFailed = false;
   final _cacheClearOperations = <CacheKind, Future<void>>{};
 
@@ -184,18 +187,20 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     final focused = _landscape && source == _renderedSource
         ? _focusedFlowAlbum
         : null;
-    if (retainColors == null) {
-      _albumColors.retainAlbums(albums);
+    _sourceCanvas.base = albums;
+    if (retainColors == null ||
+        _sourceCanvas.hasPublications ||
+        _sourceCanvas.isExtension) {
+      _albumColors.retainAlbums(_catalog ?? const []);
     } else {
       retainColors();
     }
     _colorOrganization.retainAvailableFamilies();
     _bindPlayback(albums, sourceAlbums);
-    _catalog = albums;
     _renderedSource = source;
     _curvedWall.returnToFlat();
     _albumLayout.clear();
-    _restoreFlowFocus(albums, previous: focused);
+    _restoreFlowFocus(_catalog, previous: focused);
   }
 
   void _bindPlayback(
@@ -243,7 +248,11 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
       final target = await _readCatalog(sourceAlbums);
       await _albumColors.restore();
       if (!mounted) return;
-      if (source == _renderedSource || _reduceMotion || _landscape) {
+      if (source == _renderedSource ||
+          _reduceMotion ||
+          _landscape ||
+          _sourceCanvas.isExtension ||
+          _sourceCanvas.hasPublications) {
         if (source == _renderedSource &&
             identical(sourceAlbums, previousCatalog)) {
           return;
@@ -254,7 +263,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
 
       final oldAlbums = _catalog ?? await _mockAlbums;
       if (!mounted) return;
-      _catalog ??= oldAlbums;
+      _sourceCanvas.base ??= oldAlbums;
       if (oldAlbums.isEmpty && target.isEmpty) {
         setState(() => _commitCatalog(target, sourceAlbums, source));
         return;
@@ -613,9 +622,12 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
       // 用户第一次点击 Xerox 时，内置演示专辑目录可能尚未
       // 完成加载；因此需要先解析目录，再捕获
       // 当前视口，确保过渡流程能为真正可见的封面准备资源。
-      final albums = _catalog ?? await _mockAlbums;
-      if (!mounted) return;
-      _catalog ??= albums;
+      if (_catalog == null && !_sourceCanvas.isExtension) {
+        final demo = await _mockAlbums;
+        if (!mounted) return;
+        _sourceCanvas.base ??= demo;
+      }
+      final albums = _catalog ?? const <Map<String, dynamic>>[];
       final viewport = _portraitSize ?? MediaQuery.sizeOf(context);
       final visibleSnapshot = AlbumGridSnapshot.capture(
         viewport,
@@ -827,12 +839,23 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     };
     final initialCatalog = _sources.catalog.value;
     _renderedSource = _currentSource;
-    _catalog = initialCatalog == null
+    _sourceCanvas.base = initialCatalog == null
         ? null
         : mapProviderAlbums(initialCatalog);
     _playback.bind(_sources.provider, initialCatalog);
     _session?.restorePlayback(_sources.provider?.id);
     _restoreFlowFocus(_catalog);
+    _stopCanvasListener = _sourceCanvas.watch(_sources, () {
+      if (!mounted) return;
+      final focused = _focusedFlowAlbum;
+      setState(() {
+        _albumLayout.clear();
+        _interaction.resetForLayoutChange();
+        _albumColors.retainAlbums(_catalog ?? const []);
+        _colorOrganization.retainAvailableFamilies();
+        _restoreFlowFocus(_catalog, previous: focused);
+      });
+    });
     List<ProviderAlbum>? lastCatalog = initialCatalog;
     _stopSourceListener = _sources.catalog.subscribe((albums) {
       if (!mounted || identical(albums, lastCatalog)) return;
@@ -843,7 +866,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     _stopStartupListener = _sources.startup.subscribe((startup) {
       if (mounted &&
           startup == MusicSourceStartup.ready &&
-          _catalog == null &&
+          _sourceCanvas.base == null &&
           _sources.catalog.value == null) {
         unawaited(_loadInitialCatalog(_currentSource));
       }
@@ -1107,6 +1130,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     unawaited(_desktopShortcuts?.dispose());
     DesktopWallpaper.clearHandlers();
     unawaited(_haptics.dispose());
+    _stopCanvasListener();
     _stopSourceListener();
     _stopStartupListener();
     _stopManualRotationListener();
@@ -1143,7 +1167,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   Future<void> _loadInitialCatalog(_HomeMusicSource source) async {
     bool isCurrent() =>
         mounted &&
-        _catalog == null &&
+        _sourceCanvas.base == null &&
         _sources.catalog.value == null &&
         _currentSource == source &&
         _sources.startup.value == MusicSourceStartup.ready;
@@ -1152,9 +1176,9 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
       if (isCurrent()) {
         setState(() {
           _bindPlayback(albums, null);
-          _catalog = albums;
+          _sourceCanvas.base = albums;
           _renderedSource = source;
-          _restoreFlowFocus(albums);
+          _restoreFlowFocus(_catalog);
         });
       }
     } catch (_) {
@@ -1290,7 +1314,16 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     final target = _sourceTransition.phase == SourceTransitionPhase.enter
         ? _sourceTransition.targetAlbums
         : null;
-    final albums = target ?? _catalog;
+    if (_sourceCanvas.isExtension && _catalog == null) {
+      return Center(
+        child: _sourceCanvas.loadError == null
+            ? const CircularProgressIndicator()
+            : Text(AppLocalizations.of(context).albumCoversLoadFailed),
+      );
+    }
+    final albums = _sourceCanvas.isExtension || _sourceCanvas.hasPublications
+        ? _catalog
+        : target ?? _catalog;
     if (albums != null) {
       final content = _buildAlbumContent(albums);
       final startup = _webStartup;
@@ -1386,7 +1419,9 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
           xerox: _artworkMode.enabled,
           initialPosition: _albumLayout.flowPosition,
           movementRate: _albumMovementSpeed.rate,
-          wrapArtwork: widget.mediaSession == null ? null : _wrapPlaybackCanvas,
+          wrapArtwork: widget.mediaSession == null || _sourceCanvas.isExtension
+              ? null
+              : _wrapPlaybackCanvas,
           initialTilt: _albumLayout.flowTilt,
           retainedLandscapeViewport: retainedLandscapeViewport,
           onMotionChanged: (position, tilt) {
@@ -1450,7 +1485,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
 
   Widget _wrapPlaybackCanvas(Widget canvas) {
     final session = widget.mediaSession;
-    if (session == null) return canvas;
+    if (session == null || _sourceCanvas.isExtension) return canvas;
     return PlaybackCanvasArtwork(
       session: session,
       appearance: (

@@ -6,6 +6,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:musaic/app/bottom_sheet_host.dart';
 import 'package:musaic/features/canvas/album_grid_snapshot.dart';
+import 'package:musaic/features/canvas/album_canvas_viewport.dart';
+import 'package:musaic/services/extensions/extension_library.dart';
+import 'package:musaic/storage/extensions/extension_files.dart';
+import 'package:musaic/storage/extensions/installed_extension.dart';
+import 'package:musaic/storage/music/music_source_canvas.dart';
+import 'package:musaic/storage/music/music_source_storage.dart';
+import 'package:musaic_extension_api/musaic_extension_api.dart';
 import 'package:musaic/features/canvas/canvas_perspective_shadow.dart';
 import 'package:musaic/features/coverflow/album_coverflow.dart';
 import 'package:musaic/pages/home/home_page.dart';
@@ -61,7 +68,112 @@ void _mockRotationPlugins(WidgetTester tester) {
   });
 }
 
+class _CanvasFiles extends Fake implements ExtensionFiles {
+  @override
+  Future<List<InstalledExtension>> load() async => [
+    for (final id in ['sourceA', 'sourceB'])
+      (id: id, name: 'Same name', version: '1.0.0', iconBytes: null),
+  ];
+}
+
+class _CanvasStorage extends Fake implements MusicSourceStorage {
+  final values = <String, Object?>{};
+  @override
+  Future<Object?> read(String key) async => values[key];
+  @override
+  Future<void> write(String key, Object? value) async {
+    values[key] = value;
+  }
+
+  @override
+  Future<void> remove(String key) async {
+    values.remove(key);
+  }
+}
+
 void main() {
+  testWidgets(
+    'Home restores the selected source and switches its published covers in both layouts',
+    (tester) async {
+      _mockRotationPlugins(tester);
+      final previous = SharedPreferencesAsyncPlatform.instance;
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.empty();
+      addTearDown(() => SharedPreferencesAsyncPlatform.instance = previous);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(400, 800);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final stores = <String, _CanvasStorage>{};
+      MusicSourceCanvases reopen() => MusicSourceCanvases(
+        openStorage: (s) =>
+            stores.putIfAbsent(s.identifier, _CanvasStorage.new),
+      );
+      final initial = ExtensionLibrary(
+        files: _CanvasFiles(),
+        canvases: reopen(),
+      );
+      await initial.setEnabled(true);
+      await initial.select('sourceA');
+      final ref = ResourceId('sourceA', MusicResourceKind.playlist, 'same');
+      await initial.canvases
+          .forSource(const MusicSourceStorageScope.extension('sourceA'))
+          .publish(PlaylistItem(ref, 'First cover'));
+      final library = ExtensionLibrary(
+        files: _CanvasFiles(),
+        canvases: reopen(),
+      );
+      final sources = MusicSourceController(extensions: library);
+      addTearDown(sources.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: AppBottomSheetHost(
+            child: HomePage(albumCache: RotationAlbumCache(), sources: sources),
+          ),
+        ),
+      );
+      await tester.pump();
+      List<String> titles(List<Map<String, dynamic>> albums) =>
+          albums.map((e) => e['title'] as String).toList();
+      List<String> grid() => titles(
+        tester
+            .widget<AlbumCanvasViewport>(find.byType(AlbumCanvasViewport))
+            .albums,
+      );
+      List<String> flow() => titles(
+        tester.widget<AlbumCoverFlow>(find.byType(AlbumCoverFlow)).albums,
+      );
+      expect(grid(), ['First cover']);
+      await library.select('sourceB');
+      await tester.pump();
+      expect(find.byType(AlbumCanvasViewport), findsNothing);
+      final b = library.canvases.forSource(
+        const MusicSourceStorageScope.extension('sourceB'),
+      );
+      const second = ResourceId('sourceB', MusicResourceKind.track, 'same');
+      await b.publish(const PlaylistItem(second, 'Second cover'));
+      await tester.pump();
+      expect(grid(), ['Second cover']);
+      tester.view.physicalSize = const Size(800, 400);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(flow().toSet(), {'Second cover'});
+      await library.select('sourceA');
+      await tester.pump();
+      expect(flow().toSet(), {'First cover'});
+      await b.remove(second);
+      await tester.pump();
+      expect(flow().toSet(), {'First cover'});
+      await library.setEnabled(false);
+      await tester.pump();
+      expect(flow(), contains('Album 0'));
+      expect(flow(), isNot(contains('First cover')));
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
   testWidgets('static shadow fades through Cover Flow, pages and sheets', (
     tester,
   ) async {

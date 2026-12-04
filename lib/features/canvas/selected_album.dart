@@ -29,7 +29,7 @@ class SelectedAlbum extends StatelessWidget {
   final String title;
   final String? artist;
   final ArtworkIdentity? artworkIdentity;
-  final AlbumPlayback playback;
+  final AlbumPlayback? playback;
   final ValueChanged<BuildContext> onOpen;
   final VoidCallback onPlaybackPressed;
   final bool xerox;
@@ -75,13 +75,14 @@ class SelectedAlbum extends StatelessWidget {
                 ),
               ),
             ),
-            AlbumPlayButton(
-              asset: asset,
-              title: title,
-              artist: artist,
-              playback: playback,
-              onPressed: onPlaybackPressed,
-            ),
+            if (playback case final controller?)
+              AlbumPlayButton(
+                asset: asset,
+                title: title,
+                artist: artist,
+                playback: controller,
+                onPressed: onPlaybackPressed,
+              ),
           ],
         ),
       ),

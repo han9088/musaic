@@ -170,7 +170,9 @@ void main() {
       );
       expect(protectedGets, 0);
       host.network.grant(0);
-      expect((await instance.currentUser()).name, 'Shelf Listener');
+      final user = await instance.currentUser();
+      expect(user.name, 'Shelf Listener');
+      await account.bindUser(user.id, account.revision);
       final albums = await instance.queryAlbums(query);
       expect(albums.items.single.title, 'Dawn Sessions');
       expect(
@@ -253,7 +255,9 @@ void main() {
         transport: exchange,
       );
       expect(reopened.signedIn, isTrue);
+      expect(reopened.userId, user.id);
       await reopened.signOut();
+      expect(reopened.userId, isNull);
       expect(reopened.signedIn, isFalse);
       await expectLater(
         reopened.request(

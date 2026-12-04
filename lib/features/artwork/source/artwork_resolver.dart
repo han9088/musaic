@@ -7,6 +7,7 @@ import 'package:flutter/painting.dart';
 
 import '../../../services/music/directory_music_library.dart';
 import '../../../services/music/local_music_library.dart';
+import '../../../storage/music/music_source_canvas.dart';
 import '../model/artwork_identity.dart';
 import '../model/artwork_request.dart';
 import '../model/artwork_resource.dart';
@@ -50,6 +51,18 @@ class ArtworkResolver {
     );
 
     switch (source.type) {
+      case ArtworkSourceType.sourceCover:
+        return MusicSourceCanvases.instance
+            .readArtwork(Uri.parse(source.value))
+            .then(
+              (bytes) => bytes == null
+                  ? null
+                  : ArtworkResource(
+                      identity: source.identity,
+                      sourceKey: source.cacheKey,
+                      image: MemoryImage(bytes),
+                    ),
+            );
       case ArtworkSourceType.asset:
         final provider = AssetImage(source.value);
         return SynchronousFuture(_resource(source, provider));

@@ -11,6 +11,9 @@ String albumArtworkSource(ProviderAlbum album) =>
     album.artworkUrl ??
     'local:${album.reference.kind == MusicKind.album ? album.reference.id : albumCatalogId(album)}';
 
+bool isPublishedCover(Map<String, dynamic> album) =>
+    album['publishedCover'] == true;
+
 bool albumHasSingleTrack(Map<String, dynamic> album) {
   final count =
       album['trackCount'] as int? ??

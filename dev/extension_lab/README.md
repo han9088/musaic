@@ -4,11 +4,11 @@
 
 ## 开发自己的音乐源
 
-从一个可离线查询曲目的扩展开始，编译和签名 `.musaic`，再用支持自有构建公钥的 Musaic 验证安装。接入真实服务时可沿用现有的曲库、账号和网络接口。[音乐源扩展开发指南](docs/extension-development.md)
+从一个可离线查询曲目的扩展开始，编译和签名 `.musaic`，再用支持自有构建公钥的 Musaic 验证安装。插件可以自行设计本地数据结构，并决定哪些单曲、专辑或歌单进入音乐源播放列表。[音乐源扩展开发指南](docs/extension-development.md) · [从本地记录发布条目](docs/extension-development.md#从本地记录发布条目)
 
 ## 在主应用试用
 
-打开设置 Sheet → 实验室 → 音乐源拓展，安装[签名的 Audius 示例包](examples/audius_extension/audius.musaic)，再到「音乐源」手动选择。安装与切换只更新扩展列表和选中状态。操作步骤和签名说明见[使用手册](docs/usage.md)。
+打开设置 Sheet → 实验室 → 音乐源拓展，安装[签名的 Audius 示例包](examples/audius_extension/audius.musaic)，再到「音乐源」手动选择。竖屏画布和横屏 Cover Flow 都展示所选音乐源已发布的条目，原播放队列继续播放。[安装与切换](docs/usage.md#在-musaic-主应用中安装和切换)
 
 ## 第三方曲库与登录
 

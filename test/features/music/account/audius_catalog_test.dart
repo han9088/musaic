@@ -10,6 +10,7 @@ import 'package:musaic/l10n/generated/app_localizations.dart';
 import 'package:musaic/services/music/audius_music_provider.dart';
 import 'package:musaic/services/music/music_source_controller.dart';
 import 'package:musaic/storage/music/audius_canvas_favorites_store.dart';
+import 'package:musaic/storage/music/music_source_storage_web.dart' as browser;
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
@@ -27,7 +28,9 @@ void main() {
       SharedPreferencesAsyncPlatform.instance =
           InMemorySharedPreferencesAsync.empty();
       addTearDown(() => SharedPreferencesAsyncPlatform.instance = preferences);
-      final store = AudiusCanvasFavoritesStore();
+      final store = AudiusCanvasFavoritesStore(
+        open: browser.openMusicSourceStorage,
+      );
       final calls = <Uri>[];
       final client = MockClient((request) async {
         final url = request.url;

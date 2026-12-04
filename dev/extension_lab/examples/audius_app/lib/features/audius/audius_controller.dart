@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:musaic_extension_api/musaic_extension_api.dart';
 import 'package:musaic_extension_runtime/musaic_extension_runtime.dart';
+import 'package:musaic_extension_runtime/file_music_source_storage.dart';
 import 'package:musaic_extension_runtime_flutter_eval/musaic_extension_runtime_flutter_eval.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -94,6 +95,7 @@ class AudiusController extends ChangeNotifier {
       final host = ExtensionHost(
         artifact,
         logger: (_, _) {},
+        openStorage: (scope) => FileMusicSourceStorage(_documentsDirectory, scope),
         transport: transport,
       );
       candidate = await _runtime.load(artifact, host);

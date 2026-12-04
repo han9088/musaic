@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:audius_sdk/audius_sdk.dart';
@@ -12,6 +13,14 @@ import 'package:musaic/l10n/generated/app_localizations.dart';
 import 'package:musaic/pages/home/home_page.dart';
 import 'package:musaic/services/mock_album_cache.dart';
 import 'package:musaic/services/music/audius_music_provider.dart';
+import 'package:musaic/services/music/audius_account.dart';
+import 'package:musaic/storage/music/audius_canvas_favorites_store.dart';
+import 'package:musaic/storage/music/music_source_storage_web.dart' as browser;
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:musaic/services/music/directory_music_library.dart';
 import 'package:musaic/services/music/music_provider.dart';
 import 'package:musaic/services/music/music_source_controller.dart';
@@ -118,7 +127,81 @@ class _Audius extends Fake implements MusicProvider {
   Future<void> dispose() async => disposed = true;
 }
 
+class _SessionStore implements AudiusSessionStore {
+  String? value;
+  @override
+  Future<void> clear() async => value = null;
+  @override
+  Future<String?> read() async => value;
+  @override
+  Future<void> write(String session) async => value = session;
+}
+
 void main() {
+  test('Audius restores only the current account pins and keeps legacy pins for guests', () async {
+    final previous = SharedPreferencesAsyncPlatform.instance;
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+    addTearDown(() => SharedPreferencesAsyncPlatform.instance = previous);
+    await SharedPreferencesAsync().setString(
+      'audius.canvas_favorites.v1',
+      jsonEncode([
+        {'kind': 'song', 'id': 'legacy', 'title': 'Guest song'},
+      ]),
+    );
+    final sessions = _SessionStore();
+    final account = AudiusAccount(
+      oauth: AudiusOAuth(
+        clientId: 'client',
+        redirectUri: Uri.parse('test://redirect'),
+        client: MockClient((_) async => http.Response('', 200)),
+      ),
+      store: sessions,
+      openBrowser: (_) async => null,
+    );
+    addTearDown(account.dispose);
+    final source = MusicSourceController(
+      audiusAccount: account,
+      createAudius: () => _Audius(items: [_Audius.sampleAlbum]),
+      audiusCanvasStore: AudiusCanvasFavoritesStore(
+        open: browser.openMusicSourceStorage,
+      ),
+    );
+    addTearDown(source.dispose);
+    Future<void> restore(String id) async {
+      final expires = DateTime.now().add(const Duration(days: 1));
+      sessions.value = jsonEncode({
+        'client_id': 'client',
+        'user': {'id': id},
+        'tokens': AudiusOAuthTokens(
+          accessToken: 'access',
+          refreshToken: 'refresh',
+          accessExpiresAt: expires,
+          refreshExpiresAt: expires,
+          scope: AudiusOAuthScope.read,
+        ).toJson(),
+      });
+      await account.restore();
+      await Future<void>.delayed(Duration.zero);
+    }
+
+    await source.selectAudius();
+    expect(source.audiusCanvasFavorites.peek().single.title, 'Guest song');
+    await restore('A');
+    expect(source.audiusCanvasFavorites.peek(), isEmpty);
+    await source.toggleAudiusCanvasFavorite(_Audius.sampleAlbum);
+    await restore('B');
+    expect(account.user?.id, 'B');
+    expect(source.audiusCanvasFavorites.peek(), isEmpty);
+    await restore('A');
+    expect(
+      source.audiusCanvasFavorites.peek().single.reference,
+      _Audius.sampleAlbum.reference,
+    );
+    await account.disconnect();
+    await Future<void>.delayed(Duration.zero);
+    expect(source.audiusCanvasFavorites.peek().single.title, 'Guest song');
+  });
   testWidgets('folder actions are available after selecting Local music', (
     tester,
   ) async {

@@ -1,9 +1,12 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 import 'package:musaic_extension_api/musaic_extension_api.dart';
 import 'package:musaic_extension_runtime/musaic_extension_runtime.dart';
 import 'package:musaic_extension_runtime_flutter_eval/musaic_extension_runtime_flutter_eval.dart';
 
 import '../../storage/extensions/extension_session_store.dart';
+import '../../storage/music/music_source_storage.dart';
 import 'extension_library.dart';
 import 'extension_cookie_login.dart';
 
@@ -57,9 +60,35 @@ class ExtensionSession {
             cookieLogin: cookieLogin,
           );
     final runtime = FlutterEvalRuntime(timeout: const Duration(seconds: 30));
-    final host = ExtensionHost(
+    final canvas = library.canvases.forSource(
+      MusicSourceStorageScope.extension(id),
+    );
+    late final ExtensionHost host;
+    void checkSession() {
+      if (host.isClosed || !available()) throw StateError('Source changed');
+    }
+
+    host = ExtensionHost(
       artifact,
       logger: (_, _) {},
+      openStorage: openMusicSourceStorage,
+      publishCanvas: (item, image) async {
+        if (image != null) {
+          final buffer = await ui.ImmutableBuffer.fromUint8List(image);
+          try {
+            final descriptor = await ui.ImageDescriptor.encoded(buffer);
+            descriptor.dispose();
+          } finally {
+            buffer.dispose();
+          }
+        }
+        await canvas.publishWithArtwork(
+          item,
+          image,
+          checkSession: checkSession,
+        );
+      },
+      removeCanvas: (ref) => canvas.remove(ref, checkSession: checkSession),
       account: account,
       accountTransport: accountTransport,
     );
@@ -74,6 +103,17 @@ class ExtensionSession {
       await runtime.dispose();
       rethrow;
     }
+  }
+
+  Future<ExtensionUser> currentUser() async {
+    final login = account!;
+    final revision = login.revision;
+    final user = await instance.currentUser();
+    if (login.revision != revision || !login.signedIn) {
+      throw StateError('Account changed');
+    }
+    if (login.userId != user.id) await login.bindUser(user.id, revision);
+    return user;
   }
 
   Future<Page<CatalogItem>> query(MusicCapability cap, CatalogQuery query) =>

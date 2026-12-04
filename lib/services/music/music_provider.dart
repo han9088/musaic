@@ -1,8 +1,29 @@
 // 文件职责：音乐源、媒体库、播放及切换流程。
 
+import 'package:musaic_extension_api/playlist.dart';
+
+import '../../storage/music/music_source_canvas.dart';
+import '../../storage/music/music_source_storage.dart';
 import 'music_models.dart';
 
 export 'music_models.dart';
+
+/// Host capabilities shared by built-in providers and installed extensions.
+extension MusicProviderStorage on MusicProvider {
+  MusicSourcePlaylist get playlist => MusicSourceCanvases.instance.forSource(
+    MusicSourceStorageScope.builtIn(id),
+  );
+
+  @Deprecated('Use playlist instead.')
+  MusicSourcePlaylist get canvas => playlist;
+
+  MusicSourceStorage get storage =>
+      openMusicSourceStorage(MusicSourceStorageScope.builtIn(id));
+
+  MusicSourceStorage accountStorage(String? userId) => openMusicSourceStorage(
+    MusicSourceStorageScope.builtIn(id).account(userId),
+  );
+}
 
 /// A provider that can restore its resolved song queue at a saved position.
 abstract interface class RestorableMusicQueue implements MusicProvider {

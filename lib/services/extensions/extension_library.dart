@@ -3,11 +3,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:signals_flutter/signals_flutter.dart';
 
 import '../../storage/extensions/extension_files.dart';
+import '../../storage/music/music_source_canvas.dart';
 import '../../storage/extensions/installed_extension.dart';
 
 /// The source picker's optional selection. This service owns no playback provider.
 class ExtensionLibrary {
-  ExtensionLibrary({ExtensionFiles? files}) : files = files ?? ExtensionFiles();
+  ExtensionLibrary({ExtensionFiles? files, MusicSourceCanvases? canvases})
+    : files = files ?? ExtensionFiles(),
+      canvases = canvases ?? MusicSourceCanvases.instance;
+  final MusicSourceCanvases canvases;
 
   static bool get supported =>
       !kIsWeb &&

@@ -266,7 +266,7 @@ class _ExtensionDetailsState extends State<_ExtensionDetails> {
                                 r.$2.origin == account.config.apiOrigin &&
                                 session.host.network.isGranted(r.$1),
                           )) {
-                            _user = await session.instance.currentUser();
+                            _user = await session.currentUser();
                           }
                         }),
                 ),

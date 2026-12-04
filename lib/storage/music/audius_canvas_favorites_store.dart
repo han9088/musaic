@@ -3,39 +3,45 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../services/music/music_models.dart';
+import 'music_source_storage.dart';
 
 final class AudiusCanvasFavoritesStore {
-  static const _key = 'audius.canvas_favorites.v1';
-  late final _preferences = SharedPreferencesAsync();
+  AudiusCanvasFavoritesStore({this._open = openMusicSourceStorage});
+  final MusicSourceStorage Function(MusicSourceStorageScope) _open;
+  static const _source = MusicSourceStorageScope.builtIn('audius');
+  static const _key = 'canvas.favorites';
 
-  Future<List<ProviderAlbum>> read() async {
-    final value = await _preferences.getString(_key);
-    if (value == null) return const [];
-    final items = jsonDecode(value);
+  Future<List<ProviderAlbum>> read(String? userId) async {
+    var items = await _open(_source.account(userId)).read(_key);
+    if (items == null && userId == null) {
+      // Old device-wide pins have no verified account owner.
+      final legacy = await SharedPreferencesAsync().getString(
+        'audius.canvas_favorites.v1',
+      );
+      if (legacy != null) items = jsonDecode(legacy);
+    }
     if (items is! List) return const [];
     return List.unmodifiable(items.map(_entry).nonNulls);
   }
 
-  Future<void> write(List<ProviderAlbum> entries) => _preferences.setString(
-    _key,
-    jsonEncode([
-      for (final entry in entries)
-        {
-          'id': entry.reference.id,
-          'kind': entry.reference.kind.name,
-          'title': entry.title,
-          'artist': entry.artist,
-          'artwork': entry.artworkUrl,
-          'count': entry.trackCount,
-          if (entry.tracks?.firstOrNull case final song?
-              when entry.reference.kind == MusicKind.song)
-            'song': {
-              'playable': song.playable,
-              'duration': song.duration?.inMilliseconds,
-            },
-        },
-    ]),
-  );
+  Future<void> write(String? userId, List<ProviderAlbum> entries) =>
+      _open(_source.account(userId)).write(_key, [
+        for (final entry in entries)
+          {
+            'id': entry.reference.id,
+            'kind': entry.reference.kind.name,
+            'title': entry.title,
+            'artist': entry.artist,
+            'artwork': entry.artworkUrl,
+            'count': entry.trackCount,
+            if (entry.tracks?.firstOrNull case final song?
+                when entry.reference.kind == MusicKind.song)
+              'song': {
+                'playable': song.playable,
+                'duration': song.duration?.inMilliseconds,
+              },
+          },
+      ]);
 
   ProviderAlbum? _entry(Object? value) {
     if (value is! Map<String, dynamic>) return null;

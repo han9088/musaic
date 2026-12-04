@@ -18,6 +18,7 @@ class _Jar {
   int handles = 0;
   Future<void>? restore;
   String? persisted;
+  String? userId;
   Future<void> change(Future<void> Function() action) {
     final next = pending.then((_) => action());
     pending = next.then<void>((_) {}, onError: (Object _, StackTrace _) {});
@@ -78,8 +79,15 @@ class CookieExtensionAccount implements ExtensionAccount {
     final raw = await _store.read(_key);
     if (raw == null) return;
     _jar.persisted = raw;
-    final entries = List<String>.from(jsonDecode(raw) as List);
-    await _save(_merge([], entries, '/'));
+    final data = jsonDecode(raw);
+    // Older sessions stored the cookie list directly.
+    final entries = List<String>.from(
+      (data is Map ? data['cookies'] : data) as List,
+    );
+    await _save(
+      _merge([], entries, '/'),
+      userId: data is Map ? data['userId'] as String? : null,
+    );
   }
 
   bool _alive(Cookie c) =>
@@ -87,6 +95,19 @@ class CookieExtensionAccount implements ExtensionAccount {
   @override
   bool get signedIn =>
       !_closed && _jar.cookies.any((c) => _matches(c, config.sessionPath));
+  @override
+  String get storageKey => _key;
+  @override
+  int get revision => _jar.revision;
+  @override
+  String? get userId => signedIn ? _jar.userId : null;
+  @override
+  Future<void> bindUser(String id, int revision) => _jar.change(() async {
+    _check(revision);
+    if (!signedIn || id.isEmpty) throw StateError('Account unavailable');
+    await _save(_jar.cookies, userId: id);
+  });
+
   void _check(int revision) {
     if (_closed || revision != _jar.revision)
       throw StateError('Cookie session changed');
@@ -158,17 +179,26 @@ class CookieExtensionAccount implements ExtensionAccount {
     return match.map((c) => '${c.name}=${c.value}').join('; ');
   }
 
-  Future<void> _save(List<Cookie> next) async {
+  Future<void> _save(List<Cookie> next, {String? userId}) async {
     final persistent = next
         .where((c) => c.expires != null && _alive(c))
         .map((c) => c.toString())
         .toList();
-    final encoded = persistent.isEmpty ? null : jsonEncode(persistent);
+    final encoded = persistent.isEmpty
+        ? null
+        : jsonEncode({
+            'cookies': persistent,
+            if (next.any(
+              (c) => c.expires != null && _matches(c, config.sessionPath),
+            ))
+              'userId': ?userId,
+          });
     if (_jar.persisted != encoded) {
       await _store.write(_key, encoded);
       _jar.persisted = encoded;
     }
     _jar.cookies = next;
+    _jar.userId = signedIn ? userId : null;
   }
 
   @override
@@ -242,7 +272,10 @@ class CookieExtensionAccount implements ExtensionAccount {
           await _save([]);
           _jar.revision++;
         } else {
-          await _save(_merge(_jar.cookies, reply.setCookies, uri.path));
+          await _save(
+            _merge(_jar.cookies, reply.setCookies, uri.path),
+            userId: _jar.userId,
+          );
         }
       });
     }

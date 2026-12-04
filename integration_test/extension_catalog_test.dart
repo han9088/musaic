@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/services.dart' show PlatformException;
@@ -15,6 +16,10 @@ import 'package:musaic/services/extensions/extension_cookie_login.dart';
 import 'package:musaic/storage/extensions/extension_files_io.dart';
 import 'package:musaic/storage/extensions/extension_session_store.dart';
 import 'package:musaic_extension_runtime/musaic_extension_runtime.dart';
+import 'package:musaic/storage/music/music_source_storage.dart';
+import 'package:musaic/storage/music/music_source_canvas.dart';
+import 'package:musaic/features/artwork/source/artwork_resolver.dart';
+import 'package:musaic_extension_api/music.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
@@ -177,13 +182,14 @@ void main() {
         await tester.pump(const Duration(milliseconds: 300));
       }
 
+      late ExtensionSession session;
       final lab = ExtensionLabSettings(
         library: library,
         openDetails: (ctx, lib, entry) => openExtensionDetails(
           ctx,
           lib,
           entry,
-          openSession: (lib, id) => ExtensionSession.open(
+          openSession: (lib, id) async => session = await ExtensionSession.open(
             lib,
             id,
             store: keychain,
@@ -247,6 +253,85 @@ void main() {
       );
       await tap(find.text('Sign in'));
       await waitFor(find.text('Shelf Listener'));
+      final source = MusicSourceStorageScope.extension(
+        session.instance.config.id,
+      );
+      final userStore = openMusicSourceStorage(
+        source.account(
+          session.account!.userId,
+          configuration: session.account!.storageKey,
+        ),
+      );
+      final builtIn = openMusicSourceStorage(
+        MusicSourceStorageScope.builtIn(session.instance.config.id),
+      );
+      final record = {
+        'name': 'playlist',
+        'tracks': ['intro', 'loose'],
+      };
+      final dataKey = fixtureName;
+      Future<Object?> read(bool personal) async => jsonDecode(
+        await session.host.call('storageRead', jsonEncode([personal, dataKey])),
+      );
+      addTearDown(() async {
+        await userStore.remove(dataKey);
+        await openMusicSourceStorage(source).remove(dataKey);
+      });
+      await session.host.call(
+        'storageWrite',
+        jsonEncode([true, dataKey, record]),
+      );
+      await session.host.call(
+        'storageWrite',
+        jsonEncode([
+          false,
+          dataKey,
+          {'sort': 'recent'},
+        ]),
+      );
+      expect(await builtIn.read(dataKey), isNull);
+      final ref = ResourceId(
+        source.sourceId,
+        MusicResourceKind.playlist,
+        dataKey,
+      );
+      final canvas = library.canvases.forSource(source);
+      addTearDown(() => canvas.remove(ref));
+      final png = base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGM4qCIFRAwQCgAejgP9o2lYiAAAAABJRU5ErkJggg==',
+      );
+      await session.host.call(
+        'canvasPublish',
+        jsonEncode({
+          ...ref.toWire(),
+          'title': 'Published playlist',
+          'artworkBase64': base64Encode(png),
+        }),
+      );
+      final reopened = MusicSourceCanvases().forSource(source);
+      await reopened.load();
+      final cover = reopened.items.peek()!.singleWhere(
+        (row) => row.item.ref.id == dataKey,
+      );
+      expect(cover.item.title, 'Published playlist');
+      final artwork = await const ArtworkResolver().resolve(
+        cover.asset,
+        directories: null,
+      );
+      final restoredBytes = (artwork!.image as MemoryImage).bytes;
+      expect(restoredBytes, png);
+      final codec = await ui.instantiateImageCodec(restoredBytes);
+      final frame = await codec.getNextFrame();
+      expect(frame.image.width, 2);
+      expect(frame.image.height, 2);
+      frame.image.dispose();
+      codec.dispose();
+      await session.host.call('canvasRemove', jsonEncode(ref.toWire()));
+      expect(
+        canvas.items.peek()!.any((row) => row.item.ref.id == dataKey),
+        isFalse,
+      );
+      expect(await read(true), record);
       if (cookieMode) {
         await tap(find.byTooltip('Browse'));
         await waitFor(find.text('My evening shelf'));
@@ -275,6 +360,8 @@ void main() {
       await tap(find.byTooltip('Back'));
       await tap(find.text(cookieMode ? 'Record Shelf Web' : 'Record Shelf'));
       await waitFor(find.text('Signed in · View profile'));
+      expect(await read(true), record);
+      expect(await read(false), {'sort': 'recent'});
       if (cookieMode) {
         await tap(find.byKey(const ValueKey('extension-network-rule-0')));
         await tap(find.text('Signed in · View profile'));
@@ -284,6 +371,9 @@ void main() {
       }
       await tap(find.text('Sign out'));
       await waitFor(find.text('Sign in'));
+      expect(await read(true), isNull);
+      expect(await read(false), {'sort': 'recent'});
+      expect(await userStore.read(dataKey), record);
       if (cookieMode) {
         expect(capturedCounts, [1]);
         expect(capturedLoginOnly, isFalse);

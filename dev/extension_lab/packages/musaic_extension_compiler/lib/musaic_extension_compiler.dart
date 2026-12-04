@@ -137,6 +137,9 @@ Future<ExtensionSources> analyzeExtension(
     'package:musaic_extension_sdk/context.dart',
     'package:musaic_extension_api/musaic_extension_api.dart',
     'package:musaic_extension_api/music.dart',
+    'package:musaic_extension_api/storage.dart',
+    'package:musaic_extension_api/playlist.dart',
+    'package:musaic_extension_api/canvas.dart',
     'package:musaic_extension_api/catalog.dart',
     'package:musaic_extension_api/configuration.dart',
   ]) {
