@@ -784,7 +784,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsAnimatedCovers => '动态封面';
 
   @override
-  String get settingsAlbumMovementSpeed => '专辑移动速率';
+  String get settingsAlbumMovementSpeed => '专辑墙移动速度';
 
   @override
   String get settingsScreensaver => '息屏显示';

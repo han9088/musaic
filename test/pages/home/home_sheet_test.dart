@@ -532,7 +532,7 @@ void main() {
     },
   );
 
-  testWidgets('Music settings fine-tune and restore album movement speed', (
+  testWidgets('Music settings fine-tune and restore album wall movement speed', (
     tester,
   ) async {
     final preference = AlbumMovementSpeedPreference();
@@ -560,9 +560,9 @@ void main() {
     await tester.tap(find.widgetWithText(ListTile, '音乐'));
     await tester.pumpAndSettle();
 
-    final title = find.text('专辑移动速率');
+    final title = find.text('专辑墙移动速度');
     final wheel = find.descendant(
-      of: find.widgetWithText(ListTile, '专辑移动速率'),
+      of: find.widgetWithText(ListTile, '专辑墙移动速度'),
       matching: find.byType(HorizontalSelectionWheel),
     );
     expect(find.text('专辑'), findsOneWidget);

@@ -93,6 +93,42 @@ class _CanvasStorage extends Fake implements MusicSourceStorage {
 
 void main() {
   testWidgets(
+    'canvas speed stays scoped to canvas after rotating to Cover Flow',
+    (tester) async {
+      _mockRotationPlugins(tester);
+      final previous = SharedPreferencesAsyncPlatform.instance;
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.empty();
+      addTearDown(() => SharedPreferencesAsyncPlatform.instance = previous);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(400, 800);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: AppBottomSheetHost(
+            child: HomePage(albumCache: RotationAlbumCache()),
+          ),
+        ),
+      );
+      await tester.pump();
+      final speed = tester
+          .widget<HomeSheet>(find.byType(HomeSheet))
+          .albumMovementSpeed!;
+      await speed.select(200);
+      tester.view.physicalSize = const Size(800, 400);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      final flow = tester.widget<AlbumCoverFlow>(find.byType(AlbumCoverFlow));
+      expect(speed.rate, 2);
+      expect(flow.movementRate, 1);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
     'Home restores the selected source and switches its published covers in both layouts',
     (tester) async {
       _mockRotationPlugins(tester);

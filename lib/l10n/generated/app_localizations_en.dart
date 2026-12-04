@@ -842,7 +842,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsAnimatedCovers => 'Animated Covers';
 
   @override
-  String get settingsAlbumMovementSpeed => 'Album movement speed';
+  String get settingsAlbumMovementSpeed => 'Album wall movement speed';
 
   @override
   String get settingsScreensaver => 'Screensaver';

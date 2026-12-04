@@ -1578,7 +1578,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsAlbumMovementSpeed.
   ///
   /// In zh, this message translates to:
-  /// **'专辑移动速率'**
+  /// **'专辑墙移动速度'**
   String get settingsAlbumMovementSpeed;
 
   /// No description provided for @settingsScreensaver.

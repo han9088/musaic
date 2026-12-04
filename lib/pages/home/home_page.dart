@@ -1460,7 +1460,6 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
           playback: _playback,
           xerox: _artworkMode.enabled,
           initialPosition: _albumLayout.flowPosition,
-          movementRate: _albumMovementSpeed.rate,
           wrapArtwork: widget.mediaSession == null || _sourceCanvas.isExtension
               ? null
               : _wrapPlaybackCanvas,
