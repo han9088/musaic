@@ -2,15 +2,25 @@
 
 musaic_audio is a feature-rich audio player for Android, iOS, macOS, Windows, Linux and web.
 
-This package is a fork of [just_audio](https://github.com/ryanheise/just_audio) by Ryan Heise and the project contributors. It retains the upstream [MIT license](LICENSE). See the [Musaic Audio usage guide](../../README.md) for installation and examples.
+This package is a fork of [just_audio](https://github.com/ryanheise/just_audio) by Ryan Heise and the project contributors. It retains the upstream [MIT license](LICENSE). This guide adapts the [just_audio 0.10.6 documentation](https://pub.dev/packages/just_audio/versions/0.10.6) for Musaic.
 
-[Platform Support](#platform-support) — [Upstream API Documentation](https://pub.dev/documentation/just_audio/latest/just_audio/just_audio-library.html) — [Tutorials](#tutorials) — [Background Audio](https://pub.dev/packages/audio_service) — [Community Support](https://stackoverflow.com/questions/tagged/just-audio)
+[Installation](#installation) — [Short sound effects](#short-sound-effects) — [Platform Support](#platform-support) — [Upstream API Documentation](https://pub.dev/documentation/just_audio/0.10.6/just_audio/just_audio-library.html) — [Tutorials](#tutorials) — [Background Audio](https://pub.dev/packages/audio_service) — [Community Support](https://stackoverflow.com/questions/tagged/just-audio)
 
 ![Screenshot with arrows pointing to features](https://user-images.githubusercontent.com/19899190/125459608-e89cd6d4-9f09-426c-abcc-ed7513d9acfc.png)
 
-### Short sound effects
+## Installation
 
-`SoundEffect.loadAsset` preloads a bundled sample for overlapping, low-latency playback. Android, iOS, macOS, Windows, Linux and Web use the same API for volume-controlled tick and shutter samples. See the [short sound effects guide](../../README.md#short-sound-effects) for usage, lifecycle and platform behavior.
+Add the local package to `pubspec.yaml`. From the Musaic repository root, use this path:
+
+```yaml
+dependencies:
+  musaic_audio:
+    path: packages/musaic_audio/packages/musaic_audio
+```
+
+Run `flutter pub get`. If your app's `pubspec.yaml` is in a different directory, adjust the relative path.
+
+## Usage
 
 ### Quick synopsis
 
@@ -28,6 +38,38 @@ await player.setSpeed(2.0);                     // Twice as fast
 await player.setVolume(0.5);                    // Half as loud
 await player.stop();                            // Stop and free resources
 ```
+
+### Short sound effects
+
+Use `SoundEffect` for bundled sounds such as a picker tick or camera shutter. Prepare the sample before the interaction. Each trigger starts a new voice and can overlap a previous trigger. The music player keeps its queue and audio focus.
+
+```dart
+import 'package:musaic_audio/musaic_audio.dart';
+
+final shutter = await SoundEffect.loadAsset('assets/sounds/camera_shutter.wav');
+
+// In the capture handler. true means the backend accepted this trigger.
+final accepted = await shutter.trigger(volume: 0.7);
+
+// When leaving the screen.
+await shutter.dispose();
+```
+
+Declare bundled samples in the app's Flutter assets. Each handle accepts 1–32 voices and defaults to three. Pass `maxVoices: 1` for a retriggerable sound that should cut off its own tail. At the limit, a new trigger replaces the oldest voice for that handle. `stop()` stops its current voices and keeps the sample available. `dispose()` releases the handle. To cancel a load when its owner goes away, create the handle with `SoundEffect.asset(...)`, call `prepare()`, and dispose it directly.
+
+Existing `AndroidSoundPool.asset` callers can switch to `SoundEffect.asset`, retain their `prepare()`, `stop()` and `dispose()` calls, and change `play(volume: ...)` to `trigger(volume: ...)`.
+
+Cover Flow preloads `assets/sounds/ios_wheel_tick.m4a` on every supported platform, including iOS. Each gesture passes its strength to `trigger(volume: ...)`, so the application's volume controls the sampled tick.
+
+`trigger()` returns `false` for a dropped request, including during preparation or recovery. The next interaction can trigger the sound again. Old gestures are never replayed. An accepted trigger reports scheduling at the backend. Actual output latency also depends on the device and audio route. Preparation failures such as missing or undecodable assets complete with an error.
+
+| Platform | Bundled sound effects |
+| --- | --- |
+| Android | SoundPool preloads the sample and shares decoding across handles for the same asset. |
+| iOS and macOS | AVAudioEngine mixes AVAudioPlayerNode voices. Each trigger applies its volume to the selected voice. |
+| Linux | GStreamer decodes the asset to PCM. OpenAL Soft shares one buffer across the handle’s voices. |
+| Windows | Media Foundation decodes the asset to PCM. XAudio2 plays the voices. |
+| Web | Web Audio reuses a decoded AudioBuffer. A browser gesture may be required to resume the AudioContext. Triggers received while suspended are dropped. |
 
 ### Migrating to 0.10.x
 
@@ -157,7 +199,7 @@ class MyCustomSource extends StreamAudioSource {
   }
 }
 
-await player.setAudioSource(MyCustomSource());
+await player.setAudioSource(MyCustomSource(bytes));
 player.play();
 ```
 
@@ -271,17 +313,7 @@ Then reference this network security config in your `AndroidManifest.xml` file b
 
 If you need access to the player's AudioSession ID, you can listen to `AudioPlayer.androidAudioSessionIdStream`. Note that the AudioSession ID will change whenever you set new AudioAttributes.
 
-If there are multiple plugins in your app that use ExoPlayer to decode media, it is possible to encounter a `Duplicate class` error if those plugins use different versions of ExoPlayer. In this case you may report an issue for each respective plugin to upgrade to the latest version of ExoPlayer, or you may downgrade one or more of your app's plugins until the versions match. In some cases where a plugin uses non-breaking parts of the ExoPlayer API, you can also try forcing all plugins to use the same version of ExoPlayer by editing your own app's `android/app/build.gradle` file and inserting the dependencies for the desired Exoplayer version:
-
-```
-dependencies {
-    def exoplayer_version = "...specify-version-here...."
-    implementation "com.google.android.exoplayer:exoplayer-core:$exoplayer_version"
-    implementation "com.google.android.exoplayer:exoplayer-dash:$exoplayer_version"
-    implementation "com.google.android.exoplayer:exoplayer-hls:$exoplayer_version"
-    implementation "com.google.android.exoplayer:exoplayer-smoothstreaming:$exoplayer_version"
-}
-```
+The Android implementation uses AndroidX Media3 ExoPlayer. If another plugin also uses Media3, keep the Media3 dependencies on compatible versions in your app. See the [Android build file](android/build.gradle.kts) for the Media3 modules and version used by this package.
 
 Note: the Android Gradle Plugin (AGP) versions 8.6 and 8.7 contain a bug that affects ExoPlayer in release mode. To avoid this, either downgrade or upgrade your AGP version.
 
@@ -457,7 +489,7 @@ Apps that wish to react to both orthogonal states through a single combined stre
 
 The `playing` state normally changes only according to direct method calls by the app. However, there are some exceptions:
 
-* When the `hundleInterruptions` constructor parameter is `true`, musaic_audio will automatically pause the player whenever there is an interruption to the audio session (such as a phone call), and will in some cases resume playback when the interruption ends.
+* When the `handleInterruptions` constructor parameter is `true`, musaic_audio will automatically pause the player whenever there is an interruption to the audio session (such as a phone call), and will in some cases resume playback when the interruption ends.
 * When the `maxSkipsOnError` parameter is set to a positive number `N`, musaic_audio will automatically pause the player after encountering `N` consecutive errors in the playlist.
 
 ## Configuring the audio session
