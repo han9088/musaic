@@ -7,8 +7,8 @@ import 'package:pigeon/pigeon.dart';
     dartOut:
         '../packages/musaic_audio_platform_interface/lib/src/audio_effect_messages.g.dart',
     javaOut:
-        '../packages/musaic_audio/android/src/main/java/com/deskbtm/musaic/audio/AudioEffectMessages.java',
-    javaOptions: JavaOptions(package: 'com.deskbtm.musaic.audio'),
+        '../packages/musaic_audio_android/android/src/main/java/com/deskbtm/musaic/audio/android/AudioEffectMessages.java',
+    javaOptions: JavaOptions(package: 'com.deskbtm.musaic.audio.android'),
     objcHeaderOut:
         '../packages/musaic_audio/darwin/musaic_audio/Sources/musaic_audio/AudioEffectMessages.g.h',
     objcSourceOut:

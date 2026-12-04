@@ -23,6 +23,8 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
+import '../../../services/recording_effect_host.dart';
+
 class RotationAlbumCache extends MockAlbumCache {
   @override
   Future<List<Map<String, dynamic>>> load() async => List.generate(
@@ -516,6 +518,7 @@ void main() {
         tester.view.physicalSize = const Size(400, 800);
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
+        RecordingEffectHost().install();
         const channel = MethodChannel('pulsar');
         final calls = <String>[];
         var handle = 0;

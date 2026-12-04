@@ -121,7 +121,7 @@ void main() {
       final flash = find.byKey(const ValueKey('camera-demo-flash'));
       final thumbnail = find.byKey(const ValueKey('camera-demo-thumbnail'));
       final coverKeys = [
-        for (var index = 23; index <= 29; index++)
+        for (var index = 0; index < 7; index++)
           ValueKey('camera-demo-cover-$index'),
       ];
       final covers = [

@@ -6,6 +6,11 @@ import 'package:musaic_audio/musaic_audio.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  final supportsSampledEffects =
+      Platform.isAndroid ||
+      Platform.isMacOS ||
+      Platform.isIOS ||
+      Platform.isWindows;
 
   testWidgets('sampled ticks and shutter overlap while music keeps playing', (
     tester,
@@ -48,7 +53,7 @@ void main() {
         await tick.dispose();
       }
     });
-  }, skip: !(Platform.isMacOS || Platform.isIOS || Platform.isWindows));
+  }, skip: !supportsSampledEffects);
 
   testWidgets(
     'SoundPool keeps accepting Cover Flow ticks during a long scroll',

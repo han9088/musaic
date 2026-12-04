@@ -7,6 +7,7 @@ import 'package:musaic/main.dart' as app;
 import 'package:musaic/app/app.dart';
 import 'package:musaic/storage/session/app_session_store.dart';
 import 'package:musaic/services/music/music_models.dart';
+import 'package:musaic/services/diagnostics/diagnostic_log.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:musaic/features/coverflow/album_coverflow.dart';
@@ -18,6 +19,13 @@ import 'package:musaic/features/music/playback/album_play_button.dart';
 import 'package:musaic/features/music/playback/screensaver/now_playing_screensaver.dart';
 
 void main() {
+  setUp(() {
+    final preferences = SharedPreferencesAsyncPlatform.instance;
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+    addTearDown(() => SharedPreferencesAsyncPlatform.instance = preferences);
+  });
+
   testWidgets('restores the canvas and a paused demo track after reopening', (
     tester,
   ) async {
@@ -27,10 +35,6 @@ void main() {
     tester.platformDispatcher.accessibilityFeaturesTestValue =
         const FakeAccessibilityFeatures(disableAnimations: true);
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
-    final preferences = SharedPreferencesAsyncPlatform.instance;
-    SharedPreferencesAsyncPlatform.instance =
-        InMemorySharedPreferencesAsync.empty();
-    addTearDown(() => SharedPreferencesAsyncPlatform.instance = preferences);
     const directories = MethodChannel('com.deskbtm.muasic.query/directories');
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -107,6 +111,10 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetViewPadding);
+    // Reload the bundled catalog on this test's clock.
+    rootBundle.evict('assets/albums/catalog.json');
+    // Seed the frame timestamp before runApp starts its warm-up animations.
+    await tester.pumpWidget(const SizedBox.shrink());
     await app.main();
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
@@ -228,10 +236,23 @@ void main() {
     );
     expect(tester.widget<AlbumPlayButton>(popupPlay).diameter, 34);
     expect(tester.getSize(popupPlay), const Size.square(44));
-    expect(find.text('Track list unavailable.'), findsOneWidget);
+    final album = tester.widget<AlbumPlayButton>(popupPlay);
+    final viewport = tester.widget<AlbumCanvasViewport>(
+      find.byType(AlbumCanvasViewport),
+    );
+    final demoAlbum = viewport.albums.firstWhere(
+      (item) => item['asset'] == album.asset,
+    );
+    final tracks = demoAlbum['tracks'] as List<ProviderSong>;
+    expect(
+      find.descendant(of: popup, matching: find.text(tracks.first.title)),
+      findsOneWidget,
+    );
     await dismissAlbum(hiddenOffset);
     expect(selected, findsOneWidget);
     expect(canvas().hiddenTileOffset, isNull);
+    // Drive the controls locally in this widget test. Device tests exercise native playback.
+    viewport.playback.bind(null, null);
     final selectedPause = find.descendant(
       of: selected,
       matching: find.byIcon(PhosphorIcons.pauseFill),
@@ -266,6 +287,11 @@ void main() {
         ..translateByDouble(offset.dx, offset.dy, 0, 1);
       await tester.pump();
       const tap = Offset(150, 250);
+      // Tapping the grid dismisses the previously lifted cover first.
+      expect(viewport.layout.selectedAlbum, isNotNull);
+      await tester.tapAt(tap);
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(viewport.layout.selectedAlbum, isNull);
       final scene = controller.toScene(tap);
       final cell = (
         (scene.dy / albumGridExtent).floor(),
@@ -392,11 +418,17 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(tester.takeException(), isNull);
+    await tester.pumpAndSettle(
+      const Duration(milliseconds: 16),
+      EnginePhase.sendSemanticsUpdate,
+      const Duration(seconds: 2),
+    );
     expect(tester.binding.hasScheduledFrame, isFalse);
     tester.view.physicalSize = const Size(400, 800);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 550));
     expect(find.byType(InteractiveViewer), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
+    await diagnosticLog.flush();
   });
 }
