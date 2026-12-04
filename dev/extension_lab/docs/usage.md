@@ -94,7 +94,7 @@ dart run bin/extension.dart call .lab/inbox/audius.musaic .lab/trust.pub resolve
 
 ```sh
 mkdir -p .lab/audius-update
-cp examples/audius_extension/config.dart examples/audius_extension/extension.dart .lab/audius-update/
+cp examples/audius_extension/{config.dart,extension.dart,icon.png} .lab/audius-update/
 # 编辑 .lab/audius-update/config.dart，把版本改成 1.0.1
 dart run bin/extension.dart build .lab/audius-update .lab/audius-update.musaic .lab/builder.key
 app_data="$(xcrun simctl get_app_container booted com.deskbtm.extensionlab.audiusExample data)"

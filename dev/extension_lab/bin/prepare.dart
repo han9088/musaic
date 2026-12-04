@@ -36,6 +36,7 @@ Future<void> buildFixtures(Directory fixtures, KeyPair key) async {
       xvcDescriptor,
       compileXvc(sources.packages),
       key,
+      iconBytes: sources.iconBytes,
     );
     await File.fromUri(
       fixtures.uri.resolve('$name$extensionPackageSuffix'),

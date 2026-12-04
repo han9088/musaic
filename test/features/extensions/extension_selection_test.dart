@@ -2,6 +2,7 @@
 library;
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -15,18 +16,32 @@ import 'package:musaic/services/music/music_source_controller.dart';
 import 'package:musaic/services/music/music_provider.dart';
 import 'package:musaic/storage/extensions/extension_files.dart';
 import 'package:musaic/storage/extensions/installed_extension.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 class _SourceFiles extends Fake implements ExtensionFiles {
   final entries = <InstalledExtension>[];
+  final audiusIcon = File(
+    'dev/extension_lab/examples/audius_extension/icon.png',
+  ).readAsBytesSync();
   @override
   Future<List<InstalledExtension>> load() async => entries;
   @override
   Future<InstalledExtension> install(String name, String path) async {
     final entry = name == 'apple.musaic'
-        ? (id: 'apple_music', name: 'Apple Music', version: '1.0.0')
-        : (id: 'audius', name: 'Audius', version: '1.0.0');
+        ? (
+            id: 'apple_music',
+            name: 'Apple Music',
+            version: '1.0.0',
+            iconBytes: null,
+          )
+        : (
+            id: 'audius',
+            name: 'Audius',
+            version: '1.0.0',
+            iconBytes: audiusIcon,
+          );
     entries.add(entry);
     return entry;
   }
@@ -121,6 +136,14 @@ void main() {
       );
       await library.install('audius.musaic', 'sample');
       await library.install('apple.musaic', 'sample');
+      await tester.pump();
+      expect(
+        find.descendant(
+          of: find.widgetWithText(ListTile, 'Audius'),
+          matching: find.byType(Image),
+        ),
+        findsOneWidget,
+      );
       await tester.pumpWidget(app(picker));
       await tester.pumpAndSettle();
       final apple = find.byKey(
@@ -128,6 +151,17 @@ void main() {
       );
       final builtinApple = find.byKey(
         const ValueKey('music-source-apple-music'),
+      );
+      expect(
+        find.descendant(of: extension, matching: find.byType(Image)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: apple,
+          matching: find.byIcon(PhosphorIcons.puzzlePiece),
+        ),
+        findsOneWidget,
       );
       expect(find.text('Apple Music'), findsNWidgets(2));
       expect(find.text('Audius'), findsNWidgets(2));

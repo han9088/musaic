@@ -49,6 +49,7 @@ Future<void> main(List<String> args) async {
           code,
           key,
         );
+          iconBytes: sources.iconBytes,
         final target = File(output).absolute;
         final staging = await target.parent.createTemp('.musaic-build-');
         try {
@@ -71,6 +72,9 @@ Future<void> main(List<String> args) async {
           'Capabilities: ${c.capabilities.map((c) => c.name).join(", ")}',
         );
         if (c.account case final CookieAccountConfig account) {
+        if (artifact.iconBytes case final bytes?) {
+          stdout.writeln('Icon: ${c.icon} (${bytes.length} bytes)');
+        }
           stdout.writeln(
             'Cookie login: ${account.loginOrigin}${account.loginPath}',
           );

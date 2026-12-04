@@ -9,6 +9,8 @@ import 'network.dart';
 
 const extensionPackageSuffix = '.musaic';
 const _maxMetadata = 65536;
+const maxSourceIconBytes = 48 * 1024;
+const _iconMetadataVersion = 6;
 const _maxCode = 8 * 1024 * 1024;
 const maxExtensionPackageBytes = _maxMetadata + _maxCode + 200;
 final _signatureDomain = ascii.encode('Musaic Extension Package v1\x00');
@@ -20,7 +22,8 @@ class ArtifactDescriptor {
 }
 
 class ExtensionArtifact {
-  ExtensionArtifact._(this.config, this.descriptor, this.code);
+  ExtensionArtifact._(this.config, this.descriptor, this.code, this.iconBytes);
+  final Uint8List? iconBytes;
   final ExtensionConfig config;
   final ArtifactDescriptor descriptor;
   final Uint8List code;
@@ -71,7 +74,9 @@ class ExtensionArtifact {
     }
     final reader = _Reader(metadata);
     final metadataVersion = reader.number();
-    if (!const {1, 2, 3, 5}.contains(metadataVersion))
+    final hasIcon = metadataVersion == _iconMetadataVersion;
+    final accountFormat = hasIcon ? reader.number() : metadataVersion;
+    if (!const {1, 2, 3, 5}.contains(accountFormat))
       throw const FormatException('Unsupported metadata');
     final descriptor = ArtifactDescriptor(
       reader.string(),
@@ -95,7 +100,7 @@ class ExtensionArtifact {
           paths: reader.list(reader.string),
         ),
       ),
-      account: switch (metadataVersion) {
+      account: switch (accountFormat) {
         2 => ExtensionAccountConfig(
           apiOrigin: reader.string(),
           authorizationEndpoint: reader.string(),
@@ -117,10 +122,19 @@ class ExtensionArtifact {
         ),
         _ => null,
       },
+      icon: hasIcon ? reader.string() : null,
     );
+    final icon = hasIcon ? reader.block(maxSourceIconBytes) : null;
     reader.end();
+    if (icon != null) validateSourceIcon(icon);
     validateConfig(config);
-    return ExtensionArtifact._(config, descriptor, code.asUnmodifiableView());
+    return ExtensionArtifact._(
+      config,
+      descriptor,
+      code.asUnmodifiableView(),
+      // Installed source lists retain the icon independently of the bytecode.
+      icon == null ? null : Uint8List.fromList(icon).asUnmodifiableView(),
+    );
   }
 }
 
@@ -128,17 +142,27 @@ Future<Uint8List> signExtension(
   ExtensionConfig config,
   ArtifactDescriptor descriptor,
   Uint8List code,
-  KeyPair key,
-) async {
+  KeyPair key, {
+  Uint8List? iconBytes,
+}) async {
   validateConfig(config);
+  if ((config.icon == null) != (iconBytes == null)) {
+    throw const FormatException(
+      'Declared icon and PNG bytes must be supplied together',
+    );
+  }
+  if (iconBytes != null) validateSourceIcon(iconBytes);
   final account = config.account;
-  final meta = _Writer()
-    ..number(switch (account) {
-      null => 1,
-      CookieAccountConfig() => 5,
-      TokenAccountConfig() => 3,
-      _ => 2,
-    })
+  final accountFormat = switch (account) {
+    null => 1,
+    CookieAccountConfig() => 5,
+    TokenAccountConfig() => 3,
+    _ => 2,
+  };
+  final meta = _Writer();
+  if (iconBytes != null) meta.number(_iconMetadataVersion);
+  meta
+    ..number(accountFormat)
     ..string(descriptor.format)
     ..number(descriptor.formatVersion)
     ..string(descriptor.compiler)
@@ -175,6 +199,11 @@ Future<Uint8List> signExtension(
       ..string(account.clientId)
       ..list(account.scopes, (w, scope) => w.string(scope));
   }
+  if (iconBytes != null) {
+    meta
+      ..string(config.icon!)
+      ..block(iconBytes);
+  }
   final metadata = meta.bytes.takeBytes();
   if (metadata.length > _maxMetadata || code.isEmpty || code.length > _maxCode)
     throw const FormatException('Package size');
@@ -199,7 +228,31 @@ Future<Uint8List> signExtension(
   return out.bytes.takeBytes();
 }
 
+void validateSourceIcon(Uint8List bytes) {
+  if (bytes.length < 33 || bytes.length > maxSourceIconBytes) {
+    throw const FormatException('Expected a PNG icon of at most 48 KiB');
+  }
+  final header = ByteData.sublistView(bytes);
+  // The PNG starts with a 13-byte IHDR containing the canvas dimensions.
+  final width = header.getUint32(16), height = header.getUint32(20);
+  if (header.getUint32(0) != 0x89504e47 ||
+      header.getUint32(4) != 0x0d0a1a0a ||
+      header.getUint32(8) != 13 ||
+      header.getUint32(12) != 0x49484452 ||
+      width == 0 ||
+      height == 0 ||
+      width > 512 ||
+      height > 512) {
+    throw const FormatException('Expected a PNG icon up to 512 x 512 pixels');
+  }
+}
+
 void validateConfig(ExtensionConfig config) {
+  final icon = config.icon;
+  if (icon != null &&
+      !RegExp(r'^[A-Za-z0-9_-][A-Za-z0-9._-]{0,119}\.png$').hasMatch(icon)) {
+    throw const FormatException('Expected a PNG filename next to config.dart');
+  }
   if (!RegExp(r'^[a-z][a-z0-9_]{0,63}$').hasMatch(config.id) ||
       !RegExp(r'^[0-9]+\.[0-9]+\.[0-9]+$').hasMatch(config.version) ||
       config.name.trim().isEmpty ||

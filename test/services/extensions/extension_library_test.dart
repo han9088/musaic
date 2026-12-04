@@ -47,17 +47,22 @@ void main() {
         library.install('a.musaic', sample),
         library.install('b.musaic', sample),
       ]);
-      expect(library.installed.peek().single, (
-        id: 'audius',
-        name: 'Audius',
-        version: '1.0.0',
-      ));
+      final entry = library.installed.peek().single;
+      expect(
+        (entry.id, entry.name, entry.version),
+        ('audius', 'Audius', '1.0.0'),
+      );
+      final icon = await File(
+        'dev/extension_lab/examples/audius_extension/icon.png',
+      ).readAsBytes();
+      expect(entry.iconBytes, orderedEquals(icon));
       expect(library.selectedId.peek(), isNull);
       await expectLater(library.select('missing'), throwsStateError);
       await library.select('audius');
       final restored = ExtensionLibrary(files: files);
       await restored.restore();
       expect(restored.selectedId.peek(), 'audius');
+      expect(restored.installed.peek().single.iconBytes, orderedEquals(icon));
       await restored.setEnabled(false);
       final off = ExtensionLibrary(files: files);
       await off.restore();
@@ -69,6 +74,17 @@ void main() {
       expect(off.selectedId.peek(), isNull);
     },
   );
+
+  test('existing packages without icons still install and restore', () async {
+    await library.setEnabled(true);
+    await library.install(
+      'deezer.musaic',
+      'dev/extension_lab/examples/deezer_catalog/deezer.musaic',
+    );
+    final restored = ExtensionLibrary(files: files);
+    await restored.restore();
+    expect(restored.installed.peek().single.iconBytes, isNull);
+  });
 
   test(
     'a rejected update preserves the installed bytes and selection',

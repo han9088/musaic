@@ -34,6 +34,7 @@ void main() {
       xvcDescriptor,
       compileXvc(src.packages),
       key,
+      iconBytes: src.iconBytes,
     );
     artifact = await ExtensionArtifact.verify(
       bytes,

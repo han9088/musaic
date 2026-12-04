@@ -9,6 +9,7 @@ import '../../storage/extensions/installed_extension.dart';
 import '../../ui/dialogs/app_notification.dart';
 import '../../ui/widgets/settings_section_heading.dart';
 import 'extension_details.dart';
+import 'extension_source_icon.dart';
 
 class ExtensionLabSettings extends StatefulWidget {
   const ExtensionLabSettings({
@@ -100,6 +101,7 @@ class _ExtensionLabSettingsState extends State<ExtensionLabSettings> {
                 SettingsSectionHeading(l10n.extensionInstalled),
               for (final entry in library.installed.value)
                 ListTile(
+                  leading: ExtensionSourceIcon(entry.iconBytes),
                   title: Text(entry.name),
                   subtitle: Text('${entry.version} · ${entry.id}'),
                   trailing: const Icon(PhosphorIcons.caretRight),

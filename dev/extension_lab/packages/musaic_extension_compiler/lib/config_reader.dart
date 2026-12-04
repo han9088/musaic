@@ -35,6 +35,7 @@ ExtensionConfig readConfig(String source) {
       'version',
       'author',
       'entrypoint',
+      'icon',
       'apiVersion',
       'capabilities',
       'permissions',
@@ -50,6 +51,7 @@ ExtensionConfig readConfig(String source) {
     version: _string(f['version']),
     author: _string(f['author']),
     entrypoint: _string(f['entrypoint']),
+    icon: f['icon'] == null ? null : _string(f['icon']),
     apiVersion: (version as IntegerLiteral?)?.value ?? 1,
     account: f['account'] == null ? null : _account(f['account']!),
     capabilities: _list(

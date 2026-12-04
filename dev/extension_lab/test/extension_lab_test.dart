@@ -143,6 +143,33 @@ void main() {
       }
     },
   );
+  test('declared source icons are bounded local PNG files', () async {
+    final dir = await Directory.systemTemp.createTemp('musaic-icon-');
+    addTearDown(() => dir.delete(recursive: true));
+    final source = await File.fromUri(
+      folder.uri.resolve('config.dart'),
+    ).readAsString();
+    String declaration(String icon) =>
+        source.replaceFirst('entrypoint:', "icon: '$icon', entrypoint:");
+    expect(() => readConfig(declaration('../icon.png')), throwsFormatException);
+    await File.fromUri(
+      dir.uri.resolve('config.dart'),
+    ).writeAsString(declaration('icon.png'));
+    final file = File.fromUri(dir.uri.resolve('icon.png'));
+    await expectLater(analyzeExtension(dir), throwsFormatException);
+    final png = await File('examples/audius_extension/icon.png').readAsBytes();
+    final tooWide = Uint8List.fromList(png);
+    ByteData.sublistView(tooWide).setUint32(16, 513);
+    for (final invalid in [
+      Uint8List(1),
+      tooWide,
+      Uint8List(maxSourceIconBytes + 1),
+    ]) {
+      await file.writeAsBytes(invalid);
+      await expectLater(analyzeExtension(dir), throwsFormatException);
+    }
+  });
+
   test('compiler admits only the public source imports', () async {
     final dir = await Directory.systemTemp.createTemp('musaic-config-');
     try {

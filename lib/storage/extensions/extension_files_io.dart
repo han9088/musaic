@@ -85,8 +85,17 @@ Future<SimplePublicKey> _trustedKey() async => SimplePublicKey(
 
 Future<InstalledExtension> _verify(String path, SimplePublicKey key) async {
   final artifact = await ExtensionArtifact.read(File(path), key);
+  return _installedEntry(artifact);
+}
+
+InstalledExtension _installedEntry(ExtensionArtifact artifact) {
   final config = artifact.config;
-  return (id: config.id, name: config.name, version: config.version);
+  return (
+    id: config.id,
+    name: config.name,
+    version: config.version,
+    iconBytes: artifact.iconBytes,
+  );
 }
 
 Future<InstalledExtension> _verifyAndStage(
@@ -106,8 +115,7 @@ Future<InstalledExtension> _verifyAndStage(
     }
     final artifact = await ExtensionArtifact.verify(bytes, key);
     await File(stagedPath).writeAsBytes(bytes, flush: true);
-    final config = artifact.config;
-    return (id: config.id, name: config.name, version: config.version);
+    return _installedEntry(artifact);
   } finally {
     await source.close();
   }

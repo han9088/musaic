@@ -15,6 +15,7 @@ import '../../../ui/theme/app_theme.dart';
 import '../../../ui/theme/app_typography.dart';
 import '../../../ui/widgets/app_selection_dot.dart';
 import '../../../ui/widgets/settings_section_heading.dart';
+import '../../extensions/extension_source_icon.dart';
 
 /// 封装或定义音乐来源选择器相关类型与行为，负责音乐源、媒体库、播放及切换流程。
 class MusicSourcePicker extends StatefulWidget {
@@ -346,7 +347,7 @@ class _MusicSourcePickerState extends State<MusicSourcePicker> {
               for (final entry in extensions.installed.value)
                 ListTile(
                   key: ValueKey('music-source-extension-${entry.id}'),
-                  leading: Icon(PhosphorIcons.puzzlePiece, size: iconSize),
+                  leading: ExtensionSourceIcon(entry.iconBytes, size: iconSize),
                   title: AppSelectionTitle(
                     selected: entry.id == selectedExtension,
                     child: Text(entry.name),

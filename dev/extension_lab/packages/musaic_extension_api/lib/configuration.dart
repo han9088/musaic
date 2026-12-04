@@ -32,11 +32,15 @@ class ExtensionConfig {
     required this.author,
     required this.entrypoint,
     this.apiVersion = 1,
+    this.icon,
     this.account,
     this.capabilities = const [],
     this.permissions = const [],
   });
   final String id, name, version, author, entrypoint;
+
+  /// Optional PNG file in the same directory as config.dart.
+  final String? icon;
   final int apiVersion;
   final ExtensionAccountConfig? account;
   final List<MusicCapability> capabilities;

@@ -1,13 +1,17 @@
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:typed_data';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:musaic_extension_api/configuration.dart';
+import 'package:musaic_extension_runtime/musaic_extension_runtime.dart'
+    show maxSourceIconBytes, validateSourceIcon;
 import 'config_reader.dart';
 export 'config_reader.dart' show readConfig;
 
 class ExtensionSources {
-  ExtensionSources(this.config, this.packages);
+  ExtensionSources(this.config, this.packages, {this.iconBytes});
+  final Uint8List? iconBytes;
   final ExtensionConfig config;
   final Map<String, Map<String, String>> packages;
 }
@@ -20,6 +24,9 @@ Future<ExtensionSources> analyzeExtension(
   final config = readConfig(
     await File.fromUri(dir.uri.resolve('config.dart')).readAsString(),
   );
+  final iconBytes = config.icon == null
+      ? null
+      : await _readIcon(dir, config.icon!);
   final code = await File.fromUri(
     dir.uri.resolve('extension.dart'),
   ).readAsString();
@@ -159,7 +166,23 @@ Future<Object?> dispatch(String method, Object? value) async {
 }
 """,
   };
-  return ExtensionSources(config, packages);
+  return ExtensionSources(config, packages, iconBytes: iconBytes);
+}
+
+Future<Uint8List> _readIcon(Directory dir, String name) async {
+  final file = File.fromUri(dir.uri.resolve(name));
+  if (await FileSystemEntity.type(file.path, followLinks: false) !=
+      FileSystemEntityType.file) {
+    throw FormatException('Expected a local PNG icon file: $name');
+  }
+  final handle = await file.open();
+  try {
+    final bytes = await handle.read(maxSourceIconBytes + 1);
+    validateSourceIcon(bytes);
+    return bytes;
+  } finally {
+    await handle.close();
+  }
 }
 
 class _GuestSyntax extends RecursiveAstVisitor<void> {
