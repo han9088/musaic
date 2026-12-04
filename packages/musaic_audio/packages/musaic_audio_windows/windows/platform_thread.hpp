@@ -19,8 +19,8 @@
 //   The '...' channel sent a message from native to Flutter on a non-platform
 //   thread.
 //
-// for each one. So anything that reaches an EventSink from a WinRT callback is
-// queued here and run on the platform thread instead.
+// for each one. Playback events and Pigeon replies from WinRT callbacks are
+// queued here and delivered on the platform thread.
 //
 // The mechanism is a message-only window owned by this class: work goes on a
 // mutex-guarded queue and a message is posted to that window, whose WndProc
@@ -30,8 +30,7 @@
 class PlatformThreadDispatcher {
 public:
   PlatformThreadDispatcher() {
-    // This constructor runs during plugin registration, i.e. on the platform
-    // thread, so the window created here belongs to that thread and its WndProc
+    // The first player creates this window on the platform thread. Its WndProc
     // is pumped by it.
     WNDCLASSEXW cls{};
     cls.cbSize = sizeof(cls);

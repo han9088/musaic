@@ -23,7 +23,9 @@ add_library(${PLUGIN_NAME} SHARED
   "adaptive_source.hpp"
   "platform_thread.hpp"
   "playlist_order.hpp"
-  "player.hpp"
+  "playback_item.hpp"
+  "audio_player_messages.g.cpp"
+  "audio_player.hpp"
 )
 apply_standard_settings(${PLUGIN_NAME})
 target_compile_features(${PLUGIN_NAME} PRIVATE cxx_std_20)

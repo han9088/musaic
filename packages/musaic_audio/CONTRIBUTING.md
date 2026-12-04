@@ -54,13 +54,14 @@ Best practices for a pull request:
 
 ## Pigeon bindings
 
-[pigeons/audio_effect.dart](pigeons/audio_effect.dart) defines the native short sound effect API. [pigeons/linux_player.dart](pigeons/linux_player.dart) defines the Linux music player commands and playback events. Regenerate both sides of the changed interface with the pinned generator. Run the following commands from this directory.
+[pigeons/audio_effect.dart](pigeons/audio_effect.dart) defines the native short sound effect API. [pigeons/linux_player.dart](pigeons/linux_player.dart) and [pigeons/windows_player.dart](pigeons/windows_player.dart) define the Linux and Windows music player commands and playback events. Regenerate both sides of the changed interface with the pinned generator. Run the following commands from this directory.
 
 ```sh
 cd pigeons
 dart pub get
 dart run pigeon --input audio_effect.dart
 dart run pigeon --input linux_player.dart
+dart run pigeon --input windows_player.dart
 ```
 
 The generator version is pinned in [pigeons/pubspec.yaml](pigeons/pubspec.yaml). Web implements the same operations directly in Dart.
