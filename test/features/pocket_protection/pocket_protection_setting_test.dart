@@ -45,5 +45,16 @@ void main() {
 
     await tester.pumpAndSettle();
     expect(renderedStyle(l10n.settingsPocketProtectionUnavailable), reference);
+    expect(
+      renderedStyle(l10n.settingsPocketProtection),
+      renderedStyle(l10n.settingsShowLayoutSwitch),
+    );
+    final tile = find.ancestor(
+      of: find.text(l10n.settingsPocketProtection),
+      matching: find.byType(ListTile),
+    );
+    expect(tester.widget<ListTile>(tile).enabled, isTrue);
+    final toggle = find.descendant(of: tile, matching: find.byType(Switch));
+    expect(tester.widget<Switch>(toggle).onChanged, isNull);
   });
 }

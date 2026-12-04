@@ -25,20 +25,29 @@ class _PocketProtectionSettingState extends State<PocketProtectionSetting> {
     return FutureBuilder<bool>(
       future: _availability,
       builder: (context, snapshot) => SignalBuilder(
-        builder: (context) => SwitchListTile(
-          title: Text(l10n.settingsPocketProtection),
-          // 正常说明和不可用提示均复用「显示布局切换」的副标题样式，字体继承设置页主题。
-          subtitle: Text(
+        builder: (context) {
+          final title = Text(l10n.settingsPocketProtection);
+          final subtitle = Text(
             snapshot.data == false
                 ? l10n.settingsPocketProtectionUnavailable
                 : l10n.settingsPocketProtectionDescription,
             style: settingsDescriptionStyle,
-          ),
-          value: widget.preference.enabled.value,
-          onChanged: snapshot.data == true
-              ? widget.preference.setEnabled
-              : null,
-        ),
+          );
+          final enabled = widget.preference.enabled.value;
+          if (snapshot.data != true) {
+            return ListTile(
+              title: title,
+              subtitle: subtitle,
+              trailing: Switch(value: enabled, onChanged: null),
+            );
+          }
+          return SwitchListTile(
+            title: title,
+            subtitle: subtitle,
+            value: enabled,
+            onChanged: widget.preference.setEnabled,
+          );
+        },
       ),
     );
   }

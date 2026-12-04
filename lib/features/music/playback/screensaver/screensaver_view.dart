@@ -36,6 +36,7 @@ class ScreensaverView extends StatefulWidget {
 
 class _ScreensaverViewState extends State<ScreensaverView>
     with SingleTickerProviderStateMixin {
+  static const _maxFrameMicros = Duration.microsecondsPerSecond ~/ 30;
   static const _solidTitleColor = Color(0xFF979797);
   static const _grayscale = ColorFilter.matrix([
     0.2126,
@@ -71,8 +72,13 @@ class _ScreensaverViewState extends State<ScreensaverView>
   late final ui.ImageShader _titleDots;
   ({String title, double fontSize, TextDirection direction, Locale? locale})?
   _typography;
+  Duration _lastTick = Duration.zero;
   late final Ticker _ticker = createTicker((elapsed) {
-    _motion.value = elapsed.inMicroseconds / Duration.microsecondsPerSecond;
+    final delta = (elapsed - _lastTick).inMicroseconds;
+    _lastTick = elapsed;
+    // Avoid catching up in one jump after a stalled frame.
+    _motion.value +=
+        math.min(delta, _maxFrameMicros) / Duration.microsecondsPerSecond;
   });
   late int? _playbackSeconds = widget.readPosition()?.inSeconds;
   late final Timer _positionTimer;
@@ -107,6 +113,7 @@ class _ScreensaverViewState extends State<ScreensaverView>
     super.didChangeDependencies();
     if (MediaQuery.disableAnimationsOf(context)) {
       _ticker.stop();
+      _lastTick = Duration.zero;
       _motion.value = 0;
     } else if (!_ticker.isActive) {
       _ticker.start();
