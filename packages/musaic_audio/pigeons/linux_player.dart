@@ -3,12 +3,12 @@ import 'package:pigeon/pigeon.dart';
 @ConfigurePigeon(
   PigeonOptions(
     dartPackageName: 'musaic_audio_linux',
-    dartOut: '../packages/musaic_audio_linux/lib/src/player.g.dart',
-    gobjectHeaderOut: '../packages/musaic_audio_linux/linux/player.g.h',
-    gobjectSourceOut: '../packages/musaic_audio_linux/linux/player.g.cc',
+    dartOut: '../packages/musaic_audio_linux/lib/src/audio_player_messages.g.dart',
+    gobjectHeaderOut: '../packages/musaic_audio_linux/linux/audio_player_messages.g.h',
+    gobjectSourceOut: '../packages/musaic_audio_linux/linux/audio_player_messages.g.cc',
     gobjectOptions: GObjectOptions(
       module: 'Msa',
-      headerIncludePath: 'player.g.h',
+      headerIncludePath: 'audio_player_messages.g.h',
     ),
   ),
 )

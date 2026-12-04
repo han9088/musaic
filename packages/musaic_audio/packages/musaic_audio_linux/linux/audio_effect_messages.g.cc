@@ -4,7 +4,7 @@
 #include <cmath>
 
 #include <string.h>
-#include "effects.g.h"
+#include "audio_effect_messages.g.h"
 static guint G_GNUC_UNUSED flpigeon_hash_double(double v) {
   if (std::isnan(v)) {
     return static_cast<guint>(0x7FF80000);

@@ -1,7 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:musaic_audio_linux/musaic_audio_linux.dart';
-import 'package:musaic_audio_linux/src/player.g.dart';
+import 'package:musaic_audio_linux/src/audio_player_messages.g.dart';
 import 'package:musaic_audio_platform_interface/musaic_audio_platform_interface.dart';
 
 class _Host extends PlayerHost {

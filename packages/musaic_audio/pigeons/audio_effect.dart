@@ -17,11 +17,11 @@ import 'package:pigeon/pigeon.dart';
     swiftOut:
         '../packages/musaic_audio_darwin/darwin/musaic_audio_darwin/Sources/musaic_audio_darwin/AudioEffectMessages.g.swift',
     swiftOptions: SwiftOptions(includeErrorClass: false),
-    gobjectHeaderOut: '../packages/musaic_audio_linux/linux/effects.g.h',
-    gobjectSourceOut: '../packages/musaic_audio_linux/linux/effects.g.cc',
+    gobjectHeaderOut: '../packages/musaic_audio_linux/linux/audio_effect_messages.g.h',
+    gobjectSourceOut: '../packages/musaic_audio_linux/linux/audio_effect_messages.g.cc',
     gobjectOptions: GObjectOptions(
       module: 'Mse',
-      headerIncludePath: 'effects.g.h',
+      headerIncludePath: 'audio_effect_messages.g.h',
     ),
     cppHeaderOut:
         '../packages/musaic_audio_windows/windows/audio_effect_messages.g.h',

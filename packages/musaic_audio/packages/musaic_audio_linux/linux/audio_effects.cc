@@ -1,4 +1,4 @@
-#include "effects.h"
+#include "audio_effects.h"
 
 #define AL_ALEXT_PROTOTYPES
 #include <AL/al.h>
@@ -14,7 +14,7 @@
 #include <utility>
 #include <vector>
 
-#include "effects.g.h"
+#include "audio_effect_messages.g.h"
 
 namespace {
 using Handle = MseAudioEffectHostApiResponseHandle;
