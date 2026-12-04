@@ -8,10 +8,10 @@ pkg_check_modules(OPENAL REQUIRED IMPORTED_TARGET openal)
 
 add_library(${PLUGIN_NAME} SHARED
   "musaic_audio_linux_plugin.cc"
-  "player.cc"
-  "player.g.cc"
-  "effects.cc"
-  "effects.g.cc"
+  "audio_player.cc"
+  "audio_player_messages.g.cc"
+  "audio_effects.cc"
+  "audio_effect_messages.g.cc"
 )
 apply_standard_settings(${PLUGIN_NAME})
 set_target_properties(${PLUGIN_NAME} PROPERTIES CXX_VISIBILITY_PRESET hidden)

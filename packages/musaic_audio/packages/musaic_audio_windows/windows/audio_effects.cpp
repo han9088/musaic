@@ -61,7 +61,7 @@ void Decode(const std::vector<uint8_t>& encoded, Sample& sample) {
   check_hresult(MFCreateMFByteStreamOnStreamEx(stream.get(), bytes.put()));
   com_ptr<IMFSourceReader> reader;
   check_hresult(MFCreateSourceReaderFromByteStream(bytes.get(), nullptr, reader.put()));
-  const DWORD audio = MF_SOURCE_READER_FIRST_AUDIO_STREAM;
+  constexpr DWORD audio = static_cast<DWORD>(MF_SOURCE_READER_FIRST_AUDIO_STREAM);
   com_ptr<IMFMediaType> request;
   check_hresult(MFCreateMediaType(request.put()));
   check_hresult(request->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Audio));

@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:musaic_audio_platform_interface/desktop_playlist.dart';
 import 'package:musaic_audio_platform_interface/musaic_audio_platform_interface.dart';
 
-import 'src/player.g.dart';
+import 'src/audio_player_messages.g.dart';
 
 class MusaicAudioLinux extends MusaicAudioPlatform implements PlayerEvents {
   MusaicAudioLinux({PlayerHost? host}) : _host = host ?? PlayerHost();

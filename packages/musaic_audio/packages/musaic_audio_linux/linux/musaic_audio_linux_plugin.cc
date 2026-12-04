@@ -4,9 +4,9 @@
 #include <memory>
 #include <string>
 
-#include "effects.h"
-#include "player.g.h"
-#include "player.h"
+#include "audio_effects.h"
+#include "audio_player_messages.g.h"
+#include "audio_player.h"
 
 namespace {
 struct Players {
