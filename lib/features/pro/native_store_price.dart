@@ -1,6 +1,7 @@
 import 'dart:ui';
 
 import 'package:in_app_purchase/in_app_purchase.dart';
+// The main plugin supplies Android Billing. These types identify the base plan.
 import 'package:in_app_purchase_android/billing_client_wrappers.dart';
 import 'package:in_app_purchase_android/in_app_purchase_android.dart';
 import 'package:in_app_purchase_storekit/in_app_purchase_storekit.dart';
