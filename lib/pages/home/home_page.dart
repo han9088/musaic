@@ -32,6 +32,7 @@ import '../../features/canvas/canvas_perspective_setting.dart';
 import '../../features/canvas/canvas_drift.dart';
 import '../../features/canvas/canvas_resource_grid.dart';
 import '../../features/canvas/curved_wall/curved_wall_controller.dart';
+import '../../features/canvas/empty_album_background.dart';
 import '../../features/canvas/home_album_layout_state.dart';
 import '../../features/canvas/canvas_interaction_state.dart';
 import '../../features/canvas/album_canvas_viewport.dart';
@@ -142,6 +143,12 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     }),
   );
   final _sourceCanvas = SourceCanvasCatalog();
+  final _emptyAlbumBackground = GlobalKey<EmptyAlbumBackgroundState>();
+  final _sourcePickerSelecting = ValueNotifier(false);
+  late final _emptyBackgroundActivity = Listenable.merge([
+    _sourcePickerSelecting,
+    _sourceTransition.switching,
+  ]);
   late final VoidCallback _stopCanvasListener;
   List<Map<String, dynamic>>? get _catalog => _sourceCanvas.visible;
   bool _catalogLoadFailed = false;
@@ -271,9 +278,16 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
       final retainColors = _albumColors.prepareRetention(target);
       setState(() => _sourceTransition.preparing = true);
       _syncMotion();
-      final viewportSize = _portraitSize ?? MediaQuery.sizeOf(context);
       await WidgetsBinding.instance.endOfFrame;
       if (!mounted) return;
+      final emptyBackground = oldAlbums.isEmpty
+          ? _emptyAlbumBackground.currentState
+          : null;
+      final viewportSize =
+          emptyBackground?.context.size ??
+          _portraitSize ??
+          MediaQuery.sizeOf(context);
+      final emptyExit = emptyBackground?.planExit();
       final snapshot = AlbumGridSnapshot.capture(
         viewportSize,
         _transform.value,
@@ -296,10 +310,12 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
         }
       }
       if (!mounted) return;
-      final exit = SourceTileMotion.exit(
-        oldAlbums.isEmpty ? const [] : snapshot.cells,
-        viewportSize,
-      );
+      final exit =
+          emptyExit ??
+          SourceTileMotion.exit(
+            oldAlbums.isEmpty ? const [] : snapshot.cells,
+            viewportSize,
+          );
       final enter = SourceTileMotion.enter(
         target.isEmpty ? const [] : snapshot.cells,
       );
@@ -1153,6 +1169,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
       );
     }
     _layout.dispose();
+    _sourcePickerSelecting.dispose();
     _sourceTransition.dispose();
     _artworkMode.dispose();
     _ticker.dispose();
@@ -1240,6 +1257,9 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
           onKeyboardShortcutsOpened: _trackKeyboardShortcutsRoute,
           layoutSwitch: layoutSwitch,
           sourceSwitching: _sourceTransition.switching,
+          onSourcePickerSelecting: (selecting) =>
+              _sourcePickerSelecting.value = selecting,
+          fadeSourcePickerOnSelection: _catalog?.isEmpty == true,
           onSourceSelection: _selectMusicSource,
           prepareAudiusArtwork: _prepareAudiusArtwork,
           language: widget.language,
@@ -1377,14 +1397,36 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   /// 创建并组装所需对象或界面结构，用于页面状态组织与业务流程协调。
   Widget _buildAlbumContent(List<Map<String, dynamic>> albums) {
     if (albums.isEmpty) {
-      if (_sourceTransition.phase == SourceTransitionPhase.handoff) {
+      final phase = _sourceTransition.phase;
+      if (phase == SourceTransitionPhase.handoff) {
         return const SizedBox.expand();
       }
-      return Center(
-        child: Text(
-          AppLocalizations.of(context).musicSourceEmpty,
-          style: const TextStyle(color: Colors.white70),
-        ),
+      final exiting = phase == SourceTransitionPhase.exit;
+      final loadingAudius = _sources.audiusLoading.value;
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          ListenableBuilder(
+            listenable: _emptyBackgroundActivity,
+            builder: (_, _) => EmptyAlbumBackground(
+              key: _emptyAlbumBackground,
+              cellSize: albumGridExtent * _transform.value.getColumn(0).length,
+              paused:
+                  _sourcePickerSelecting.value ||
+                  _sourceTransition.switching.value ||
+                  loadingAudius,
+              exitTimeline: exiting ? _sourceTransition.timeline : null,
+              exitMotions: exiting ? _sourceTransition.exitMotions : const {},
+            ),
+          ),
+          if (!exiting)
+            Center(
+              child: Text(
+                AppLocalizations.of(context).musicSourceEmpty,
+                style: const TextStyle(color: Colors.white70),
+              ),
+            ),
+        ],
       );
     }
     final retainedLandscapeViewport = _lastAutomaticLandscape

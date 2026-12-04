@@ -2132,6 +2132,60 @@ void main() {
     }),
   );
 
+  testWidgets('source picker fades out in place over the empty canvas', (
+    tester,
+  ) async {
+    addTearDown(tester.pump);
+    final sources = MusicSourceController()..catalog.value = const [];
+    addTearDown(sources.dispose);
+    const canvasKey = ValueKey('source-switch-canvas');
+    var sourceSelectionStarted = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: AppBottomSheetHost(
+          child: HomeSheet(
+            icons: const _Icons(),
+            sources: sources,
+            fadeSourcePickerOnSelection: true,
+            onSourceSelection: (select) async {
+              sourceSelectionStarted = true;
+              await select();
+            },
+            child: const SizedBox.expand(key: canvasKey),
+          ),
+        ),
+      ),
+    );
+    await tester.drag(capsule, const Offset(0, -140));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Music source'));
+    await tester.tap(find.text('Music source'));
+    await tester.pumpAndSettle();
+    final page = find.byType(SettingsPage);
+    final home = find.byKey(canvasKey);
+    final mock = find.byKey(const ValueKey('music-source-mock'));
+    await tester.ensureVisible(mock);
+    await tester.tap(mock);
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 210));
+    expect(tester.getTopLeft(page), Offset.zero);
+    expect(tester.getTopLeft(home), Offset.zero);
+    final fade = find.ancestor(of: page, matching: find.byType(FadeTransition));
+    expect(
+      tester.widget<FadeTransition>(fade).opacity.value,
+      inExclusiveRange(0, 1),
+    );
+    expect(sourceSelectionStarted, isFalse);
+    await tester.pumpAndSettle();
+    expect(page, findsNothing);
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(sourceSelectionStarted, isTrue);
+  });
+
   testWidgets('settings open directly and keep the demo last in Music source', (
     tester,
   ) async {

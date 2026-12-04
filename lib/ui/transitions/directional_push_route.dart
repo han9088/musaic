@@ -31,6 +31,7 @@ class DirectionalPushRoute<T> extends PageRouteBuilder<T> {
   static final _inverse = Cubic(_curve.b, _curve.a, _curve.d, _curve.c);
   static const _dismissFraction = 0.22;
   double? _swipeFraction;
+  bool _fadeOnPop = false;
 
   late final _shift = switch (direction) {
     AxisDirection.up => const Offset(0, -1),
@@ -49,6 +50,14 @@ class DirectionalPushRoute<T> extends PageRouteBuilder<T> {
     assert(allowForwardPop && isCurrent);
     _enter.begin = _shift;
     _leave.end = -_shift;
+    navigator!.pop();
+  }
+
+  /// Reveal the preceding route in place while this page fades out.
+  void popWithFade() {
+    assert(allowForwardPop && isCurrent);
+    _fadeOnPop = true;
+    changedInternalState();
     navigator!.pop();
   }
 
@@ -164,10 +173,12 @@ class DirectionalPushRoute<T> extends PageRouteBuilder<T> {
   ) {
     final transition = AnimatedBuilder(
       animation: animation,
-      child: SlideTransition(
-        position: animation.drive(_enter.chain(_ease)),
-        child: child,
-      ),
+      child: _fadeOnPop
+          ? FadeTransition(opacity: animation.drive(_ease), child: child)
+          : SlideTransition(
+              position: animation.drive(_enter.chain(_ease)),
+              child: child,
+            ),
       builder: (_, child) =>
           IgnorePointer(ignoring: !animation.isCompleted, child: child),
     );

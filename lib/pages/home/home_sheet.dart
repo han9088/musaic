@@ -76,6 +76,8 @@ class HomeSheet extends StatefulWidget {
     this.onKeyboardShortcutsOpened,
     this.layoutSwitch,
     this.sourceSwitching,
+    this.onSourcePickerSelecting,
+    this.fadeSourcePickerOnSelection = false,
     this.onSourceSelection,
     this.prepareAudiusArtwork,
     this.language,
@@ -112,6 +114,8 @@ class HomeSheet extends StatefulWidget {
   final ValueChanged<PageRoute<void>>? onKeyboardShortcutsOpened;
   final ({Widget button, bool visible})? layoutSwitch;
   final ValueListenable<bool>? sourceSwitching;
+  final ValueChanged<bool>? onSourcePickerSelecting;
+  final bool fadeSourcePickerOnSelection;
   final Future<void> Function(Future<void> Function())? onSourceSelection;
   final Future<void> Function(List<ProviderAlbum>)? prepareAudiusArtwork;
   final AppLanguagePreference? language;
@@ -571,6 +575,7 @@ class _HomeSheetState extends State<HomeSheet> {
     if (_sourceSelectionPending || _xeroxChangePending) return;
     if (pickerRoute != null && !pickerRoute.isCurrent) return;
     _sourceSelectionPending = true;
+    widget.onSourcePickerSelecting?.call(true);
     try {
       if (pickerRoute != null) {
         if (_sheetId case final sheetId?) {
@@ -579,7 +584,11 @@ class _HomeSheetState extends State<HomeSheet> {
           await WidgetsBinding.instance.endOfFrame;
           if (!mounted || !pickerRoute.isCurrent) return;
         }
-        pickerRoute.popForward();
+        if (widget.fadeSourcePickerOnSelection) {
+          pickerRoute.popWithFade();
+        } else {
+          pickerRoute.popForward();
+        }
         await pickerRoute.completed;
         if (!mounted) return;
         if (!MediaQuery.disableAnimationsOf(context)) {
@@ -599,6 +608,7 @@ class _HomeSheetState extends State<HomeSheet> {
       }
     } finally {
       _sourceSelectionPending = false;
+      if (mounted) widget.onSourcePickerSelecting?.call(false);
     }
   }
 

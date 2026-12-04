@@ -12,6 +12,7 @@ import 'package:musaic/features/canvas/album_grid_snapshot.dart';
 import 'package:musaic/features/canvas/canvas_drift.dart';
 import 'package:musaic/features/canvas/canvas_interaction_state.dart';
 import 'package:musaic/features/canvas/curved_wall/curved_wall_controller.dart';
+import 'package:musaic/features/canvas/empty_album_background.dart';
 import 'package:musaic/features/canvas/home_album_layout_state.dart';
 import 'package:musaic/features/canvas/portrait_tilt.dart';
 import 'package:musaic/features/cover_floor_lyrics/cover_floor_lyrics_view.dart';
@@ -192,8 +193,12 @@ void main() {
     );
     await tester.pump();
     final viewport = find.byType(AlbumCanvasViewport);
+    final background = find.byType(EmptyAlbumBackground);
+    expect(background, findsNothing);
     final sheet = tester.widget<HomeSheet>(find.byType(HomeSheet));
-    final album = tester.widget<AlbumCanvasViewport>(viewport).albums.single;
+    final canvas = tester.widget<AlbumCanvasViewport>(viewport);
+    final album = canvas.albums.single;
+    canvas.transform.value = Matrix4.diagonal3Values(1.35, 1.35, 1);
     sheet.onColorOrganizeChanged!(true);
     await tester.pump(const Duration(milliseconds: 200));
     expect(tester.takeException(), isNull);
@@ -225,12 +230,104 @@ void main() {
       tester.element(find.byType(HomePage)),
     );
     expect(find.text(localizations.musicSourceEmpty), findsOneWidget);
+    expect(tester.getSize(background), const Size(400, 800));
+    expect(tester.widget<EmptyAlbumBackground>(background).cellSize, 135);
     expect(viewport, findsNothing);
     expect(sheet.colorIndex!.availableFamilies, isEmpty);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     // Let artwork reads from the outgoing Android canvas reach their timeout.
     await tester.pump(const Duration(seconds: 4));
+  });
+
+  testWidgets('empty grid pauses and exits before the new albums enter', (
+    tester,
+  ) async {
+    final preferences = SharedPreferencesAsyncPlatform.instance;
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+    addTearDown(() => SharedPreferencesAsyncPlatform.instance = preferences);
+    final sources = MusicSourceController()..catalog.value = const [];
+    addTearDown(sources.dispose);
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: AppBottomSheetHost(
+          child: HomePage(
+            albumCache: _FixedAlbumCache(asset: 'local:placeholder'),
+            sources: sources,
+          ),
+        ),
+      ),
+    );
+    final background = find.byType(EmptyAlbumBackground);
+    final viewport = find.byType(AlbumCanvasViewport);
+    EmptyAlbumBackground grid() => tester.widget(background);
+    final sheet = tester.widget<HomeSheet>(find.byType(HomeSheet));
+    expect(grid().paused, isFalse);
+
+    final ready = Completer<void>();
+    final selection = sheet.onSourceSelection!(() async {
+      await ready.future;
+      sources.catalog.value = null;
+    });
+    await tester.pump();
+    expect(grid().paused, isTrue);
+    expect(grid().exitTimeline, isNull);
+    final frozenGrid = tester.state<EmptyAlbumBackgroundState>(background);
+    final frozenRects = frozenGrid
+        .planExit()
+        .tiles
+        .values
+        .map((tile) => tile.rect)
+        .toList();
+    expect(frozenRects, isNotEmpty);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(
+      frozenGrid.planExit().tiles.values.map((tile) => tile.rect),
+      orderedEquals(frozenRects),
+    );
+    expect(viewport, findsNothing);
+
+    ready.complete();
+    for (var i = 0; i < 400 && grid().exitTimeline == null; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(grid().paused, isTrue);
+    expect(grid().exitMotions, isNotEmpty);
+    expect(grid().exitTimeline!.isAnimating, isTrue);
+    expect(viewport, findsNothing);
+
+    for (var i = 0; i < 150 && background.evaluate().isNotEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(background, findsNothing);
+    expect(viewport, findsNothing);
+
+    for (var i = 0; i < 150 && viewport.evaluate().isEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(
+      tester.widget<AlbumCanvasViewport>(viewport).interactionBlocked,
+      isTrue,
+    );
+    expect(background, findsNothing);
+    for (var i = 0; i < 150 && sheet.sourceSwitching!.value; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(sheet.sourceSwitching!.value, isFalse);
+    await selection;
+    expect(
+      tester.widget<AlbumCanvasViewport>(viewport).interactionBlocked,
+      isFalse,
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('artwork mode transition updates the Cover Floor lyrics safely', (
