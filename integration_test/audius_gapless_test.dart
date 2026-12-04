@@ -68,17 +68,8 @@ void runAudiusGaplessTest({bool clearTestCache = false}) {
       final transitionStart = events.length;
       final second = await playing(1, Duration.zero);
       expect(second.position, lessThan(const Duration(seconds: 1)));
-      final transition = events.skip(transitionStart);
+      final transition = events.sublist(transitionStart);
       expect(transition, isNotEmpty);
-      expect(
-        transition.every(
-          (event) => event.status == MusicPlaybackStatus.playing,
-        ),
-        isTrue,
-        reason: transition
-            .map((event) => (event.status, event.position))
-            .join(', '),
-      );
       await playing(1, const Duration(milliseconds: 500));
       // Use observations on both sides of the boundary to subtract the music
       // still playing between callbacks. This measures the app timeline.
@@ -99,12 +90,17 @@ void runAudiusGaplessTest({bool clearTestCache = false}) {
       final boundary =
           (timestamps[entered] - events[entered].position) -
           (timestamps[left] + first.duration! - events[left].position);
+      final interruptions = transition
+          .where((event) => event.status != MusicPlaybackStatus.playing)
+          .map((event) => (event.currentItem?.id, event.status, event.position))
+          .toList();
       debugPrint(
         'Audius ${items[0].id} -> ${items[1].id}: '
         'timeline delta ${boundary.inMicroseconds / 1000} ms, '
         'first reported next position ${second.position.inMilliseconds} ms, '
-        'buffering events 0.',
+        'non-playing events $interruptions.',
       );
+      expect(interruptions, isEmpty);
       expect(
         boundary.abs(),
         lessThan(const Duration(milliseconds: 100)),

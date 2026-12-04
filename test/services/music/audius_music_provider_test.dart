@@ -3,6 +3,8 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:audius_sdk/audius_sdk.dart';
+import 'package:flutter_cache_manager/file.dart' as cached;
+import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -49,10 +51,83 @@ http.Response _json(Object data) => http.Response(
   headers: {'content-type': 'application/json'},
 );
 
+class _CachedTrack extends Fake implements cached.File {
+  @override
+  Uri get uri => Uri.parse('file:///first.mp3');
+}
+
+class _PendingDownloadCache extends Fake implements BaseCacheManager {
+  final requestedNext = Completer<void>();
+  final download = Completer<Never>();
+
+  @override
+  Future<FileInfo?> getFileFromCache(
+    String key, {
+    bool ignoreMemCache = false,
+  }) async => key == 'one'
+      ? FileInfo(
+          _CachedTrack(),
+          FileSource.Cache,
+          DateTime(2100),
+          'https://audio.example/one.mp3',
+        )
+      : null;
+
+  @override
+  Future<Never> getSingleFile(
+    String url, {
+    String? key,
+    Map<String, String>? headers,
+  }) async {
+    expect(key, 'two');
+    requestedNext.complete();
+    return download.future;
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => debugDefaultTargetPlatformOverride = TargetPlatform.windows);
   tearDown(() => debugDefaultTargetPlatformOverride = null);
+
+  test(
+    'Darwin queues the next stream while its disk download is pending',
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      final player = FakeMusaicPlayer();
+      final cache = _PendingDownloadCache();
+      final client = MockClient((request) async {
+        final id = request.url.pathSegments[2];
+        return _json('https://audio.example/$id.mp3');
+      });
+      final provider = AudiusMusicProvider(
+        sdk: AudiusSdk(httpClient: client),
+        createPlayer: () => player,
+        audioCache: cache,
+      );
+      addTearDown(client.close);
+      addTearDown(provider.dispose);
+      try {
+        await provider.play([
+          _ref('one', MusicKind.song),
+          _ref('two', MusicKind.song),
+        ]);
+        await cache.requestedNext.future.timeout(const Duration(seconds: 2));
+        await Future<void>.delayed(Duration.zero);
+        expect(player.urls, [
+          'file:///first.mp3',
+          'https://audio.example/two.mp3',
+        ]);
+      } finally {
+        if (cache.requestedNext.isCompleted) {
+          cache.download.completeError(StateError('Disk download failed'));
+        }
+        await Future<void>.delayed(Duration.zero);
+      }
+      expect(player.currentIndex, 0);
+      expect(player.playlist, hasLength(2));
+    },
+  );
 
   test('a favorite artist canvas tile plays the artist’s tracks', () async {
     final player = FakeMusaicPlayer();

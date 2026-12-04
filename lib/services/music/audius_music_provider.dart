@@ -9,7 +9,11 @@ import 'music_provider.dart';
 import 'musaic_music_queue.dart';
 
 final class AudiusMusicProvider implements RestorableMusicQueue {
-  AudiusMusicProvider({required this._sdk, this._createPlayer});
+  AudiusMusicProvider({
+    required this._sdk,
+    this._createPlayer,
+    BaseCacheManager? audioCache,
+  }) : _cacheOverride = audioCache;
 
   static const providerId = 'audius';
   static final _audioCache = CacheManager(
@@ -27,6 +31,8 @@ final class AudiusMusicProvider implements RestorableMusicQueue {
 
   final AudiusSdk _sdk;
   final native.AudioPlayer Function()? _createPlayer;
+  final BaseCacheManager? _cacheOverride;
+  BaseCacheManager get _trackCache => _cacheOverride ?? _audioCache;
   late final _player = _createQueue();
   final _summaries = <String, ProviderAlbum>{};
   final _details = <MusicReference, Future<ProviderAlbum>>{};
@@ -459,8 +465,7 @@ final class AudiusMusicProvider implements RestorableMusicQueue {
       return MusaicMusicQueue(
         _openNativeSource,
         createPlayer: _createPlayer,
-        prepare: (item) =>
-            _openNativeSource(item, cacheWait: const Duration(seconds: 4)),
+        prepare: (item) => _openNativeSource(item, preload: true),
         cachedUri: _cachedAudioUri,
       );
     }
@@ -508,7 +513,7 @@ final class AudiusMusicProvider implements RestorableMusicQueue {
 
   Future<Uri?> _cachedAudioUri(MusicReference reference) async {
     try {
-      final hit = await _audioCache.getFileFromCache(reference.id);
+      final hit = await _trackCache.getFileFromCache(reference.id);
       return hit?.file.uri;
     } catch (_) {
       return null;
@@ -517,7 +522,7 @@ final class AudiusMusicProvider implements RestorableMusicQueue {
 
   Future<MusicQueueSource> _openNativeSource(
     MusicReference reference, {
-    Duration cacheWait = const Duration(milliseconds: 750),
+    bool preload = false,
   }) async {
     final cached = await _cachedAudioUri(reference);
     if (cached != null) return (uri: cached, close: null);
@@ -526,11 +531,17 @@ final class AudiusMusicProvider implements RestorableMusicQueue {
     final uri = await _sdk.tracks.resolveTrackStream(stream);
     _ensureOpen();
     try {
-      // After the deadline, let the native player stream while the cache fills.
-      final file = await _audioCache
-          .getSingleFile(uri.toString(), key: reference.id)
-          .timeout(cacheWait);
-      return (uri: file.uri, close: null);
+      final download = _trackCache.getSingleFile(
+        uri.toString(),
+        key: reference.id,
+      );
+      if (preload) {
+        // Let AVQueuePlayer buffer the next track while the disk cache fills.
+        download.ignore();
+      } else {
+        final file = await download.timeout(const Duration(milliseconds: 750));
+        return (uri: file.uri, close: null);
+      }
     } catch (_) {
       // A slow or unavailable disk cache must not prevent streaming.
     }
