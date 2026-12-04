@@ -71,11 +71,11 @@ dependencies:
   extrt:
     path: packages/extrt/extrt
   musaic_extension_api:
-    path: dev/extension_lab/packages/musaic_extension_api
+    path: musaic_extension/packages/musaic_extension_api
   musaic_extension_runtime_flutter_eval:
-    path: dev/extension_lab/packages/musaic_extension_runtime_flutter_eval
+    path: musaic_extension/packages/musaic_extension_runtime_flutter_eval
   musaic_extension_runtime:
-    path: dev/extension_lab/packages/musaic_extension_runtime
+    path: musaic_extension/packages/musaic_extension_runtime
   file_picker: ^13.4.1
   flutter_email_sender: ^11.2.0
   device_info_plus: ^13.3.0

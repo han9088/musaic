@@ -60,7 +60,7 @@ void main() {
       }
       if (!await settingsFile.exists()) {
         throw StateError(
-          'Start this test with dev/extension_lab/tool/test_catalog_simulator.py',
+          'Start this test with musaic_extension/tool/test_catalog_simulator.py',
         );
       }
       final settings = jsonDecode(await settingsFile.readAsString()) as Map;

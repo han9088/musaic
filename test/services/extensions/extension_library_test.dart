@@ -14,7 +14,7 @@ void main() {
   late Directory directory;
   late ExtensionFiles files;
   late ExtensionLibrary library;
-  const sample = 'dev/extension_lab/examples/audius_extension/audius.musaic';
+  const sample = 'musaic_extension/examples/audius_extension/audius.musaic';
 
   setUp(() async {
     final previous = SharedPreferencesAsyncPlatform.instance;
@@ -53,7 +53,7 @@ void main() {
         ('audius', 'Audius', '1.0.0'),
       );
       final icon = await File(
-        'dev/extension_lab/examples/audius_extension/icon.png',
+        'musaic_extension/examples/audius_extension/icon.png',
       ).readAsBytes();
       expect(entry.iconBytes, orderedEquals(icon));
       expect(library.selectedId.peek(), isNull);
@@ -79,7 +79,7 @@ void main() {
     await library.setEnabled(true);
     await library.install(
       'deezer.musaic',
-      'dev/extension_lab/examples/deezer_catalog/deezer.musaic',
+      'musaic_extension/examples/deezer_catalog/deezer.musaic',
     );
     final restored = ExtensionLibrary(files: files);
     await restored.restore();

@@ -23,7 +23,7 @@ import 'package:shared_preferences_platform_interface/shared_preferences_async_p
 class _SourceFiles extends Fake implements ExtensionFiles {
   final entries = <InstalledExtension>[];
   final audiusIcon = File(
-    'dev/extension_lab/examples/audius_extension/icon.png',
+    'musaic_extension/examples/audius_extension/icon.png',
   ).readAsBytesSync();
   @override
   Future<List<InstalledExtension>> load() async => entries;

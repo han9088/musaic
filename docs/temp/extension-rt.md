@@ -319,50 +319,49 @@ class ExtensionArtifactDescriptor {
 ```text
 musaic/
 │
-├── dev/
-│   └── extension_lab/
-│       │
-│       ├── packages/
-│       │   ├── musaic_extension_api/
-│       │   ├── musaic_extension_sdk/
-│       │   ├── musaic_extension_compiler/
-│       │   ├── musaic_extension_runtime/
-│       │   ├── musaic_extension_runtime_flutter_eval/
-│       │   └── musaic_extension_test_support/
-│       │
-│       ├── examples/
-│       │   ├── hello_extension/
-│       │   └── music_source_extension/
-│       │
-│       ├── test_host/
-│       │   ├── lib/
-│       │   ├── android/
-│       │   ├── ios/
-│       │   └── macos/
-│       │
-│       ├── integration_test/
-│       │   ├── android/
-│       │   ├── ios/
-│       │   └── macos/
-│       │
-│       ├── test/
-│       │   ├── contracts/
-│       │   ├── configuration/
-│       │   ├── compiler/
-│       │   ├── runtime/
-│       │   ├── bridge/
-│       │   ├── permissions/
-│       │   └── packaging/
-│       │
-│       ├── docs/
-│       │   ├── architecture.md
-│       │   ├── runtime-evaluation.md
-│       │   ├── dart-configuration.md
-│       │   ├── permission-model.md
-│       │   └── platform-compatibility.md
-│       │
-│       ├── pubspec.yaml
-│       └── README.md
+├── musaic_extension/
+│   │
+│   ├── packages/
+│   │   ├── musaic_extension_api/
+│   │   ├── musaic_extension_sdk/
+│   │   ├── musaic_extension_compiler/
+│   │   ├── musaic_extension_runtime/
+│   │   ├── musaic_extension_runtime_flutter_eval/
+│   │   └── musaic_extension_test_support/
+│   │
+│   ├── examples/
+│   │   ├── hello_extension/
+│   │   └── music_source_extension/
+│   │
+│   ├── test_host/
+│   │   ├── lib/
+│   │   ├── android/
+│   │   ├── ios/
+│   │   └── macos/
+│   │
+│   ├── integration_test/
+│   │   ├── android/
+│   │   ├── ios/
+│   │   └── macos/
+│   │
+│   ├── test/
+│   │   ├── contracts/
+│   │   ├── configuration/
+│   │   ├── compiler/
+│   │   ├── runtime/
+│   │   ├── bridge/
+│   │   ├── permissions/
+│   │   └── packaging/
+│   │
+│   ├── docs/
+│   │   ├── architecture.md
+│   │   ├── runtime-evaluation.md
+│   │   ├── dart-configuration.md
+│   │   ├── permission-model.md
+│   │   └── platform-compatibility.md
+│   │
+│   ├── pubspec.yaml
+│   └── README.md
 │
 ├── lib/
 │   └── ... 现有 MUSAIC 主应用代码保持不变
@@ -375,7 +374,7 @@ musaic/
 
 具体目录可以根据现有仓库情况调整，但第一阶段必须保持独立。
 
-`dev/extension_lab/` 是技术验证区域，不代表最终正式目录结构。
+`musaic_extension/` 是技术验证区域，不代表最终正式目录结构。
 
 ## 3.2 第一阶段禁止事项
 
@@ -394,7 +393,7 @@ musaic/
 - 不把 PoC 代码直接放进 `lib/`。
 - 不提前重构现有 Feature-first 架构。
 
-只在 `dev/extension_lab/` 内开发和验证。
+只在 `musaic_extension/` 内开发和验证。
 
 可以使用独立 Flutter Test Host，但它不能依赖 MUSAIC 现有业务模块。
 
@@ -422,8 +421,7 @@ musaic/
 │   └── features/
 │       └── extensions/
 │
-└── dev/
-    └── extension_lab/
+└── musaic_extension/
 ```
 
 这是未来目标结构，不要求第一阶段实现。
@@ -1068,7 +1066,7 @@ macOS 如果通过 Mac App Store 分发，也需要单独研究其规则。
 
 # 十四、第一阶段 PoC 的具体实施计划
 
-第一阶段只在 MUSAIC 仓库的 `dev/extension_lab/` 内建设独立验证工程。
+第一阶段只在 MUSAIC 仓库的 `musaic_extension/` 内建设独立验证工程。
 
 不集成 MUSAIC 主应用。
 
@@ -1353,7 +1351,7 @@ abstract interface class ExtensionHost {
 ### 项目位置和隔离
 
 - [ ] PoC 位于 MUSAIC 仓库内。
-- [ ] PoC 位于 `dev/extension_lab/` 独立目录。
+- [ ] PoC 位于 `musaic_extension/` 独立目录。
 - [ ] 不修改 MUSAIC 主应用业务代码。
 - [ ] 不在主应用引入 flutter_eval。
 - [ ] 不迁移 Audius。
@@ -1382,7 +1380,7 @@ abstract interface class ExtensionHost {
 1. 先研究 flutter_eval 和 dart_eval。
 2. 评估当前版本能力和平台限制。
 3. 先设计 Extension Runtime 抽象。
-4. 在 MUSAIC 仓库内创建 `dev/extension_lab/`。
+4. 在 MUSAIC 仓库内创建 `musaic_extension/`。
 5. 实现 Dart 配置 DSL 和静态提取。
 6. 实现 Hello Extension。
 7. 实现最小 Host API。

@@ -2,6 +2,17 @@
 
 Extension Runtime (`extrt`) lets a Dart or Flutter host install signed Dart plugins and run them in separate isolates. Each plugin gets a host-bound identity, network grants and optional storage and account access. The host chooses its trust key, installation directory and user interface.
 
+## 使用手册
+
+要像 Musaic 一样为另一个产品做一套插件系统，从第一篇开始。它从第三方作者要实现的接口写起，一直讲到产品自己的打包工具和宿主调用。
+
+- [基于 extrt 开发自己的插件系统 · 自定义 SDK、运行时、包格式与 CLI](docs/custom-runtime.md)
+- [最小 demo · 编写插件、签包、安装、授权和调用](docs/quickstart.md)
+- [插件作者 API · 配置、导出方法、上下文和本地存储](docs/plugin-api.md)
+- [宿主 API · 文件安装、实例生命周期和隔离存储](docs/host-api.md)
+- [网络与账号 API · 逐条授权、下载与三种登录方式](docs/network-and-accounts.md)
+- [构建与定制 API · CLI、签名格式、业务 SDK 和宿主操作](docs/compiler-api.md)
+
 | Package | Used by |
 | --- | --- |
 | `extrt_sdk` | Plugin authors. Declares the lifecycle, configuration, permissions and guest context. |

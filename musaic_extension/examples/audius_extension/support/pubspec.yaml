@@ -1,0 +1,9 @@
+name: audius_extension_support
+publish_to: none
+environment:
+  sdk: ^3.14.0
+dependencies:
+  audius_sdk:
+    path: ../../../../packages/audius_sdk
+  musaic_extension_sdk:
+    path: ../../../packages/musaic_extension_sdk

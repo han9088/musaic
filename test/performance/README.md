@@ -51,4 +51,4 @@ Audius 各样本分别记录切源转场、双指缩到 0.4 倍、最小缩放�
 
 - Android 同进程渲染器对照入口为 `test/performance/canvas/renderer_comparison.dart`。用 `flutter run --profile -d <device-id> -t test/performance/canvas/renderer_comparison.dart` 启动，按日志中的坐标输入点击、长按和拖动。它比较 widget 网格与精灵图渲染器，包含像素差异、惯性和漂移，需单独运行。
 - 原画布专用命令仍可使用 `test/features/canvas/performance/` 下的入口，并继续写入 `build/canvas-performance.json`。
-- 扩展实验室的验签和加载耗时使用独立 Dart 工具及依赖，见 [扩展实验室](../../dev/extension_lab/README.md) 和 [加载基准](../../dev/extension_lab/tool/benchmark_load.dart)。
+- 扩展实验室的验签和加载耗时使用独立 Dart 工具及依赖，见 [扩展实验室](../../musaic_extension/README.md) 和 [加载基准](../../musaic_extension/tool/benchmark_load.dart)。

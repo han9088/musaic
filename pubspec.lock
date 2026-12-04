@@ -1167,21 +1167,21 @@ packages:
   musaic_extension_api:
     dependency: "direct main"
     description:
-      path: "dev/extension_lab/packages/musaic_extension_api"
+      path: "musaic_extension/packages/musaic_extension_api"
       relative: true
     source: path
     version: "0.1.0"
   musaic_extension_runtime:
     dependency: "direct main"
     description:
-      path: "dev/extension_lab/packages/musaic_extension_runtime"
+      path: "musaic_extension/packages/musaic_extension_runtime"
       relative: true
     source: path
     version: "0.1.0"
   musaic_extension_runtime_flutter_eval:
     dependency: "direct main"
     description:
-      path: "dev/extension_lab/packages/musaic_extension_runtime_flutter_eval"
+      path: "musaic_extension/packages/musaic_extension_runtime_flutter_eval"
       relative: true
     source: path
     version: "0.1.0"
