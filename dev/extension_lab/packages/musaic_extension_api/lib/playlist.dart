@@ -24,7 +24,8 @@ class PlaylistItem {
   };
 
   static ResourceId readRef(String sourceId, Object? value) {
-    if (value is! Map) throw const FormatException('Invalid playlist item reference');
+    if (value is! Map)
+      throw const FormatException('Invalid playlist item reference');
     final kind = switch (value['kind']) {
       'track' => MusicResourceKind.track,
       'album' => MusicResourceKind.album,

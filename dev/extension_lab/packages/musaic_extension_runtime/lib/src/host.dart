@@ -54,12 +54,12 @@ class ExtensionHost {
         operation == 'storageKeys') {
       return _storageCall(operation, payload);
     }
-    if (operation == 'canvasPublish') return _publishCover(payload);
+    if (operation == 'canvasPublish') return _publishPlaylistItem(payload);
     if (payload.length > 16384) throw StateError('Host payload too large');
     switch (operation) {
       case 'canvasRemove':
         final remove = removeCanvas;
-        if (remove == null) throw UnsupportedError('Canvas unavailable');
+        if (remove == null) throw UnsupportedError('Source playlist unavailable');
         await remove(
           PlaylistItem.readRef(artifact.config.id, jsonDecode(payload)),
         );
@@ -90,16 +90,16 @@ class ExtensionHost {
     }
   }
 
-  Future<String> _publishCover(String payload) async {
+  Future<String> _publishPlaylistItem(String payload) async {
     final publish = publishCanvas;
-    if (publish == null) throw UnsupportedError('Canvas unavailable');
+    if (publish == null) throw UnsupportedError('Source playlist unavailable');
     const maxEncoded = ((PlaylistItem.maxArtworkBytes + 2) ~/ 3) * 4;
     if (payload.length > maxEncoded + 16384)
       throw StateError('Cover too large');
     final data = jsonDecode(payload) as Map;
     final encoded = data.remove('artworkBase64') as String?;
     if (jsonEncode(data).length > 16384)
-      throw StateError('Canvas metadata too large');
+      throw StateError('Playlist item metadata too large');
     final item = PlaylistItem.fromWire(artifact.config.id, data);
     final url = data['artworkUrl'] as String?;
     if (url != null && encoded != null)

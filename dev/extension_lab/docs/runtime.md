@@ -15,6 +15,8 @@
 
 基础操作为 platform、log、network。可选账号操作 accountStatus 和 accountRequest 由宿主绑定的扩展会话处理。所有操作均使用宿主创建会话时绑定的扩展身份。[曲库和账号契约](catalog-and-accounts.md)
 
+`context.storage` 和 `context.accountStorage` 把键值读写交给宿主绑定的音乐源或账号空间。`context.playlist` 操作该音乐源发布的条目，主应用负责保存并提供给画布和 Cover Flow。播放列表入口沿用原有的 `canvasPublish`、`canvasRemove` 桥操作，已编译的扩展包可以继续更新原有条目。[存储与播放列表开发指南](extension-development.md#音乐源播放列表)
+
 新音乐源沿用既有协议时可直接换包；增加原生能力或更改 Bridge ABI 须升级并重新发布宿主。
 
 音乐宿主可以使用 `instance.searchMusicPage(request)` 与 `instance.resolveTrack(id)`。仅声明基础搜索的旧扩展仍能返回第一页。支持分页的扩展接收原样传回的游标。宿主解析结果时校验版本、资源来源与类型，播放地址还需通过已授权的网络规则。媒体下载独立于 guest 调用队列。

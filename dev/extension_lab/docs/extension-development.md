@@ -127,7 +127,7 @@ await context.accountStorage.remove('playlists');
 
 ## 音乐源播放列表
 
-音乐源播放列表是插件主动发布给 Musaic 展示的条目集合。比如，插件可以发布一首单曲、一张专辑和一个含 30 首歌的歌单，两种视图都会看到这三项。歌单的曲目和顺序由插件管理。用户在主应用选中该音乐源时，竖屏画布和横屏 Cover Flow 读取同一份列表。切换到另一个音乐源时，两种视图都会切换内容，正在播放的队列可以继续播放。
+音乐源播放列表是插件主动发布给 Musaic 展示的条目集合。比如，插件可以发布一首单曲、一张专辑和一个含 30 首歌的歌单，两种视图都会看到这三项。歌单的曲目和顺序由插件管理。用户在主应用选中该音乐源时，竖屏画布和横屏 Cover Flow 读取同一份列表。切换到另一个音乐源时，两种视图都会切换内容。发布、更新和撤下条目只修改该源的列表。主播放器使用自己的播放队列。
 
 | 条目内容 | 填写方式 |
 | --- | --- |
@@ -164,4 +164,6 @@ Future<void> withdrawMix(ExtensionContext context) async {
 
 插件使用远程封面时，当前会话需要相应的 HTTPS GET 授权，重定向的每一跳也需要授权。本地图片传 Base64 编码后的内容，图片字节上限为 2 MiB。发布到列表中的内容按音乐源共享，切换该源的登录账号后仍可见。私人资料及私人列表可放在 `context.accountStorage` 中，由插件决定哪些条目适合展示。
 
-内置 provider 从 `music_provider.dart` 获得 `provider.playlist.publish(...)` 和 `provider.playlist.remove(ref)`，资源的 `sourceId` 使用 `provider.id`。内置和外部来源即使同名、同 ID 也各自保存。在主应用中验证展示和切换，在 CLI 的 `call` 中可验证插件的本地读写。已有扩展使用的 `context.canvas` 和 `CanvasItem` 仍然可用。维护源码时可改用 `context.playlist` 和 `PlaylistItem`，沿用原有资源 ID 即可更新已发布项。[播放列表 API](../packages/musaic_extension_api/lib/playlist.dart)
+内置 provider 从 `music_provider.dart` 获得 `provider.playlist.publish(...)` 和 `provider.playlist.remove(ref)`，资源的 `sourceId` 使用 `provider.id`。内置和外部来源即使同名、同 ID 也各自保存。在主应用中验证展示和切换，在 CLI 的 `call` 中可验证插件的本地读写。
+
+已有扩展使用的 `context.canvas` 和 `CanvasItem` 仍然可用。维护源码时可改用 `context.playlist` 和 `PlaylistItem`，沿用原有资源 ID 即可更新已发布项。[播放列表 API](../packages/musaic_extension_api/lib/playlist.dart)

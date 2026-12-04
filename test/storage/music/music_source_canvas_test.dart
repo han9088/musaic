@@ -25,7 +25,10 @@ void main() {
     final image = Uint8List.fromList([1, 2, 3]);
     await Future.wait([
       source.publishWithArtwork(const PlaylistItem(album, 'Album'), image),
-      source.publishWithArtwork(const PlaylistItem(playlist, 'Playlist'), image),
+      source.publishWithArtwork(
+        const PlaylistItem(playlist, 'Playlist'),
+        image,
+      ),
       first.forSource(builtin).publish(const PlaylistItem(album, 'Built-in')),
       open(scope).write('items', ['private records']),
     ]);
