@@ -1,0 +1,16 @@
+name: extrt_compiler
+version: 0.1.0
+publish_to: none
+environment:
+  sdk: ^3.12.0
+dependencies:
+  extrt:
+    path: ../extrt
+  extrt_sdk:
+    path: ../extrt_sdk
+  extrt_dart_eval:
+    path: ../extrt_dart_eval
+  analyzer: '>=13.3.0 <15.0.0'
+  cryptography: ^2.7.0
+dev_dependencies:
+  test: ^1.30.0

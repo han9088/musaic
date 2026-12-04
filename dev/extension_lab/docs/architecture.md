@@ -1,14 +1,16 @@
 # 独立工程架构
 
+通用的编译器、签名包读写、安装、宿主权限和解释器位于 [Extension Runtime](../../../packages/extrt/README.md)。下表列出 Musaic 为音乐源提供的入口。
+
 ## 依赖方向
 
 | 模块 | 职责与可见类型 |
 | --- | --- |
 | `musaic_extension_api` | Dart 配置、能力声明、带来源的音乐实体与版本化搜索结果 |
 | `musaic_extension_sdk` | 作者使用的公开入口、扩展生命周期、平台信息、日志和网络调用 |
-| `musaic_extension_runtime` | 签名包读取、实例与执行器契约、Host 会话和 REST 权限 |
-| `musaic_extension_compiler` | 用 Analyzer 校验作者源码，静态读取配置，组装受限 SDK 和编译入口 |
-| `musaic_extension_runtime_flutter_eval` | 双端桥声明、XVC 编译后端、解释器和每实例 isolate；仅此包导入 dart_eval |
+| `musaic_extension_runtime` | 定义 .musaic 签名格式、音乐宿主操作和媒体下载规则，复用 extrt 的验签、会话、网络权限和存储 |
+| `musaic_extension_compiler` | 为通用编译器提供音乐能力校验、类型化分发以及受控 SDK 导入 |
+| `musaic_extension_runtime_flutter_eval` | 把 Musaic 的既有桥地址传给 extrt_dart_eval 的 XVC 编译器与解释器 |
 | `bin/extension.dart` | 编译端组装入口，提供 analyze、build、inspect 和本地 keygen |
 | `test_host` | 含公钥的独立 Flutter 应用，读取容器文件、执行验收、显示并写回结果 |
 
@@ -20,7 +22,7 @@
 2. 构建器序列化配置、产物描述、编译器版本，分别计算元数据和字节码摘要，再签名。
 3. 读取器校验文件结构、大小、信任根签名和两份摘要，再返回只读配置与产物。在这一步可审阅权限。
 4. 宿主创建独立的授权会话，Runtime 核对产物版本，创建解释器实例并调用 initialize。
-5. 只有显式获得批准的规则可以到达网络传输层。更新创建新的会话；旧文件可另行保留并重新加载。持久化安装、回滚和市场属于后续阶段。
+5. 只有显式获得批准的规则可以到达网络传输层。主应用在应用支持目录内保存已验签的包，同 ID 更新经过暂存后替换。重新加载的会话重新授权。
 
 ## 扩展包版本 1
 

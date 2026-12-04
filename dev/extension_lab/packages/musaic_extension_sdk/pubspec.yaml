@@ -4,5 +4,7 @@ publish_to: none
 environment:
   sdk: ^3.12.0
 dependencies:
+  extrt_sdk:
+    path: ../../../../packages/extrt/extrt_sdk
   musaic_extension_api:
     path: ../musaic_extension_api

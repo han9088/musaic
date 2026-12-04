@@ -68,6 +68,8 @@ dependencies:
   in_app_review: ^2.0.12
   share_plus: ^13.3.1
   cryptography: ^2.7.0
+  extrt:
+    path: packages/extrt/extrt
   musaic_extension_api:
     path: dev/extension_lab/packages/musaic_extension_api
   musaic_extension_runtime_flutter_eval:

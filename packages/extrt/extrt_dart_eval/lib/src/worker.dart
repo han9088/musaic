@@ -7,6 +7,7 @@ import 'abi.dart';
 
 void runWorker(List<Object> init) {
   final parent = init[0] as SendPort;
+  final bridgeUri = init[2] as String;
   final bytes = init[1] as Uint8List;
   final runtime = Runtime(bytes.buffer);
   final channel = ReceivePort();

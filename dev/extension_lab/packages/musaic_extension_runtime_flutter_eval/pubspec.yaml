@@ -4,6 +4,7 @@ publish_to: none
 environment:
   sdk: ^3.12.0
 dependencies:
-  musaic_extension_runtime:
-    path: ../musaic_extension_runtime
-  dart_eval: '1.0.1'
+  extrt_dart_eval:
+    path: ../../../../packages/extrt/extrt_dart_eval
+  musaic_extension_api:
+    path: ../musaic_extension_api

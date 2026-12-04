@@ -1,0 +1,10 @@
+name: extrt
+version: 0.1.0
+publish_to: none
+environment:
+  sdk: ^3.12.0
+dependencies:
+  extrt_sdk:
+    path: ../extrt_sdk
+  crypto: ^3.0.7
+  cryptography: ^2.7.0

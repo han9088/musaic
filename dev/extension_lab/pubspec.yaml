@@ -3,6 +3,8 @@ publish_to: none
 environment:
   sdk: ^3.12.0
 dependencies:
+  extrt_compiler:
+    path: ../../packages/extrt/extrt_compiler
   audius_sdk:
     path: ../../packages/audius_sdk
   audius_extension_support:

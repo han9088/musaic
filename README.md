@@ -54,6 +54,8 @@ Connect a phone and run `./scripts/perf.py` to benchmark canvas gestures, Cover 
 
 ## Third-party music sources
 
+Musaic builds its music source plugins on [Extension Runtime](packages/extrt/README.md), which can also host plugins in other Dart and Flutter apps.
+
 On Android, iOS, and macOS, open Settings → Laboratory and turn on Music source extensions. Install a signed `.musaic` file and tap its name to grant network access, connect an account, and browse its catalog. The [catalog and account guide](dev/extension_lab/docs/catalog-and-accounts.md) covers installation, authoring, the public Deezer example, and a self-hosted private music library.
 
 Each source controls its local data and can publish tracks, albums, and playlists to its source playlist. The portrait canvas and landscape Cover Flow both display the selected source’s playlist. [Extension development guide](dev/extension_lab/docs/extension-development.md) · [Source playlist API and example](dev/extension_lab/docs/extension-development.md#音乐源播放列表)

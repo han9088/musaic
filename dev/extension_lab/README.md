@@ -2,6 +2,8 @@
 
 在已构建的 Flutter 宿主上，从本地文件加载、执行和更新第三方 Dart 音乐源。实验目录拥有自己的依赖、签名信任根和三个平台的宿主。本次验证使用 Dart 3.14.0、Flutter 3.50.1 和 dart_eval 1.0.1。
 
+插件编译、签名、本地安装、隔离执行和网络授权共用 [Extension Runtime（extrt）](../../packages/extrt/README.md)。音乐源 SDK 和应用接入由本目录维护。
+
 ## 开发自己的音乐源
 
 从一个可离线查询曲目的扩展开始，编译和签名 `.musaic`，再用支持自有构建公钥的 Musaic 验证安装。插件可以自行设计本地数据结构，并决定哪些单曲、专辑或歌单进入音乐源播放列表。[音乐源扩展开发指南](docs/extension-development.md) · [从本地记录发布条目](docs/extension-development.md#从本地记录发布条目)
