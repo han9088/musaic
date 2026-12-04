@@ -1,0 +1,17 @@
+Source: musaic
+Section: sound
+Priority: optional
+Maintainer: Deskbtm <deskbtm@gmail.com>
+Homepage: https://musaic.deskbtm.com
+
+Package: musaic
+Architecture: amd64 arm64
+Depends: ${shlibs:Depends},
+ libgstreamer1.0-0,
+ libopenal1,
+ gstreamer1.0-plugins-base,
+ gstreamer1.0-plugins-good,
+ gstreamer1.0-pulseaudio,
+ gstreamer1.0-libav
+Description: Music player with an interactive album artwork mosaic
+ Browse albums and play music in an interactive desktop artwork display.

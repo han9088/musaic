@@ -172,19 +172,31 @@ Right-click the Musaic notification-area icon and choose **Set as Wallpaper**. T
 
 ## Linux
 
-Use the Flutter version pinned in `mise.toml` and keep the existing
-`apple_music_kit` checkout beside `musaic`. Install the Linux system dependencies
-listed in [Linux desktop support](docs/linux-desktop.md), then run:
+### Install the Debian package
+
+Open the downloaded `.deb` in the software installer on a compatible Debian or Ubuntu desktop. To install the Ubuntu 24.04 amd64 build from a terminal, run the following command in the download directory.
 
 ```sh
-mise install
-mise exec -- flutter pub get
-mise exec -- flutter run -d linux
+sudo apt install ./musaic_1.0.0+1_amd64.deb
 ```
 
-For a release bundle, run `mise exec -- flutter build linux --release` and
-distribute the complete `build/linux/<architecture>/release/bundle/` directory.
-The executable needs the accompanying `lib/` and `data/` directories.
+APT installs the GStreamer runtime and playback plugins, OpenAL Soft, and the GStreamer libav AAC decoder alongside Musaic. Launch **Musaic** from the applications menu or run `musaic`.
+
+### Build from source
+
+Use the Flutter version pinned in `mise.toml` and the application configuration described above. The following commands install the build tools and produce a release package on Ubuntu 24.04.
+
+```sh
+sudo apt install clang cmake ninja-build pkg-config libgtk-3-dev libstdc++-13-dev \
+  liblzma-dev libxi-dev libsecret-1-dev libwebkit2gtk-4.1-dev \
+  libgstreamer-plugins-base1.0-dev libopenal-dev dpkg-dev
+mise install
+mise exec -- flutter pub get
+mise exec -- dart run build_runner build
+mise exec -- scripts/build_linux_deb.sh
+```
+
+The script builds the complete release bundle and writes `build/linux/deb/musaic_<version>_<architecture>.deb`. Build on the target distribution and CPU architecture (amd64 or arm64) so the generated system library dependencies match the release target. For development, use `mise exec -- flutter run -d linux`.
 
 Linux uses the localized tray menu for **Set as Wallpaper**, **Restore Window**,
 and **Quit Musaic**. Wallpaper mode is enabled only on supported X11 window

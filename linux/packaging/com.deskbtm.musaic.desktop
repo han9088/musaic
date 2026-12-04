@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Musaic
+Comment=Browse albums and play music
+Exec=musaic
+Icon=com.deskbtm.musaic
+Terminal=false
+Categories=AudioVideo;Audio;Music;Player;
+StartupWMClass=com.deskbtm.musaic
