@@ -1754,7 +1754,7 @@ void main() {
     }
   });
 
-  testWidgets('Xerox waits for an expanded sheet to reach the first detent', (
+  testWidgets('Xerox flips its wordmark and fades in the paper colors', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(320, 640));
@@ -1818,6 +1818,18 @@ void main() {
 
     final toggle = find.byKey(const ValueKey('xerox-toggle'));
     expect(toggle, findsOneWidget);
+    final wordmark = find.descendant(of: toggle, matching: find.byType(Image));
+    expect(tester.widget<Image>(wordmark).semanticLabel, 'Xerox');
+    expect(tester.widget<Image>(wordmark).color, Colors.white);
+    expect(tester.getSize(wordmark).height, 22);
+    expect(tester.getCenter(wordmark).dy, tester.getCenter(toggle).dy);
+    final toggleTheme = Theme.of(tester.element(toggle));
+    expect(toggleTheme.splashFactory, NoSplash.splashFactory);
+    expect(toggleTheme.highlightColor, Colors.transparent);
+    expect(
+      tester.getSize(toggle).height,
+      tester.getSize(find.widgetWithText(ListTile, 'Musaic Pro')).height - 4,
+    );
     final appearance = find.text('Appearance & display');
     final appIcon = find.widgetWithText(ListTile, 'App icon');
     expect(
@@ -1871,6 +1883,9 @@ void main() {
 
     expect(tester.widget<ListTile>(toggle).selected, isFalse);
     final picker = find.byType(XeroxPalettePicker);
+    final pickerFade = find
+        .ancestor(of: picker, matching: find.byType(FadeTransition))
+        .first;
     expect(picker, findsNothing);
     final sheetId = sheet.topSheetId;
 
@@ -1878,15 +1893,49 @@ void main() {
       await tester.ensureVisible(toggle);
       await tester.pumpAndSettle();
       final previousCount = modeChanges.length;
+      final wordmarkLeft = tester.getTopLeft(wordmark).dx;
+      final wordmarkRight = tester.getTopRight(wordmark).dx;
+      final rowSize = tester.getSize(toggle);
+      final previousColor = enabled ? Colors.white : AppColors.settingsAccent;
+      final nextColor = enabled ? AppColors.settingsAccent : Colors.white;
       await tester.tap(toggle);
       await tester.pump();
+      expect(tester.widget<Image>(wordmark).color, previousColor);
+      expect(tester.widget<ListTile>(toggle).selected, enabled);
+      expect(dotIn(toggle), findsNothing);
+      expect(xeroxEnabled.value, !enabled);
       await tester.pump(const Duration(milliseconds: 120));
       expect(
         sheetPosition.value,
         inExclusiveRange(originalTop, firstDetentTop),
       );
       expect(modeChanges, hasLength(previousCount));
+      expect(tester.getTopLeft(wordmark).dx, closeTo(wordmarkLeft, 0.01));
+      expect(tester.getTopRight(wordmark).dx, lessThan(wordmarkRight));
+      expect(tester.getSize(toggle), rowSize);
+      expect(tester.widget<Image>(wordmark).color, previousColor);
+      await tester.pump(const Duration(milliseconds: 160));
+      expect(tester.getTopRight(wordmark).dx, lessThan(wordmarkRight));
+      expect(tester.widget<Image>(wordmark).color, nextColor);
+      if (enabled) {
+        for (var frame = 0; frame < 40 && !xeroxEnabled.value; frame++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        await tester.pump();
+        expect(tester.widget<FadeTransition>(pickerFade).opacity.value, 0);
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(
+          tester.widget<FadeTransition>(pickerFade).opacity.value,
+          inExclusiveRange(0, 1),
+        );
+      }
       await tester.pumpAndSettle();
+      if (enabled) {
+        expect(tester.widget<FadeTransition>(pickerFade).opacity.value, 1);
+      } else {
+        expect(picker, findsNothing);
+      }
+      expect(tester.getTopRight(wordmark).dx, closeTo(wordmarkRight, 0.01));
       expect(modeChanges, hasLength(previousCount + 1));
       expect(modeChanges.last, (
         enabled: enabled,
@@ -1910,7 +1959,8 @@ void main() {
     }
 
     expect(tester.widget<ListTile>(toggle).selected, isTrue);
-    expectDotAligned(tester, toggle, find.text('Xerox'));
+    expect(tester.widget<Image>(wordmark).color, AppColors.settingsAccent);
+    expect(dotIn(toggle), findsNothing);
     final raisedSwatch = find.descendant(
       of: picker,
       matching: find.byKey(const ValueKey('palette-raised-swatch')),

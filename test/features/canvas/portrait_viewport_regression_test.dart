@@ -11,8 +11,10 @@ import 'package:musaic/features/canvas/album_canvas_viewport.dart';
 import 'package:musaic/features/canvas/album_grid_snapshot.dart';
 import 'package:musaic/features/canvas/canvas_drift.dart';
 import 'package:musaic/features/canvas/canvas_interaction_state.dart';
+import 'package:musaic/features/canvas/curved_wall/curved_wall_controller.dart';
 import 'package:musaic/features/canvas/home_album_layout_state.dart';
 import 'package:musaic/features/canvas/portrait_tilt.dart';
+import 'package:musaic/features/cover_floor_lyrics/cover_floor_lyrics_view.dart';
 import 'package:musaic/features/coverflow/album_coverflow.dart';
 import 'package:musaic/features/music/catalog/album_track_list.dart';
 import 'package:musaic/features/music/playback/album_play_button.dart';
@@ -229,6 +231,66 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     // Let artwork reads from the outgoing Android canvas reach their timeout.
     await tester.pump(const Duration(seconds: 4));
+  });
+
+  testWidgets('artwork mode transition updates the Cover Floor lyrics safely', (
+    tester,
+  ) async {
+    final transform = TransformationController();
+    final interaction = CanvasInteractionState(CanvasDrift());
+    final playback = AlbumPlayback();
+    final wall = CurvedWallController(transform);
+    final layout = HomeAlbumLayoutState();
+    final interactionBlocked = ValueNotifier(false);
+    addTearDown(transform.dispose);
+    addTearDown(playback.dispose);
+    addTearDown(wall.dispose);
+    addTearDown(interactionBlocked.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Stack(
+          fit: StackFit.expand,
+          children: [
+            ValueListenableBuilder<bool>(
+              valueListenable: interactionBlocked,
+              builder: (_, blocked, _) => AlbumCanvasViewport(
+                albums: const [
+                  {'asset': 'local:placeholder', 'title': 'Album'},
+                ],
+                layout: layout,
+                transform: transform,
+                interaction: interaction,
+                playback: playback,
+                curvedWall: wall,
+                xerox: true,
+                interactionBlocked: blocked,
+                perspectiveEnabled: false,
+                sensorEnabled: false,
+                onViewportSizeChanged: (_) {},
+                onTileSelected: (_, _) {},
+                animateSourceTile: (_, _, child) => child,
+              ),
+            ),
+            CoverFloorLyricsView(wall: wall, playback: playback),
+          ],
+        ),
+      ),
+    );
+    expect(wall.visible.value, isTrue);
+
+    interactionBlocked.value = true;
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(wall.visible.value, isFalse);
+    expect(wall.canPull, isFalse);
+
+    interactionBlocked.value = false;
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(wall.visible.value, isTrue);
+    expect(wall.canPull, isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('the entire visible tilted canvas accepts pans at minimum zoom', (

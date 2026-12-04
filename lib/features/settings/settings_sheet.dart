@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,7 +11,6 @@ import '../../storage/settings/app_language_preference.dart';
 import '../../ui/bottom_sheet/bottom_sheet.dart';
 import '../../ui/theme/app_colors.dart';
 import '../../ui/theme/app_theme.dart';
-import '../../ui/widgets/app_selection_dot.dart';
 import '../../ui/widgets/settings_section_heading.dart';
 import 'fullscreen_control.dart';
 import 'settings_language_picker.dart';
@@ -63,7 +63,7 @@ class SettingsSheet extends StatelessWidget {
   final Widget Function(Widget)? detailSheetHost;
   final bool keyboardShortcutsVisible;
   final ValueListenable<bool>? xeroxEnabled;
-  final ValueChanged<bool>? onXeroxChanged;
+  final FutureOr<void> Function(bool enabled)? onXeroxChanged;
   final Widget? xeroxPalettePicker;
   final AppLanguagePreference? language;
   final ({Widget icon, Widget page})? musicAccount;
@@ -96,24 +96,27 @@ class SettingsSheet extends StatelessWidget {
       builder: (context, enabled, picker) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ListTile(
-            key: const ValueKey('xerox-toggle'),
-            dense: desktop ? true : null,
-            visualDensity: desktop ? VisualDensity.compact : null,
+          _XeroxToggle(
+            enabled: enabled,
+            onChanged: onChanged,
+            label: l10n.xeroxMode,
+            desktop: desktop,
             contentPadding: sidebarInset == null
                 ? null
                 : EdgeInsetsDirectional.only(
                     start: sidebarInset,
                     end: settingsContentInset,
                   ),
-            title: AppSelectionTitle(
-              selected: enabled,
-              child: Text(l10n.xeroxMode),
-            ),
-            selected: enabled,
-            onTap: () => onChanged(!enabled),
           ),
-          if (enabled && picker != null) picker,
+          if (picker != null)
+            AnimatedOpacity(
+              opacity: enabled ? 1 : 0,
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 240),
+              curve: Curves.easeOut,
+              child: enabled ? picker : null,
+            ),
         ],
       ),
       child: xeroxPalettePicker,
@@ -307,6 +310,101 @@ class SettingsSheet extends StatelessWidget {
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+class _XeroxToggle extends StatefulWidget {
+  const _XeroxToggle({
+    required this.enabled,
+    required this.onChanged,
+    required this.label,
+    required this.desktop,
+    required this.contentPadding,
+  });
+
+  final bool enabled;
+  final FutureOr<void> Function(bool enabled) onChanged;
+  final String label;
+  final bool desktop;
+  final EdgeInsetsGeometry? contentPadding;
+
+  @override
+  State<_XeroxToggle> createState() => _XeroxToggleState();
+}
+
+class _XeroxToggleState extends State<_XeroxToggle> {
+  static const _wordmarkHeight = 22.0;
+  static const _wordmarkWidth = _wordmarkHeight * 256 / 92;
+
+  bool? _pendingSelection;
+
+  Future<void> _toggle() async {
+    if (_pendingSelection != null) return;
+    final enabled = !widget.enabled;
+    setState(() => _pendingSelection = enabled);
+    try {
+      await widget.onChanged(enabled);
+    } finally {
+      if (mounted) setState(() => _pendingSelection = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final selected = _pendingSelection ?? widget.enabled;
+    final theme = Theme.of(context);
+    final density = widget.desktop
+        ? VisualDensity.compact
+        : ListTileTheme.of(context).visualDensity ?? theme.visualDensity;
+    final face = selected ? 1.0 : 0.0;
+    return Theme(
+      data: theme.copyWith(
+        splashFactory: NoSplash.splashFactory,
+        highlightColor: Colors.transparent,
+      ),
+      child: ListTile(
+        key: const ValueKey('xerox-toggle'),
+        dense: widget.desktop ? true : null,
+        visualDensity: density.copyWith(
+          vertical: (density.vertical - 1)
+              .clamp(VisualDensity.minimumDensity, density.vertical)
+              .toDouble(),
+        ),
+        contentPadding: widget.contentPadding,
+        title: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(begin: face, end: face),
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 440),
+            curve: Curves.easeInOutCubic,
+            builder: (context, turn, _) {
+              final facingActive = turn >= 0.5;
+              // Swap faces edge-on so the wordmark stays readable on either side.
+              final angle = math.pi * (facingActive ? turn - 1 : turn);
+              return Transform(
+                alignment: AlignmentDirectional.centerStart,
+                transform: Matrix4.identity()
+                  ..setEntry(3, 2, 0.0015)
+                  ..rotateY(angle),
+                transformHitTests: false,
+                child: Image.asset(
+                  'assets/branding/xerox_wordmark.png',
+                  width: _wordmarkWidth,
+                  height: _wordmarkHeight,
+                  fit: BoxFit.contain,
+                  color: facingActive ? AppColors.settingsAccent : Colors.white,
+                  semanticLabel: widget.label,
+                ),
+              );
+            },
+          ),
+        ),
+        selected: selected,
+        onTap: _toggle,
       ),
     );
   }

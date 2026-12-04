@@ -303,7 +303,7 @@ void main() {
       matching: find.byType(Icon),
     );
     final iconLeft = tester.getTopLeft(sidebarIcon).dx;
-    final xeroxLabel = find.descendant(of: xerox, matching: find.text('Xerox'));
+    final xeroxLabel = find.descendant(of: xerox, matching: find.byType(Image));
     expect(tester.getTopLeft(appearance).dx, iconLeft);
     expect(tester.getTopLeft(system).dx, iconLeft);
     expect(tester.getTopLeft(aboutAndHelp).dx, iconLeft);

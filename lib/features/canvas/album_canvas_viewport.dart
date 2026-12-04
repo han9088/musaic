@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, kIsWeb, listEquals;
+import 'package:flutter/scheduler.dart' show SchedulerPhase;
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/music/directory_music_library.dart';
@@ -116,6 +117,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
   Size _motionViewport = Size.zero;
   bool _routeVisible = false;
   bool _appResumed = true;
+  bool _wallAvailabilityScheduled = false;
   BottomSheetSheetStore? _sheets;
   ({DirectoryMusicLibrary? library, int revision})? _motionDirectory;
   ImageConfiguration? _motionImageConfig;
@@ -459,8 +461,21 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
         interaction.drift.velocity.distance <= CanvasDrift.idleSpeed * 2;
   }
 
-  void _syncTileMotion() {
-    widget.curvedWall?.setAvailability(
+  void _syncWallAvailability() {
+    final wall = widget.curvedWall;
+    if (wall == null) return;
+    final binding = WidgetsBinding.instance;
+    if (binding.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+      if (_wallAvailabilityScheduled) return;
+      _wallAvailabilityScheduled = true;
+      // The lyrics overlay listens from outside the viewport's subtree.
+      binding.addPostFrameCallback((_) {
+        _wallAvailabilityScheduled = false;
+        if (mounted) _syncWallAvailability();
+      });
+      return;
+    }
+    wall.setAvailability(
       available: !widget.interactionBlocked && widget.albums.isNotEmpty,
       visible:
           _appResumed &&
@@ -470,6 +485,10 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
           _sheets?.snapshot.isPresented != true &&
           !customArtworkMenuVisible.value,
     );
+  }
+
+  void _syncTileMotion() {
+    _syncWallAvailability();
     if (!_motionAllowed) {
       _tileMotion.pause();
       return;
