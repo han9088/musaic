@@ -3,7 +3,8 @@ name: Windows x64 build and audio integration
 on:
   push:
     branches:
-      - codex/windows-pigeon-validation-20261204
+      - codex/windows-pigeon-ci-20261204
+  workflow_dispatch:
 
 permissions:
   contents: read
