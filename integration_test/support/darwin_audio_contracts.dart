@@ -296,6 +296,371 @@ void main() {
       await platform.init(InitRequest(id: id));
     });
   }, skip: !Platform.isIOS && !Platform.isMacOS);
+
+  for (final (name, headers) in [
+    ('a mixed-case User-Agent', {'uSeR-aGeNt': 'MusaicTest/1.0'}),
+    (
+      'User-Agent with another header',
+      {'User-Agent': 'MusaicTest/1.0', 'X-Musaic-Test': 'required'},
+    ),
+  ]) {
+    _darwinTest('AVFoundation sends $name to the origin', () async {
+      final bytes = Uint8List.sublistView(
+        await rootBundle.load('assets/sounds/jrpg_piano.mp3'),
+      );
+      final received = <bool>[];
+      final song = await _httpSong((request) {
+        final matches = headers.entries.every(
+          (header) => request.headers.value(header.key) == header.value,
+        );
+        received.add(matches);
+        if (matches) {
+          _serveMp3(request, bytes);
+        } else {
+          request.response.statusCode = HttpStatus.forbidden;
+        }
+      }, headers: headers);
+      final player = await _testPlayer('headers');
+      final result = await player
+          .load(LoadRequest(audioSourceMessage: song))
+          .timeout(const Duration(seconds: 10));
+      expect(result.duration, greaterThan(Duration.zero));
+      expect(received, isNotEmpty);
+      expect(received, everyElement(isTrue));
+    });
+  }
+
+  _darwinTest(
+    'a late HTTP failure cannot interrupt a replacement clip',
+    () async {
+      final song = await _localSong();
+      final requested = Completer<void>();
+      final release = Completer<void>();
+      final slow = await _httpSong((request) async {
+        if (!requested.isCompleted) requested.complete();
+        await release.future;
+        request.response.statusCode = HttpStatus.serviceUnavailable;
+      });
+      addTearDown(() {
+        if (!release.isCompleted) release.complete();
+      });
+      final player = await _testPlayer('replace-pending');
+      final errors = <Object>[];
+      final sub = player.playbackEventMessageStream.listen(
+        (_) {},
+        onError: errors.add,
+      );
+      addTearDown(sub.cancel);
+      final cancelled = expectLater(
+        player.load(LoadRequest(audioSourceMessage: slow)),
+        throwsA(
+          isA<PlatformException>().having((e) => e.code, 'code', 'abort'),
+        ),
+      );
+      await requested.future.timeout(const Duration(seconds: 10));
+      const length = Duration(milliseconds: 600);
+      final replacement = await player
+          .load(
+            LoadRequest(
+              audioSourceMessage: ClippingAudioSourceMessage(
+                id: 'replacement',
+                child: song,
+                end: length,
+              ),
+            ),
+          )
+          .timeout(const Duration(seconds: 5));
+      await cancelled.timeout(const Duration(seconds: 3));
+      expect(replacement.duration, length);
+      release.complete();
+      final ended = player.playbackEventMessageStream.firstWhere(
+        (event) => event.processingState == ProcessingStateMessage.completed,
+      );
+      await player.play(PlayRequest()).timeout(const Duration(seconds: 5));
+      expect(
+        (await ended.timeout(const Duration(seconds: 3))).duration,
+        length,
+      );
+      expect(errors, isEmpty);
+    },
+  );
+
+  _darwinTest(
+    'seeks during a stalled load settle at the last requested position',
+    () async {
+      final bytes = Uint8List.sublistView(
+        await rootBundle.load('assets/sounds/jrpg_piano.mp3'),
+      );
+      final release = Completer<void>();
+      final slow = await _httpSong((request) async {
+        await release.future;
+        _serveMp3(request, bytes);
+      });
+      addTearDown(() {
+        if (!release.isCompleted) release.complete();
+      });
+      final player = await _testPlayer('pending-seeks');
+      final events = player.playbackEventMessageStream;
+      final loading = events.firstWhere(
+        (e) => e.processingState == ProcessingStateMessage.loading,
+      );
+      final loaded = player.load(LoadRequest(audioSourceMessage: slow));
+      await loading.timeout(const Duration(seconds: 5));
+      const first = Duration(seconds: 3);
+      const last = Duration(milliseconds: 750);
+      final seenFirst = events.firstWhere((e) => e.updatePosition == first);
+      final oldSeek = player.seek(SeekRequest(position: first));
+      await seenFirst.timeout(const Duration(seconds: 3));
+      final ready = events.firstWhere(
+        (e) => e.processingState == ProcessingStateMessage.ready,
+      );
+      final newSeek = player.seek(SeekRequest(position: last));
+      await oldSeek.timeout(const Duration(seconds: 3));
+      release.complete();
+      await Future.wait<Object>([loaded, newSeek])
+          .timeout(const Duration(seconds: 10));
+      final position = (await ready.timeout(const Duration(seconds: 5)))
+          .updatePosition;
+      expect(position.inMilliseconds, closeTo(last.inMilliseconds, 50));
+    },
+  );
+
+  _darwinTest(
+    'invalid queue changes leave both original tracks seekable',
+    () async {
+      final song = await _localSong();
+      final clips = [
+        for (final seconds in [1, 2])
+          ClippingAudioSourceMessage(
+            id: 'clip-$seconds',
+            child: song,
+            end: Duration(seconds: seconds),
+          ),
+      ];
+      final queue = ConcatenatingAudioSourceMessage(
+        id: 'queue',
+        useLazyPreparation: true,
+        children: clips,
+        shuffleOrder: [0, 1],
+      );
+      final player = await _testPlayer('rejected-edits');
+      await player.load(LoadRequest(audioSourceMessage: queue));
+      final rejected = throwsA(
+        isA<PlatformException>().having((e) => e.code, 'code', 'source'),
+      );
+      await expectLater(
+        player.concatenatingInsertAll(
+          ConcatenatingInsertAllRequest(
+            id: 'queue',
+            index: 0,
+            children: [song],
+            shuffleOrder: [0, 1, 1],
+          ),
+        ),
+        rejected,
+      );
+      await expectLater(
+        player.concatenatingRemoveRange(
+          ConcatenatingRemoveRangeRequest(
+            id: 'queue',
+            startIndex: 0,
+            endIndex: 3,
+            shuffleOrder: [],
+          ),
+        ),
+        rejected,
+      );
+      await expectLater(
+        player.load(LoadRequest(audioSourceMessage: queue, initialIndex: 2)),
+        rejected,
+      );
+      await expectLater(
+        player.seek(SeekRequest(index: 2, position: Duration.zero)),
+        rejected,
+      );
+      for (final index in [1, 0]) {
+        final ready = player.playbackEventMessageStream.firstWhere(
+          (e) =>
+              e.currentIndex == index &&
+              e.processingState == ProcessingStateMessage.ready,
+        );
+        await player
+            .seek(
+              SeekRequest(
+                index: index,
+                position: const Duration(milliseconds: 200),
+              ),
+            )
+            .timeout(const Duration(seconds: 5));
+        expect(
+          (await ready.timeout(const Duration(seconds: 3))).duration,
+          clips[index].end,
+        );
+      }
+    },
+  );
+
+  _darwinTest('repeat-all wraps in shuffle order without completing', () async {
+    final song = await _localSong();
+    final player = await _testPlayer('shuffle-repeat');
+    final queue = ConcatenatingAudioSourceMessage(
+      id: 'queue',
+      useLazyPreparation: true,
+      children: [
+        for (var i = 0; i < 3; i++)
+          ClippingAudioSourceMessage(
+            id: 'clip-$i',
+            child: song,
+            start: Duration(seconds: i),
+            end: Duration(seconds: i, milliseconds: 600),
+          ),
+      ],
+      shuffleOrder: [2, 1, 0],
+    );
+    final events = <PlaybackEventMessage>[];
+    final sub = player.playbackEventMessageStream.listen(events.add);
+    addTearDown(sub.cancel);
+    final indices = player.playbackEventMessageStream
+        .where((event) => event.processingState == ProcessingStateMessage.ready)
+        .map((event) => event.currentIndex)
+        .distinct()
+        .take(4)
+        .toList();
+    await player.load(LoadRequest(audioSourceMessage: queue, initialIndex: 0));
+    await player.setShuffleMode(
+      SetShuffleModeRequest(shuffleMode: ShuffleModeMessage.all),
+    );
+    await player.setLoopMode(SetLoopModeRequest(loopMode: LoopModeMessage.all));
+    final playback = player.play(PlayRequest());
+    expect(await indices.timeout(const Duration(seconds: 6)), [0, 2, 1, 0]);
+    await player.pause(PauseRequest());
+    await playback.timeout(const Duration(seconds: 3));
+    expect(
+      events.any((e) => e.processingState == ProcessingStateMessage.completed),
+      isFalse,
+    );
+  });
+
+  _darwinTest('a player recovers after loading a corrupt local file', () async {
+    final song = await _localSong();
+    final broken = File.fromUri(Uri.parse(song.uri).resolve('corrupt.mp3'));
+    await broken.writeAsString('invalid mp3');
+    final player = await _testPlayer('recover-load');
+    final errors = <Object>[];
+    final events = player.playbackEventMessageStream.handleError(errors.add);
+    final failed = events.firstWhere(
+      (e) =>
+          e.processingState == ProcessingStateMessage.idle &&
+          e.errorCode != null,
+    );
+    await expectLater(
+      player.load(
+        LoadRequest(
+          audioSourceMessage: ProgressiveAudioSourceMessage(
+            id: 'corrupt',
+            uri: broken.uri.toString(),
+          ),
+        ),
+      ),
+      throwsA(isA<PlatformException>()),
+    );
+    final failure = await failed.timeout(const Duration(seconds: 5));
+    expect(
+      errors.single,
+      isA<PlatformException>().having(
+        (e) => e.code,
+        'code',
+        failure.errorCode.toString(),
+      ),
+    );
+    expect(failure.currentIndex, 0);
+
+    const length = Duration(milliseconds: 600);
+    final loaded = await player.load(
+      LoadRequest(
+        audioSourceMessage: ClippingAudioSourceMessage(
+          id: 'recovery',
+          child: song,
+          end: length,
+        ),
+      ),
+    );
+    expect(loaded.duration, length);
+    final completed = player.playbackEventMessageStream.firstWhere(
+      (e) => e.processingState == ProcessingStateMessage.completed,
+    );
+    await player.play(PlayRequest()).timeout(const Duration(seconds: 5));
+    final finalEvent = await completed.timeout(const Duration(seconds: 3));
+    expect(finalEvent.errorCode, isNull);
+    expect(finalEvent.duration, length);
+  });
+
+  _darwinTest('seeking back after completion replays the same clip', () async {
+    final player = audio.AudioPlayer();
+    addTearDown(player.dispose);
+    await player.setAsset('assets/sounds/jrpg_piano.mp3');
+    const length = Duration(milliseconds: 800);
+    await player.setClip(
+      start: const Duration(seconds: 1),
+      end: const Duration(seconds: 1) + length,
+    );
+    await player.play().timeout(const Duration(seconds: 5));
+    expect(player.processingState, audio.ProcessingState.completed);
+    // Musaic keeps playing intent at the end. A seek should resume this clip.
+    final replay = player.processingStateStream
+        .skipWhile((state) => state != audio.ProcessingState.ready)
+        .firstWhere((state) => state == audio.ProcessingState.completed);
+    final elapsed = Stopwatch()..start();
+    await player.seek(Duration.zero);
+    await replay.timeout(const Duration(seconds: 4));
+    expect(elapsed.elapsed, greaterThanOrEqualTo(length ~/ 2));
+    expect(player.currentIndex, 0);
+    expect(player.position.inMilliseconds, closeTo(length.inMilliseconds, 75));
+  });
+}
+
+void _darwinTest(String name, Future<void> Function() body) {
+  testWidgets(
+    name,
+    (tester) async {
+      await tester.runAsync(body);
+    },
+    skip: !Platform.isIOS && !Platform.isMacOS,
+    timeout: const Timeout(Duration(seconds: 30)),
+  );
+}
+
+Future<ProgressiveAudioSourceMessage> _httpSong(
+  FutureOr<void> Function(HttpRequest) respond, {
+  Map<String, String>? headers,
+}) async {
+  final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+  addTearDown(() => server.close(force: true));
+  server.listen((request) async {
+    await respond(request);
+    await request.response.close();
+  });
+  return ProgressiveAudioSourceMessage(
+    id: 'remote',
+    uri: 'http://127.0.0.1:${server.port}/tone.mp3',
+    headers: headers,
+  );
+}
+
+Future<AudioPlayerPlatform> _testPlayer(String id) async {
+  final platform = MusaicAudioPlatform.instance;
+  final player = await platform.init(InitRequest(id: id));
+  addTearDown(() => platform.disposePlayer(DisposePlayerRequest(id: id)));
+  return player;
+}
+
+Future<ProgressiveAudioSourceMessage> _localSong() async {
+  final folder = await Directory.systemTemp.createTemp('musaic-darwin-audio');
+  addTearDown(() => folder.delete(recursive: true));
+  final data = await rootBundle.load('assets/sounds/jrpg_piano.mp3');
+  final file = await File('${folder.path}/song.mp3')
+      .writeAsBytes(Uint8List.sublistView(data));
+  return ProgressiveAudioSourceMessage(id: 'song', uri: file.uri.toString());
 }
 
 void _serveMp3(HttpRequest request, Uint8List bytes) {
