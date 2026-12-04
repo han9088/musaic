@@ -1,0 +1,27 @@
+name: musaic_audio_darwin
+description: Swift playback and sampled audio effects for Musaic on iOS and macOS.
+version: 0.1.0
+publish_to: none
+environment:
+  sdk: ^3.12.0
+  flutter: ">=3.44.0"
+dependencies:
+  flutter:
+    sdk: flutter
+  meta: ^1.12.0
+  musaic_audio_platform_interface:
+    path: ../musaic_audio_platform_interface
+dev_dependencies:
+  flutter_lints: ^6.0.0
+flutter:
+  plugin:
+    implements: musaic_audio
+    platforms:
+      ios:
+        pluginClass: MusaicAudioDarwinPlugin
+        dartPluginClass: MusaicAudioDarwin
+        sharedDarwinSource: true
+      macos:
+        pluginClass: MusaicAudioDarwinPlugin
+        dartPluginClass: MusaicAudioDarwin
+        sharedDarwinSource: true

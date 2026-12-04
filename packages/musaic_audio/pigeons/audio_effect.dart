@@ -14,6 +14,9 @@ import 'package:pigeon/pigeon.dart';
     objcSourceOut:
         '../packages/musaic_audio/darwin/musaic_audio/Sources/musaic_audio/AudioEffectMessages.g.m',
     objcOptions: ObjcOptions(prefix: 'MSA'),
+    swiftOut:
+        '../packages/musaic_audio_darwin/darwin/musaic_audio_darwin/Sources/musaic_audio_darwin/AudioEffectMessages.g.swift',
+    swiftOptions: SwiftOptions(includeErrorClass: false),
     gobjectHeaderOut: '../packages/musaic_audio_linux/linux/effects.g.h',
     gobjectSourceOut: '../packages/musaic_audio_linux/linux/effects.g.cc',
     gobjectOptions: GObjectOptions(
