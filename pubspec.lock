@@ -1101,6 +1101,13 @@ packages:
       relative: true
     source: path
     version: "0.10.6"
+  musaic_audio_darwin:
+    dependency: "direct main"
+    description:
+      path: "packages/musaic_audio/packages/musaic_audio_darwin"
+      relative: true
+    source: path
+    version: "0.1.0"
   musaic_audio_linux:
     dependency: transitive
     description:

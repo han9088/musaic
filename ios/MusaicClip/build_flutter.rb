@@ -28,7 +28,7 @@ end
 
 spec = YAML.load_file(File.join(root, 'pubspec.yaml'))
 deps = %w[
-  flutter flutter_localizations camera google_fonts material_ui musaic_audio
+  flutter flutter_localizations camera google_fonts material_ui musaic_audio musaic_audio_darwin
   phosphoricons_flutter pulsar_haptics shared_preferences
 ]
 spec['dependencies'] = spec.fetch('dependencies').slice(*deps)

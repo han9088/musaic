@@ -40,9 +40,9 @@
 			isa = PBXBuildFile;
 			fileRef = 88F273FA2AF49F9C002C86DB /* Clip Assets.xcassets */;
 		};
-		22BC3382E88AD1EB33240ABF /* musaic-audio in Frameworks */ = {
+		22BC3382E88AD1EB33240ABF /* musaic-audio-darwin in Frameworks */ = {
 			isa = PBXBuildFile;
-			productRef = 7C7F57B8D4A315F3C659BCAA /* musaic-audio */;
+			productRef = 7C7F57B8D4A315F3C659BCAA /* musaic-audio-darwin */;
 		};
 		3AF7554131924F44B2541B83 /* audio-session in Frameworks */ = {
 			isa = PBXBuildFile;
@@ -194,7 +194,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				22BC3382E88AD1EB33240ABF /* musaic-audio in Frameworks */,
+				22BC3382E88AD1EB33240ABF /* musaic-audio-darwin in Frameworks */,
 				3AF7554131924F44B2541B83 /* audio-session in Frameworks */,
 				A7EDD43012743C3CC5B27F82 /* camera-avfoundation in Frameworks */,
 				D826BDA495281B73CD2480C0 /* shared-preferences-foundation in Frameworks */,
@@ -344,7 +344,7 @@
 			dependencies = ();
 			name = MusaicClip;
 			packageProductDependencies = (
-				7C7F57B8D4A315F3C659BCAA /* musaic-audio */,
+				7C7F57B8D4A315F3C659BCAA /* musaic-audio-darwin */,
 				956660B9AEDBA92329F8ED00 /* audio-session */,
 				B546DA1BAD32C24B86FDE67B /* camera-avfoundation */,
 				D33A49AEA10FCE7D72EF3BB4 /* shared-preferences-foundation */,
@@ -913,9 +913,9 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = FlutterGeneratedPluginSwiftPackage;
 		};
-		7C7F57B8D4A315F3C659BCAA /* musaic-audio */ = {
+		7C7F57B8D4A315F3C659BCAA /* musaic-audio-darwin */ = {
 			isa = XCSwiftPackageProductDependency;
-			productName = "musaic-audio";
+			productName = "musaic-audio-darwin";
 		};
 		956660B9AEDBA92329F8ED00 /* audio-session */ = {
 			isa = XCSwiftPackageProductDependency;
