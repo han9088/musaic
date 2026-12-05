@@ -162,6 +162,56 @@ final class AudiusMusicProvider implements RestorableMusicQueue {
     return raw['has_current_user_saved'] == true;
   }
 
+  Future<Map<MusicReference, bool>> favoriteStates(
+    List<MusicReference> references,
+    String userId,
+  ) async {
+    if (references.isEmpty) return const {};
+    if (references.length == 1) {
+      final reference = references.single;
+      return {reference: await isFavorite(reference, userId)};
+    }
+    final tracks = <String>[];
+    final collections = <String>[];
+    for (final reference in references) {
+      _validate(reference, reference.kind);
+      (reference.kind == MusicKind.song ? tracks : collections).add(
+        reference.id,
+      );
+    }
+    final [trackStates, collectionStates] = await Future.wait([
+      if (tracks.isEmpty)
+        Future.value(const <String, bool>{})
+      else
+        _sdk.tracks
+            .getBulkTracks(ids: tracks, userId: userId)
+            .then(
+              (page) => {
+                for (final track in page.data)
+                  track.id: track.raw['has_current_user_saved'] == true,
+              },
+            ),
+      if (collections.isEmpty)
+        Future.value(const <String, bool>{})
+      else
+        _sdk.playlists
+            .getBulkPlaylists(ids: collections, userId: userId)
+            .then(
+              (page) => {
+                for (final playlist in page.data)
+                  playlist.id: playlist.raw['has_current_user_saved'] == true,
+              },
+            ),
+    ]);
+    _ensureOpen();
+    return {
+      for (final reference in references)
+        reference: ?(reference.kind == MusicKind.song
+            ? trackStates[reference.id]
+            : collectionStates[reference.id]),
+    };
+  }
+
   static const _libraryPageSize = 50;
 
   int _libraryOffset(String? cursor) {

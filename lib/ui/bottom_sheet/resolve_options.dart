@@ -128,6 +128,7 @@ ResolvedBottomSheetOptions resolveBottomSheetOptions({
         options?.dismissOnScrimPress ??
         providerDefaults?.dismissOnScrimPress ??
         true,
+    allowsHostHit: options?.allowsHostHit ?? providerDefaults?.allowsHostHit,
     scrimColor:
         options?.scrimColor ?? providerDefaults?.scrimColor ?? theme.scrimColor,
     enableContentPanningGesture:

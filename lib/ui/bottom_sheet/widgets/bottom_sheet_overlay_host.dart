@@ -1,5 +1,6 @@
 // 文件职责：底部弹层的状态、布局、手势与动画引擎。
 
+import 'package:flutter/rendering.dart' show BoxHitTestResult, RenderProxyBox;
 import 'package:material_ui/material_ui.dart';
 
 import '../engine/bottom_sheet_engine.dart';
@@ -156,8 +157,46 @@ class _SheetLocalOverlayState extends State<_SheetLocalOverlay> {
     ),
   );
 
-  @override
-  Widget build(BuildContext context) {
-    return Overlay(initialEntries: [_entry]);
+  bool _allowsHostHit(Offset position) {
+    if (_navigatorKey.currentState?.canPop() != false) return false;
+    final sheet = widget.engine.sheets.lastOrNull;
+    return sheet?.options.allowsHostHit?.call(position) ?? false;
   }
+
+  @override
+  Widget build(BuildContext context) => _HostHitTest(
+    allowsHit: MediaQuery.viewInsetsOf(context).bottom == 0
+        ? _allowsHostHit
+        : null,
+    child: Overlay(initialEntries: [_entry]),
+  );
+}
+
+class _HostHitTest extends SingleChildRenderObjectWidget {
+  const _HostHitTest({required this.allowsHit, required super.child});
+
+  final bool Function(Offset)? allowsHit;
+
+  @override
+  _RenderHostHitTest createRenderObject(BuildContext context) =>
+      _RenderHostHitTest(allowsHit);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderHostHitTest renderObject,
+  ) {
+    renderObject.allowsHit = allowsHit;
+  }
+}
+
+class _RenderHostHitTest extends RenderProxyBox {
+  _RenderHostHitTest(this.allowsHit);
+
+  bool Function(Offset)? allowsHit;
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) =>
+      (allowsHit?.call(localToGlobal(position)) != true) &&
+      super.hitTest(result, position: position);
 }

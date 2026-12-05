@@ -177,9 +177,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get audiusNextPage => 'Next page';
 
   @override
-  String get audiusNowPlaying => 'Now playing';
-
-  @override
   String get audiusFavoriteTrack => 'Favorite track';
 
   @override

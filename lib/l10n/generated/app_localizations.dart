@@ -407,12 +407,6 @@ abstract class AppLocalizations {
   /// **'下一页'**
   String get audiusNextPage;
 
-  /// No description provided for @audiusNowPlaying.
-  ///
-  /// In zh, this message translates to:
-  /// **'正在播放'**
-  String get audiusNowPlaying;
-
   /// No description provided for @audiusFavoriteTrack.
   ///
   /// In zh, this message translates to:

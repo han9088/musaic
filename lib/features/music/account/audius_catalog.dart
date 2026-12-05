@@ -11,6 +11,9 @@ import '../../../services/music/music_source_controller.dart';
 import '../../../ui/theme/app_theme.dart';
 import '../../../ui/widgets/settings_section_heading.dart';
 import '../playback/album_playback.dart';
+import 'audius_favorites.dart';
+import 'audius_section_tabs.dart';
+import 'audius_thumbnail.dart';
 
 class AudiusCatalog extends StatefulWidget {
   const AudiusCatalog({
@@ -18,11 +21,13 @@ class AudiusCatalog extends StatefulWidget {
     required this.provider,
     required this.sources,
     this.playback,
+    this.favorites,
   });
 
   final AudiusMusicProvider provider;
   final MusicSourceController sources;
   final AlbumPlayback? playback;
+  final AudiusFavorites? favorites;
 
   @override
   State<AudiusCatalog> createState() => _AudiusCatalogState();
@@ -30,7 +35,12 @@ class AudiusCatalog extends StatefulWidget {
 
 class _AudiusCatalogState extends State<AudiusCatalog> {
   static const _pageSize = 20;
-  static const _kinds = [MusicKind.album, MusicKind.song, MusicKind.artist];
+  static const _kinds = [
+    MusicKind.album,
+    MusicKind.song,
+    MusicKind.artist,
+    null,
+  ];
   final _search = TextEditingController();
   final _offsets = [0];
   MusicKind? _kind = MusicKind.album;
@@ -98,55 +108,64 @@ class _AudiusCatalogState extends State<AudiusCatalog> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (artist == null) ...[
-          SettingsSectionHeading(l10n.audiusCatalog),
-          Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: settingsContentInset,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (_kind != null)
-                  TextField(
-                    controller: _search,
-                    textInputAction: TextInputAction.search,
-                    decoration: InputDecoration(
-                      hintText: l10n.audiusCatalogSearch,
-                      prefixIcon: const Icon(PhosphorIcons.magnifyingGlass),
-                    ),
-                    onSubmitted: _searchFor,
-                    onChanged: (text) {
-                      _debounce?.cancel();
-                      _debounce = Timer(const Duration(milliseconds: 350), () {
-                        final composing = _search.value.composing;
-                        if (!composing.isValid || composing.isCollapsed) {
-                          _searchFor(text);
-                        }
-                      });
-                    },
-                  ),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    for (final kind in [..._kinds, null])
-                      ChoiceChip(
-                        label: Text(_category(l10n, kind)),
-                        selected: kind == _kind,
-                        onSelected: (_) {
-                          if (kind == _kind) return;
-                          _debounce?.cancel();
-                          setState(() {
-                            _kind = kind;
-                            _query = _search.text.trim();
-                            _reset();
-                          });
-                        },
-                      ),
-                  ],
-                ),
-              ],
-            ),
+          if (widget.favorites == null)
+            SettingsSectionHeading(l10n.audiusCatalog),
+          AudiusSectionTabs<MusicKind?>(
+            sections: _kinds,
+            selected: _kind,
+            label: (kind) => _category(l10n, kind),
+            onSelected: (kind) {
+              _debounce?.cancel();
+              setState(() {
+                _kind = kind;
+                _query = _search.text.trim();
+                _reset();
+              });
+            },
           ),
+          if (_kind != null)
+            Padding(
+              padding: settingsItemPadding.copyWith(top: 2, bottom: 10),
+              child: TextField(
+                controller: _search,
+                textInputAction: TextInputAction.search,
+                style: const TextStyle(color: Colors.white),
+                cursorColor: Colors.white,
+                decoration: InputDecoration(
+                  hintText: l10n.audiusCatalogSearch,
+                  hintStyle: const TextStyle(color: Colors.white54),
+                  prefixIcon: const Icon(
+                    PhosphorIcons.magnifyingGlass,
+                    size: 20,
+                  ),
+                  prefixIconColor: Colors.white60,
+                  filled: true,
+                  fillColor: Colors.white.withValues(alpha: 0.08),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 12,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: BorderSide.none,
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: const BorderSide(color: Colors.white38),
+                  ),
+                ),
+                onSubmitted: _searchFor,
+                onChanged: (text) {
+                  _debounce?.cancel();
+                  _debounce = Timer(const Duration(milliseconds: 350), () {
+                    final composing = _search.value.composing;
+                    if (!composing.isValid || composing.isCollapsed) {
+                      _searchFor(text);
+                    }
+                  });
+                },
+              ),
+            ),
         ] else
           ListTile(
             leading: const Icon(PhosphorIcons.caretLeft),
@@ -200,6 +219,27 @@ class _AudiusCatalogState extends State<AudiusCatalog> {
     List<ProviderAlbum> items,
     Set<MusicReference> saved,
     String? next,
+  ) => AudiusFavoriteStates(
+    favorites: widget.favorites,
+    references: [
+      for (final item in items)
+        if (_canFavorite(item.reference)) item.reference,
+    ],
+    builder: (states, retry) =>
+        _resultList(l10n, items, saved, next, states, retry),
+  );
+
+  bool _canFavorite(MusicReference reference) =>
+      widget.favorites != null &&
+      (reference.kind == MusicKind.song || reference.kind == MusicKind.album);
+
+  Widget _resultList(
+    AppLocalizations l10n,
+    List<ProviderAlbum> items,
+    Set<MusicReference> saved,
+    String? next,
+    Map<MusicReference, bool> states,
+    VoidCallback? retry,
   ) => Column(
     children: [
       if (items.isEmpty) ListTile(title: Text(l10n.audiusLibraryEmpty)),
@@ -213,11 +253,15 @@ class _AudiusCatalogState extends State<AudiusCatalog> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
-          leading: Icon(switch (item.reference.kind) {
-            MusicKind.artist => PhosphorIcons.userCircle,
-            MusicKind.song => PhosphorIcons.musicNote,
-            _ => PhosphorIcons.disc,
-          }),
+          leading: AudiusThumbnail(
+            url: item.artworkUrl,
+            radius: item.reference.kind == MusicKind.artist ? 20 : 7,
+            fallback: Icon(switch (item.reference.kind) {
+              MusicKind.artist => PhosphorIcons.userCircle,
+              MusicKind.song => PhosphorIcons.musicNote,
+              _ => PhosphorIcons.disc,
+            }, size: 19),
+          ),
           onTap: item.reference.kind == MusicKind.artist
               ? () {
                   _debounce?.cancel();
@@ -231,17 +275,7 @@ class _AudiusCatalogState extends State<AudiusCatalog> {
                     item.tracks?.every((track) => !track.playable) == true
               ? null
               : () => widget.playback!.playAudiusCollection(item),
-          trailing: IconButton(
-            tooltip: saved.contains(item.reference)
-                ? l10n.audiusCanvasRemove
-                : l10n.audiusCanvasAdd,
-            icon: Icon(
-              saved.contains(item.reference)
-                  ? PhosphorIcons.heartFill
-                  : PhosphorIcons.heart,
-            ),
-            onPressed: () => widget.sources.toggleAudiusCanvasFavorite(item),
-          ),
+          trailing: _actions(l10n, item, saved, states, retry),
         ),
       if (next != null || _offsets.length > 1)
         Row(
@@ -262,4 +296,58 @@ class _AudiusCatalogState extends State<AudiusCatalog> {
         ),
     ],
   );
+
+  Widget _actions(
+    AppLocalizations l10n,
+    ProviderAlbum item,
+    Set<MusicReference> saved,
+    Map<MusicReference, bool> states,
+    VoidCallback? retry,
+  ) {
+    final reference = item.reference;
+    final pinned = saved.contains(reference);
+    final canvasAction = pinned
+        ? l10n.audiusCanvasRemove
+        : l10n.audiusCanvasAdd;
+    final pinIcon = pinned
+        ? PhosphorIcons.bookmarkFill
+        : PhosphorIcons.bookmark;
+    if (!_canFavorite(reference)) {
+      return IconButton(
+        tooltip: canvasAction,
+        icon: Icon(pinIcon),
+        onPressed: () => widget.sources.toggleAudiusCanvasFavorite(item),
+      );
+    }
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        AudiusFavoriteButton(
+          favorites: widget.favorites!,
+          reference: reference,
+          saved: states[reference],
+          song: reference.kind == MusicKind.song
+              ? item.tracks?.firstOrNull
+              : null,
+          onRetry: retry,
+        ),
+        PopupMenuButton<bool>(
+          icon: const Icon(PhosphorIcons.dotsThree, size: 20),
+          itemBuilder: (_) => [
+            PopupMenuItem(
+              value: true,
+              child: Row(
+                children: [
+                  Icon(pinIcon, size: 18),
+                  const SizedBox(width: 10),
+                  Flexible(child: Text(canvasAction)),
+                ],
+              ),
+            ),
+          ],
+          onSelected: (_) => widget.sources.toggleAudiusCanvasFavorite(item),
+        ),
+      ],
+    );
+  }
 }

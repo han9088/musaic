@@ -10,10 +10,13 @@ import '../../../services/music/audius_music_provider.dart';
 import '../../../services/music/music_provider.dart';
 import '../../../services/music/music_source_controller.dart';
 import '../../../ui/bottom_sheet/bottom_sheet.dart';
+import '../../../ui/theme/app_colors.dart';
 import '../../../ui/theme/app_theme.dart';
-import '../../../ui/widgets/settings_section_heading.dart';
 import '../playback/album_playback.dart';
 import 'audius_catalog.dart';
+import 'audius_favorites.dart';
+import 'audius_section_tabs.dart';
+import 'audius_thumbnail.dart';
 
 class AudiusAccountTab extends StatelessWidget {
   const AudiusAccountTab({super.key, required this.sources, this.playback});
@@ -29,77 +32,85 @@ class AudiusAccountTab extends StatelessWidget {
     if (provider is! AudiusMusicProvider) {
       return ListTile(title: Text(l10n.audiusAccountUnavailable));
     }
-    return BottomSheetScrollView(
-      child: SettingsInteractionTheme(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (account != null)
-              ListenableBuilder(
-                listenable: account,
-                builder: (context, _) {
-                  final user = account.user;
-                  return Column(
+    final catalog = AudiusCatalog(
+      key: ObjectKey(provider),
+      provider: provider,
+      sources: sources,
+      playback: playback,
+    );
+    return SettingsInteractionTheme(
+      child: account == null
+          ? BottomSheetScrollView(child: catalog)
+          : ListenableBuilder(
+              listenable: account,
+              builder: (context, _) {
+                final user = account.user;
+                if (user != null) {
+                  return _ConnectedAudius(
+                    key: ValueKey((provider, account, user.id)),
+                    userId: user.id,
+                    account: account,
+                    sources: sources,
+                    provider: provider,
+                    playback: playback,
+                  );
+                }
+                return BottomSheetScrollView(
+                  child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      ListTile(
-                        leading: const Icon(PhosphorIcons.userCircle),
-                        title: Text(
-                          user == null
-                              ? l10n.audiusConnect
-                              : user.handle == null
-                              ? user.id
-                              : '@${user.handle}',
-                        ),
-                        onTap: user == null && !account.busy
-                            ? account.connect
-                            : null,
-                        trailing: account.busy
-                            ? const SizedBox.square(
-                                dimension: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : user == null
-                            ? const Icon(PhosphorIcons.arrowUpRight)
-                            : TextButton(
-                                onPressed: account.disconnect,
-                                child: Text(l10n.audiusDisconnect),
-                              ),
-                      ),
+                      _AudiusProfileRow(account: account),
                       if (account.error != null)
                         ListTile(title: Text(l10n.audiusAccountFailed)),
-                      if (user != null)
-                        _AudiusLibrary(
-                          key: ValueKey(user.id),
-                          userId: user.id,
-                          account: account,
-                          sources: sources,
-                          provider: provider,
-                          playback: playback,
-                        ),
+                      catalog,
                     ],
-                  );
-                },
-              ),
-            AudiusCatalog(
-              key: ObjectKey(provider),
-              provider: provider,
-              sources: sources,
-              playback: playback,
+                  ),
+                );
+              },
             ),
-          ],
-        ),
-      ),
     );
   }
 }
 
-enum _LibrarySection { tracks, albums, playlists }
+class _AudiusProfileRow extends StatelessWidget {
+  const _AudiusProfileRow({super.key, required this.account});
 
-class _AudiusLibrary extends StatefulWidget {
-  const _AudiusLibrary({
+  final AudiusAccount account;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final user = account.user;
+    final handle = user?.handle;
+    final username = handle == null ? null : '@$handle';
+    final name = user?.name;
+    return ListTile(
+      leading: AudiusAccountAvatar(account: account, size: 40),
+      title: Text(
+        user == null ? l10n.audiusConnect : name ?? username ?? user.id,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      subtitle: name != null && username != null
+          ? Text(username, style: settingsDescriptionStyle)
+          : null,
+      onTap: user == null && !account.busy ? account.connect : null,
+      trailing: account.busy
+          ? const _SmallProgress()
+          : user == null
+          ? const Icon(PhosphorIcons.arrowUpRight)
+          : TextButton(
+              onPressed: account.disconnect,
+              child: Text(l10n.audiusDisconnect),
+            ),
+    );
+  }
+}
+
+enum _AudiusSection { library, catalog }
+
+class _ConnectedAudius extends StatefulWidget {
+  const _ConnectedAudius({
     super.key,
     required this.userId,
     required this.account,
@@ -115,30 +126,136 @@ class _AudiusLibrary extends StatefulWidget {
   final AlbumPlayback? playback;
 
   @override
+  State<_ConnectedAudius> createState() => _ConnectedAudiusState();
+}
+
+class _ConnectedAudiusState extends State<_ConnectedAudius> {
+  late final _favorites = AudiusFavorites(
+    account: widget.account,
+    userId: widget.userId,
+    provider: widget.provider,
+    sources: widget.sources,
+  );
+
+  final _scroll = ScrollController();
+  final _headerKey = GlobalKey();
+  var _section = _AudiusSection.library;
+  var _catalogVisited = false;
+
+  void _selectSection(_AudiusSection section) {
+    FocusScope.of(context).unfocus();
+    final headerHeight = _headerKey.currentContext?.size?.height;
+    if (_scroll.hasClients &&
+        headerHeight != null &&
+        _scroll.offset > headerHeight) {
+      // Keep the selector pinned and reveal the start of the newly selected list.
+      _scroll.jumpTo(headerHeight);
+    }
+    setState(() {
+      _section = section;
+      if (section == _AudiusSection.catalog) _catalogVisited = true;
+    });
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    _favorites.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final sheet = BottomSheetContent.maybeOf(context);
+    return ListenableBuilder(
+      listenable: _favorites,
+      builder: (context, _) => NotificationListener<ScrollNotification>(
+        onNotification: (notification) {
+          if (sheet != null &&
+              (notification is ScrollUpdateNotification ||
+                  notification is ScrollStartNotification)) {
+            sheet.scrollOffset.value = notification.metrics.pixels;
+          }
+          return false;
+        },
+        child: CustomScrollView(
+          controller: _scroll,
+          slivers: [
+            SliverToBoxAdapter(
+              child: _AudiusProfileRow(
+                key: _headerKey,
+                account: widget.account,
+              ),
+            ),
+            PinnedHeaderSliver(
+              child: ColoredBox(
+                color: AppColors.sheetBackground,
+                child: AudiusSectionTabs(
+                  sections: _AudiusSection.values,
+                  selected: _section,
+                  label: (section) => switch (section) {
+                    _AudiusSection.library => l10n.audiusMyLibrary,
+                    _AudiusSection.catalog => l10n.audiusCatalog,
+                  },
+                  onSelected: _selectSection,
+                  primary: true,
+                ),
+              ),
+            ),
+            SliverVisibility(
+              visible: _section == _AudiusSection.library,
+              maintainState: true,
+              sliver: SliverToBoxAdapter(
+                child: _AudiusLibrary(
+                  favorites: _favorites,
+                  playback: widget.playback,
+                ),
+              ),
+            ),
+            if (_catalogVisited)
+              SliverVisibility(
+                visible: _section == _AudiusSection.catalog,
+                maintainState: true,
+                sliver: SliverToBoxAdapter(
+                  child: AudiusCatalog(
+                    provider: widget.provider,
+                    sources: widget.sources,
+                    playback: widget.playback,
+                    favorites: _favorites,
+                  ),
+                ),
+              ),
+            SliverToBoxAdapter(
+              child: SizedBox(
+                height: getBottomSheetScrollBottomPadding(
+                  sheet?.bottomInset ?? 0,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+enum _LibrarySection { tracks, albums, playlists }
+
+class _AudiusLibrary extends StatefulWidget {
+  const _AudiusLibrary({required this.favorites, this.playback});
+
+  final AudiusFavorites favorites;
+  final AlbumPlayback? playback;
+
+  @override
   State<_AudiusLibrary> createState() => _AudiusLibraryState();
 }
 
 class _AudiusLibraryState extends State<_AudiusLibrary> {
-  _LibrarySection? _section;
-  var _revision = 0;
+  var _section = _LibrarySection.tracks;
   var _canvasLoading = false;
   var _canvasError = false;
-
-  void _reload() => setState(() => _revision++);
-
-  Future<void> _setFavorite(MusicReference reference, bool favorite) async {
-    final updated = await widget.account.setFavorite(
-      id: reference.id,
-      kind: reference.kind,
-      favorite: favorite,
-    );
-    if (!updated || !mounted) return;
-    _reload();
-    if (reference.kind == MusicKind.album &&
-        widget.sources.showingAudiusFavorites) {
-      await _showFavorites();
-    }
-  }
 
   Future<void> _showFavorites() async {
     setState(() {
@@ -146,7 +263,7 @@ class _AudiusLibraryState extends State<_AudiusLibrary> {
       _canvasError = false;
     });
     try {
-      await widget.sources.showAudiusFavorites();
+      await widget.favorites.sources.showAudiusFavorites();
     } catch (_) {
       if (mounted) setState(() => _canvasError = true);
     } finally {
@@ -157,236 +274,164 @@ class _AudiusLibraryState extends State<_AudiusLibrary> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final favorites = widget.favorites;
+    final sources = favorites.sources;
+    final provider = favorites.provider;
+    final userId = favorites.userId;
     final playback = widget.playback;
     final section = _section;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ListTile(
-          key: const ValueKey('my-audius'),
-          leading: const Icon(PhosphorIcons.musicNotes),
-          title: Text(l10n.audiusMyLibrary),
-          trailing: Icon(
-            section == null ? PhosphorIcons.caretDown : PhosphorIcons.caretUp,
-          ),
-          onTap: () => setState(() {
-            _section = section == null ? _LibrarySection.tracks : null;
-          }),
+        AudiusSectionTabs(
+          sections: _LibrarySection.values,
+          selected: section,
+          label: (item) => switch (item) {
+            _LibrarySection.tracks => l10n.audiusFavoriteTracks,
+            _LibrarySection.albums => l10n.audiusFavoriteAlbums,
+            _LibrarySection.playlists => l10n.audiusPublicPlaylists,
+          },
+          onSelected: (item) => setState(() => _section = item),
         ),
-        if (playback != null)
-          ListenableBuilder(
-            listenable: playback,
-            builder: (context, _) {
-              final track = playback.currentTrack;
-              final album = playback.currentAudiusAlbum;
-              if (track == null ||
-                  track.provider != AudiusMusicProvider.providerId) {
-                return const SizedBox.shrink();
-              }
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SettingsSectionHeading(l10n.audiusNowPlaying),
-                  ListTile(
-                    leading: const Icon(PhosphorIcons.musicNote),
-                    title: Text(playback.currentTitle ?? track.id),
-                    trailing: Wrap(
-                      spacing: 4,
-                      children: [
-                        _FavoriteButton(
-                          key: ValueKey((track, _revision)),
-                          reference: track,
-                          account: widget.account,
-                          load: () =>
-                              widget.provider.isFavorite(track, widget.userId),
-                          onChanged: _setFavorite,
-                        ),
-                        if (album != null)
-                          _FavoriteButton(
-                            key: ValueKey((album, _revision)),
-                            reference: album,
-                            account: widget.account,
-                            load: () => widget.provider.isFavorite(
-                              album,
-                              widget.userId,
-                            ),
-                            onChanged: _setFavorite,
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
+        if (section == _LibrarySection.albums)
+          SignalBuilder(
+            builder: (_) {
+              final showingFavorites = sources.showingAudiusFavorites;
+              return ListTile(
+                leading: const Icon(PhosphorIcons.squaresFour),
+                title: Text(
+                  showingFavorites
+                      ? l10n.audiusTrendingCanvas
+                      : l10n.audiusFavoriteCanvas,
+                ),
+                subtitle: _canvasError
+                    ? Text(
+                        l10n.audiusLibraryFailed,
+                        style: settingsDescriptionStyle,
+                      )
+                    : null,
+                trailing: _canvasLoading ? const _SmallProgress() : null,
+                onTap: _canvasLoading
+                    ? null
+                    : showingFavorites
+                    ? sources.showAudiusTrending
+                    : _showFavorites,
               );
             },
           ),
-        if (section != null) ...[
-          Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: settingsContentInset,
-            ),
-            child: Wrap(
-              spacing: 8,
-              children: [
-                for (final item in _LibrarySection.values)
-                  ChoiceChip(
-                    label: Text(switch (item) {
-                      _LibrarySection.tracks => l10n.audiusFavoriteTracks,
-                      _LibrarySection.albums => l10n.audiusFavoriteAlbums,
-                      _LibrarySection.playlists => l10n.audiusPublicPlaylists,
-                    }),
-                    selected: section == item,
-                    onSelected: (_) => setState(() => _section = item),
-                  ),
-              ],
-            ),
+        if (section == _LibrarySection.tracks)
+          _LibraryList<ProviderSong>(
+            key: ValueKey((section, favorites.revision(MusicKind.song))),
+            load: (cursor) => provider.favoriteTracks(userId, cursor: cursor),
+            visibleItems: favorites.savedTracks,
+            itemBuilder: (tracks, index) {
+              final song = tracks[index];
+              return _LibraryRow(
+                title: song.title,
+                subtitle: song.artist,
+                artworkUrl: song.artworkUrl,
+                placeholder: PhosphorIcons.musicNote,
+                onTap: playback != null && song.playable
+                    ? () => playback.playAudiusFavorites(
+                        tracks,
+                        index,
+                        l10n.audiusFavoriteTracks,
+                      )
+                    : null,
+                trailing: AudiusFavoriteButton(
+                  favorites: favorites,
+                  reference: song.reference,
+                  saved: true,
+                  song: song,
+                ),
+              );
+            },
+          )
+        else
+          _LibraryList<ProviderAlbum>(
+            key: ValueKey((section, favorites.revision(MusicKind.album))),
+            load: (cursor) => section == _LibrarySection.albums
+                ? provider.favoriteAlbums(userId, cursor: cursor)
+                : provider.publicPlaylists(userId, cursor: cursor),
+            visibleItems: section == _LibrarySection.albums
+                ? (albums) => [
+                    for (final album in albums)
+                      if (favorites.confirmed(album.reference) != false) album,
+                  ]
+                : null,
+            itemBuilder: (albums, index) {
+              final album = albums[index];
+              return _LibraryRow(
+                title: album.title,
+                subtitle: album.artist,
+                artworkUrl: album.artworkUrl,
+                placeholder: section == _LibrarySection.albums
+                    ? PhosphorIcons.disc
+                    : PhosphorIcons.playlist,
+                onTap: playback == null
+                    ? null
+                    : () => playback.playAudiusCollection(album),
+                trailing: section == _LibrarySection.albums
+                    ? AudiusFavoriteButton(
+                        favorites: favorites,
+                        reference: album.reference,
+                        saved: true,
+                      )
+                    : null,
+              );
+            },
           ),
-          if (section == _LibrarySection.albums)
-            SignalBuilder(
-              builder: (_) {
-                final favorites = widget.sources.showingAudiusFavorites;
-                return ListTile(
-                  leading: const Icon(PhosphorIcons.squaresFour),
-                  title: Text(
-                    favorites
-                        ? l10n.audiusTrendingCanvas
-                        : l10n.audiusFavoriteCanvas,
-                  ),
-                  subtitle: _canvasError
-                      ? Text(l10n.audiusLibraryFailed)
-                      : null,
-                  trailing: _canvasLoading
-                      ? const SizedBox.square(
-                          dimension: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : null,
-                  onTap: _canvasLoading
-                      ? null
-                      : favorites
-                      ? widget.sources.showAudiusTrending
-                      : _showFavorites,
-                );
-              },
-            ),
-          if (section == _LibrarySection.tracks)
-            _LibraryList<ProviderSong>(
-              key: ValueKey((section, _revision)),
-              load: (cursor) =>
-                  widget.provider.favoriteTracks(widget.userId, cursor: cursor),
-              itemBuilder: (tracks, index) {
-                final song = tracks[index];
-                return ListTile(
-                  leading: const Icon(PhosphorIcons.play),
-                  title: Text(song.title),
-                  subtitle: song.artist == null ? null : Text(song.artist!),
-                  onTap: playback != null && song.playable
-                      ? () => playback.playAudiusFavorites(
-                          tracks,
-                          index,
-                          l10n.audiusFavoriteTracks,
-                        )
-                      : null,
-                  trailing: _removeFavorite(song.reference, l10n),
-                );
-              },
-            )
-          else
-            _LibraryList<ProviderAlbum>(
-              key: ValueKey((section, _revision)),
-              load: (cursor) => section == _LibrarySection.albums
-                  ? widget.provider.favoriteAlbums(
-                      widget.userId,
-                      cursor: cursor,
-                    )
-                  : widget.provider.publicPlaylists(
-                      widget.userId,
-                      cursor: cursor,
-                    ),
-              itemBuilder: (albums, index) {
-                final album = albums[index];
-                return ListTile(
-                  leading: const Icon(PhosphorIcons.play),
-                  title: Text(album.title),
-                  subtitle: album.artist == null ? null : Text(album.artist!),
-                  onTap: playback == null
-                      ? null
-                      : () => playback.playAudiusCollection(album),
-                  trailing: section == _LibrarySection.albums
-                      ? _removeFavorite(album.reference, l10n)
-                      : null,
-                );
-              },
-            ),
-        ],
       ],
     );
   }
-
-  Widget _removeFavorite(MusicReference reference, AppLocalizations l10n) =>
-      IconButton(
-        icon: const Icon(PhosphorIcons.heartFill),
-        tooltip: reference.kind == MusicKind.album
-            ? l10n.audiusUnfavoriteAlbum
-            : l10n.audiusUnfavoriteTrack,
-        onPressed: widget.account.busy
-            ? null
-            : () => _setFavorite(reference, false),
-      );
 }
 
-class _FavoriteButton extends StatefulWidget {
-  const _FavoriteButton({
-    super.key,
-    required this.reference,
-    required this.account,
-    required this.load,
-    required this.onChanged,
+class _LibraryRow extends StatelessWidget {
+  const _LibraryRow({
+    required this.title,
+    required this.subtitle,
+    required this.artworkUrl,
+    required this.placeholder,
+    this.trailing,
+    this.onTap,
   });
 
-  final MusicReference reference;
-  final AudiusAccount account;
-  final Future<bool> Function() load;
-  final Future<void> Function(MusicReference, bool) onChanged;
+  final String title;
+  final String? subtitle;
+  final String? artworkUrl;
+  final IconData placeholder;
+  final Widget? trailing;
+  final VoidCallback? onTap;
 
   @override
-  State<_FavoriteButton> createState() => _FavoriteButtonState();
+  Widget build(BuildContext context) => ListTile(
+    contentPadding: settingsItemPadding,
+    minVerticalPadding: 8,
+    leading: AudiusThumbnail(
+      url: artworkUrl,
+      fallback: Icon(placeholder, size: 19, color: Colors.white54),
+    ),
+    title: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
+    subtitle: subtitle == null
+        ? null
+        : Text(
+            subtitle!,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: settingsDescriptionStyle,
+          ),
+    trailing: trailing,
+    onTap: onTap,
+  );
 }
 
-class _FavoriteButtonState extends State<_FavoriteButton> {
-  late Future<bool> _favorite = widget.load();
+class _SmallProgress extends StatelessWidget {
+  const _SmallProgress();
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<bool>(
-    future: _favorite,
-    builder: (context, state) {
-      final l10n = AppLocalizations.of(context);
-      final album = widget.reference.kind == MusicKind.album;
-      final favorite = state.data;
-      return IconButton(
-        icon: Icon(
-          favorite == true
-              ? PhosphorIcons.heartFill
-              : album
-              ? PhosphorIcons.heartStraight
-              : PhosphorIcons.heart,
-        ),
-        tooltip: state.hasError
-            ? l10n.audiusRetry
-            : switch ((album, favorite)) {
-                (true, true) => l10n.audiusUnfavoriteAlbum,
-                (true, _) => l10n.audiusFavoriteAlbum,
-                (false, true) => l10n.audiusUnfavoriteTrack,
-                (false, _) => l10n.audiusFavoriteTrack,
-              },
-        onPressed: widget.account.busy
-            ? null
-            : state.hasError
-            ? () => setState(() => _favorite = widget.load())
-            : favorite == null
-            ? null
-            : () => widget.onChanged(widget.reference, !favorite),
-      );
-    },
+  Widget build(BuildContext context) => const SizedBox.square(
+    dimension: 18,
+    child: CircularProgressIndicator(strokeWidth: 2),
   );
 }
 
@@ -395,10 +440,12 @@ class _LibraryList<T> extends StatefulWidget {
     super.key,
     required this.load,
     required this.itemBuilder,
+    this.visibleItems,
   });
 
   final Future<MusicPage<T>> Function(String?) load;
   final Widget Function(List<T>, int) itemBuilder;
+  final List<T> Function(List<T>)? visibleItems;
 
   @override
   State<_LibraryList<T>> createState() => _LibraryListState<T>();
@@ -442,17 +489,18 @@ class _LibraryListState<T> extends State<_LibraryList<T>> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final items = widget.visibleItems?.call(_items) ?? _items;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (var i = 0; i < _items.length; i++) widget.itemBuilder(_items, i),
+        for (var i = 0; i < items.length; i++) widget.itemBuilder(items, i),
         if (_loading)
           const Center(child: CircularProgressIndicator())
         else if (_failed)
           ListTile(title: Text(l10n.audiusLibraryFailed), onTap: _loadMore)
         else if (_cursor != null)
           ListTile(title: Text(l10n.audiusLoadMore), onTap: _loadMore)
-        else if (_items.isEmpty)
+        else if (items.isEmpty)
           ListTile(title: Text(l10n.audiusLibraryEmpty)),
       ],
     );

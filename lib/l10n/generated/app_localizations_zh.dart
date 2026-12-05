@@ -170,9 +170,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get audiusNextPage => '下一页';
 
   @override
-  String get audiusNowPlaying => '正在播放';
-
-  @override
   String get audiusFavoriteTrack => '收藏歌曲';
 
   @override

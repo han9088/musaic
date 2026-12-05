@@ -69,6 +69,7 @@ class BottomSheetOptions {
     this.enableDynamicSizing,
     this.enablePanDownToClose,
     this.dismissOnScrimPress,
+    this.allowsHostHit,
     this.scrimColor,
     this.enableContentPanningGesture,
     this.keyboardBehavior,
@@ -92,6 +93,7 @@ class BottomSheetOptions {
   final bool? enableDynamicSizing;
   final bool? enablePanDownToClose;
   final bool? dismissOnScrimPress;
+  final bool Function(Offset globalPosition)? allowsHostHit;
   final Color? scrimColor;
   final bool? enableContentPanningGesture;
   final BottomSheetKeyboardBehavior? keyboardBehavior;
@@ -116,6 +118,7 @@ class BottomSheetOptions {
     bool? enableDynamicSizing,
     bool? enablePanDownToClose,
     bool? dismissOnScrimPress,
+    bool Function(Offset globalPosition)? allowsHostHit,
     Color? scrimColor,
     bool? enableContentPanningGesture,
     BottomSheetKeyboardBehavior? keyboardBehavior,
@@ -139,6 +142,7 @@ class BottomSheetOptions {
       enableDynamicSizing: enableDynamicSizing ?? this.enableDynamicSizing,
       enablePanDownToClose: enablePanDownToClose ?? this.enablePanDownToClose,
       dismissOnScrimPress: dismissOnScrimPress ?? this.dismissOnScrimPress,
+      allowsHostHit: allowsHostHit ?? this.allowsHostHit,
       scrimColor: scrimColor ?? this.scrimColor,
       enableContentPanningGesture:
           enableContentPanningGesture ?? this.enableContentPanningGesture,
@@ -169,6 +173,7 @@ class ResolvedBottomSheetOptions {
     required this.enableDynamicSizing,
     required this.enablePanDownToClose,
     required this.dismissOnScrimPress,
+    this.allowsHostHit,
     required this.scrimColor,
     required this.enableContentPanningGesture,
     required this.keyboardBehavior,
@@ -191,6 +196,7 @@ class ResolvedBottomSheetOptions {
   final bool enableDynamicSizing;
   final bool enablePanDownToClose;
   final bool dismissOnScrimPress;
+  final bool Function(Offset globalPosition)? allowsHostHit;
   final Color scrimColor;
   final bool enableContentPanningGesture;
   final BottomSheetKeyboardBehavior keyboardBehavior;

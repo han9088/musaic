@@ -50,6 +50,7 @@ class SettingsSheet extends StatelessWidget {
     this.xeroxPalettePicker,
     this.language,
     this.musicAccount,
+    this.onMusicAccountSelected,
     this.cacheManagementVisible = false,
     this.otherVisible = false,
     this.laboratoryVisible = false,
@@ -67,6 +68,7 @@ class SettingsSheet extends StatelessWidget {
   final Widget? xeroxPalettePicker;
   final AppLanguagePreference? language;
   final ({Widget icon, Widget page})? musicAccount;
+  final ValueChanged<bool>? onMusicAccountSelected;
   final bool cacheManagementVisible;
   final bool otherVisible;
   final bool laboratoryVisible;
@@ -285,34 +287,87 @@ class SettingsSheet extends StatelessWidget {
         Tab(height: 48, icon: account.icon),
       ],
     );
+    final layout = LayoutBuilder(
+      builder: (context, constraints) {
+        final tabBarHeight = tabBar.preferredSize.height;
+        final fits = constraints.maxHeight >= tabBarHeight;
+        return Visibility(
+          visible: fits,
+          maintainState: true,
+          maintainAnimation: true,
+          maintainSize: true,
+          child: OverflowBox(
+            alignment: Alignment.topCenter,
+            maxHeight: fits ? constraints.maxHeight : tabBarHeight,
+            child: Column(
+              children: [
+                Material(color: Colors.transparent, child: tabBar),
+                Expanded(child: TabBarView(children: [settings, account.page])),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    final onSelected = onMusicAccountSelected;
     return DefaultTabController(
       length: 2,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final tabBarHeight = tabBar.preferredSize.height;
-          final fits = constraints.maxHeight >= tabBarHeight;
-          return Visibility(
-            visible: fits,
-            maintainState: true,
-            maintainAnimation: true,
-            maintainSize: true,
-            child: OverflowBox(
-              alignment: Alignment.topCenter,
-              maxHeight: fits ? constraints.maxHeight : tabBarHeight,
-              child: Column(
-                children: [
-                  Material(color: Colors.transparent, child: tabBar),
-                  Expanded(
-                    child: TabBarView(children: [settings, account.page]),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
+      child: onSelected == null
+          ? layout
+          : _MusicAccountTabSelection(onSelected: onSelected, child: layout),
     );
   }
+}
+
+class _MusicAccountTabSelection extends StatefulWidget {
+  const _MusicAccountTabSelection({
+    required this.onSelected,
+    required this.child,
+  });
+
+  final ValueChanged<bool> onSelected;
+  final Widget child;
+
+  @override
+  State<_MusicAccountTabSelection> createState() =>
+      _MusicAccountTabSelectionState();
+}
+
+class _MusicAccountTabSelectionState extends State<_MusicAccountTabSelection> {
+  TabController? _tabs;
+  bool _selected = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final tabs = DefaultTabController.of(context);
+    if (_tabs == tabs) return;
+    _tabs?.removeListener(_update);
+    _tabs = tabs..addListener(_update);
+    _update();
+  }
+
+  void _update() {
+    final selected = _tabs?.index == 1;
+    if (_selected == selected) return;
+    _selected = selected;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _selected == selected) widget.onSelected(selected);
+    });
+  }
+
+  @override
+  void dispose() {
+    _tabs?.removeListener(_update);
+    if (_selected) {
+      final onSelected = widget.onSelected;
+      WidgetsBinding.instance.addPostFrameCallback((_) => onSelected(false));
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 class _XeroxToggle extends StatefulWidget {

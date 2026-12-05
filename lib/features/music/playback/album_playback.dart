@@ -53,10 +53,6 @@ class AlbumPlayback extends ChangeNotifier {
   String? get currentTitle => _currentSong?.title ?? title;
   MusicPlaybackStatus? get status => _playbackState?.status;
   MusicReference? get currentTrack => _playbackState?.currentItem;
-  MusicReference? get currentAudiusAlbum {
-    final reference = _playingAudiusAlbum?.reference;
-    return reference?.kind == MusicKind.album ? reference : null;
-  }
 
   String? get currentAlbumId {
     final album = _currentTrackAlbum;

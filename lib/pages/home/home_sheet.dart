@@ -162,9 +162,13 @@ class _HomeSheetState extends State<HomeSheet> {
   Completer<bool>? _xeroxSheetCollapse;
   Timer? _hideTimer;
   bool _visible = true;
+  bool _musicAccountSelected = false;
+  final _playbackControlKey = GlobalKey();
 
   bool get _open => _sheetId != null;
   bool get _playbackAvailable => widget.enabled && widget.playbackReady;
+  bool get _showPlaybackOnOpenSheet =>
+      _open && _musicAccountSelected && _playbackAvailable;
 
   @override
   void initState() {
@@ -271,6 +275,7 @@ class _HomeSheetState extends State<HomeSheet> {
   Widget _buildSettingsSheet({
     bool desktop = false,
     Widget Function(Widget)? detailSheetHost,
+    ValueChanged<bool>? onMusicAccountSelected,
   }) => SignalBuilder(
     builder: (context) {
       final sources = widget.sources;
@@ -302,6 +307,7 @@ class _HomeSheetState extends State<HomeSheet> {
         desktop: desktop,
         detailSheetHost: detailSheetHost,
         musicAccount: musicAccount,
+        onMusicAccountSelected: onMusicAccountSelected,
         musicSourceVisible: widget.sources != null,
         laboratoryVisible: sources != null && ExtensionLibrary.supported,
         onOpenSection: (source, section) =>
@@ -321,6 +327,19 @@ class _HomeSheetState extends State<HomeSheet> {
     },
   );
 
+  void _selectMusicAccountTab(bool selected) {
+    if (!mounted || !_open || _musicAccountSelected == selected) return;
+    setState(() => _musicAccountSelected = selected);
+  }
+
+  bool _isPlaybackControlHit(Offset position) {
+    if (!_showPlaybackOnOpenSheet) return false;
+    final box = _playbackControlKey.currentContext?.findRenderObject();
+    return box is RenderBox &&
+        box.hasSize &&
+        (Offset.zero & box.size).contains(box.globalToLocal(position));
+  }
+
   void _present() {
     if (_open || !_playbackAvailable || _xeroxChangePending) return;
     final host = DeskBottomSheet.of(context);
@@ -329,7 +348,7 @@ class _HomeSheetState extends State<HomeSheet> {
     final landscape =
         MediaQuery.orientationOf(context) == Orientation.landscape;
     final sheetId = host.present(
-      _buildSettingsSheet(),
+      _buildSettingsSheet(onMusicAccountSelected: _selectMusicAccountTab),
       BottomSheetOptions(
         mode: BottomSheetMode.push,
         pushDirection: PushDirection.bottom,
@@ -341,6 +360,7 @@ class _HomeSheetState extends State<HomeSheet> {
         enableDynamicSizing: false,
         enablePanDownToClose: true,
         dismissOnScrimPress: true,
+        allowsHostHit: _isPlaybackControlHit,
         enableContentPanningGesture: true,
         showHandle: true,
         onAnimate: (_, index) {
@@ -354,7 +374,10 @@ class _HomeSheetState extends State<HomeSheet> {
           _sheetExpanded = false;
           _finishXeroxCollapse(false);
           if (mounted) {
-            setState(() => _sheetId = null);
+            setState(() {
+              _sheetId = null;
+              _musicAccountSelected = false;
+            });
             _reveal();
           }
         },
@@ -657,18 +680,20 @@ class _HomeSheetState extends State<HomeSheet> {
             ),
           );
     final capsuleVisible =
-        _playbackAvailable && !_open && (_visible || pullPreview != null);
+        _showPlaybackOnOpenSheet ||
+        (_playbackAvailable && !_open && (_visible || pullPreview != null));
     Widget controls(bool wallExpanded) => NowPlayingControls(
+      key: _playbackControlKey,
       playback: widget.playback,
       onLocatePlayingAlbum: widget.onLocatePlayingAlbum,
       pullPreview: pullPreview,
       visible: capsuleVisible || (wallExpanded && _playbackAvailable && !_open),
-      onOpenSheet: widget.settingsWindow == null ? _present : null,
+      onOpenSheet: widget.settingsWindow == null && !_open ? _present : null,
       companion: wallExpanded ? closeFloor : layoutSwitch?.button,
       companionVisible: wallExpanded
           ? closeFloor != null
           : layoutSwitch?.visible ?? false,
-      wallPull: wall == null
+      wallPull: wall == null || _open
           ? null
           : (begin: wall.beginPull, update: wall.updatePull, end: wall.endPull),
     );
