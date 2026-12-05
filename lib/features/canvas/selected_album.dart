@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../artwork/artwork_renderer.dart';
 import '../artwork/model/artwork_identity.dart';
-import '../artwork/presentation/custom_artwork_menu.dart';
 import '../music/playback/album_play_button.dart';
 import '../music/playback/album_playback.dart';
 import 'album_grid_snapshot.dart';
@@ -17,6 +16,7 @@ class SelectedAlbum extends StatelessWidget {
     required this.title,
     required this.playback,
     required this.onOpen,
+    required this.onLongPress,
     required this.onPlaybackPressed,
     required this.liftScale,
     this.artist,
@@ -31,6 +31,7 @@ class SelectedAlbum extends StatelessWidget {
   final ArtworkIdentity? artworkIdentity;
   final AlbumPlayback? playback;
   final ValueChanged<BuildContext> onOpen;
+  final GestureLongPressStartCallback? onLongPress;
   final VoidCallback onPlaybackPressed;
   final bool xerox;
   final Animation<double> liftScale;
@@ -41,11 +42,7 @@ class SelectedAlbum extends StatelessWidget {
     scale: liftScale,
     child: GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onLongPressStart: customArtworkMenuAction(
-        context,
-        asset,
-        artworkIdentity,
-      ),
+      onLongPressStart: onLongPress,
       child: DecoratedBox(
         decoration: BoxDecoration(
           boxShadow: showShadow

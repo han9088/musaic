@@ -252,7 +252,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
       }
       final source = _currentSource;
       final sourceAlbums = _sources.catalog.value;
-      final target = await _readCatalog(sourceAlbums);
+      final nextCatalog = await _readCatalog(sourceAlbums);
       await _albumColors.restore();
       if (!mounted) return;
       if (source == _renderedSource ||
@@ -264,15 +264,16 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
             identical(sourceAlbums, previousCatalog)) {
           return;
         }
-        setState(() => _commitCatalog(target, sourceAlbums, source));
+        setState(() => _commitCatalog(nextCatalog, sourceAlbums, source));
         return;
       }
 
+      final target = _sourceCanvas.withoutRemovedAlbums(nextCatalog);
       final oldAlbums = _catalog ?? await _mockAlbums;
       if (!mounted) return;
       _sourceCanvas.base ??= oldAlbums;
       if (oldAlbums.isEmpty && target.isEmpty) {
-        setState(() => _commitCatalog(target, sourceAlbums, source));
+        setState(() => _commitCatalog(nextCatalog, sourceAlbums, source));
         return;
       }
       final retainColors = _albumColors.prepareRetention(target);
@@ -323,7 +324,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
         setState(() {
           _sourceTransition.preparing = false;
           _commitCatalog(
-            target,
+            nextCatalog,
             sourceAlbums,
             source,
             retainColors: retainColors,
@@ -335,7 +336,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
         targetAlbums: target,
         exit: exit,
         enter: enter,
-        entranceReady: source == _HomeMusicSource.audius
+        artworkReady: source == _HomeMusicSource.audius
             ? _warmAudiusArtwork(
                 target,
                 snapshot,
@@ -344,8 +345,8 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
                 retainedLeases: sourceXeroxLeases,
               )
             : null,
-        onHandoff: (target) => _commitCatalog(
-          target,
+        onHandoff: (_) => _commitCatalog(
+          nextCatalog,
           _sources.catalog.value,
           _currentSource,
           retainColors: retainColors,
@@ -786,6 +787,23 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     if (index >= 0) _albumLayout.flowPosition = index.toDouble();
   }
 
+  Future<void> _removeCanvasAlbum(Map<String, dynamic> album) async {
+    final focused = _focusedFlowAlbum;
+    if (await _sourceCanvas.removeAlbum(album) && mounted) {
+      _refreshCanvasCatalog(focused);
+    }
+  }
+
+  void _refreshCanvasCatalog(String? focused) {
+    setState(() {
+      _albumLayout.clear();
+      _interaction.resetForLayoutChange();
+      _albumColors.retainAlbums(_catalog ?? const []);
+      _colorOrganization.retainAvailableFamilies();
+      _restoreFlowFocus(_catalog, previous: focused);
+    });
+  }
+
   @override
   void initState() {
     super.initState();
@@ -862,15 +880,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     _session?.restorePlayback(_sources.provider?.id);
     _restoreFlowFocus(_catalog);
     _stopCanvasListener = _sourceCanvas.watch(_sources, () {
-      if (!mounted) return;
-      final focused = _focusedFlowAlbum;
-      setState(() {
-        _albumLayout.clear();
-        _interaction.resetForLayoutChange();
-        _albumColors.retainAlbums(_catalog ?? const []);
-        _colorOrganization.retainAvailableFamilies();
-        _restoreFlowFocus(_catalog, previous: focused);
-      });
+      if (mounted) _refreshCanvasCatalog(_focusedFlowAlbum);
     });
     List<ProviderAlbum>? lastCatalog = initialCatalog;
     _stopSourceListener = _sources.catalog.subscribe((albums) {
@@ -1452,12 +1462,14 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
         builder: (_, menuVisible, flow) =>
             TickerMode(enabled: !menuVisible, child: flow!),
         child: AlbumCoverFlow(
+          key: ValueKey(_sourceCanvas.removedAlbumCount),
           wallpaperKeys: _desktopWallpaperEnabled
               ? DesktopWallpaper.keys
               : null,
           albums: _albumLayout.flowAlbums ?? albums,
           haptics: _haptics,
           playback: _playback,
+          onDeleteAlbum: _removeCanvasAlbum,
           xerox: _artworkMode.enabled,
           initialPosition: _albumLayout.flowPosition,
           wrapArtwork: widget.mediaSession == null || _sourceCanvas.isExtension
@@ -1488,6 +1500,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
       transform: _transform,
       interaction: _interaction,
       playback: _playback,
+      onDeleteAlbum: _removeCanvasAlbum,
       xerox: _artworkMode.enabled,
       tileMotionEnabled: _animatedCovers.enabled.value,
       perspective: _canvasBaseAngle,

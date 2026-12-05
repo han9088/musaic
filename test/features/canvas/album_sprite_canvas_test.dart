@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:musaic/features/artwork/presentation/album_color_family.dart';
 import 'package:musaic/features/canvas/album_artwork_atlas.dart';
 import 'package:musaic/features/canvas/album_canvas_viewport.dart';
 import 'package:musaic/features/canvas/album_cover_entrance.dart';
@@ -88,6 +89,107 @@ void main() {
 
     await tester.pumpWidget(app('local:missing'));
     expect(batched, findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  testWidgets('album wall motion continues through a touch and drag', (
+    tester,
+  ) async {
+    final cache = Directory.systemTemp.createTempSync('musaic-motion-test-');
+    const pathChannel = MethodChannel('plugins.flutter.io/path_provider');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(pathChannel, (_) async => cache.path);
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(pathChannel, null);
+      cache.deleteSync(recursive: true);
+    });
+    final transform = TransformationController();
+    final playback = AlbumPlayback();
+    final interaction = CanvasInteractionState(CanvasDrift());
+    addTearDown(transform.dispose);
+    addTearDown(playback.dispose);
+    addTearDown(interaction.dispose);
+    const covers = [
+      '02_rooms_without_echo',
+      '03_ink_beneath_water',
+      '07_glass_hours',
+      '10_the_shape_of_silence',
+      '15_fields_in_ochre_green',
+      '18_the_house_of_warm_sand',
+      '19_continuous_surface',
+      '21_secondhand_sundays',
+    ];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AlbumCanvasViewport(
+          albums: [
+            for (final cover in covers)
+              {'asset': 'assets/albums/$cover.jpg', 'title': cover},
+          ],
+          layout: HomeAlbumLayoutState(),
+          transform: transform,
+          interaction: interaction,
+          playback: playback,
+          xerox: false,
+          interactionBlocked: false,
+          tileMotionEnabled: true,
+          artworkFamilyOf: (_) => const AlbumColorFamily(
+            id: 'red',
+            label: 'Red',
+            hue: 0,
+            isNeutral: false,
+          ),
+          perspectiveEnabled: false,
+          onViewportSizeChanged: (_) {},
+          onTileSelected: (_, _) {},
+          animateSourceTile: (_, _, child) => child,
+        ),
+      ),
+    );
+    final batched = find.byType(AlbumSpriteCanvas);
+    for (var i = 0; i < 35 && batched.evaluate().isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 40)),
+      );
+      await tester.pump(const Duration(milliseconds: 40));
+    }
+    final motion = tester.widget<AlbumSpriteCanvas>(batched).tileMotion!;
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(motion.isActive, isTrue);
+
+    final gesture = await tester.startGesture(tester.getCenter(batched));
+    await tester.pump();
+    expect(motion.isActive, isTrue, reason: 'pointer down keeps the motion');
+
+    final cell = AlbumGridSnapshot.fullyVisibleCells(
+      Offset.zero & tester.getSize(batched),
+      transform.value,
+    ).firstWhere(motion.hidesStaticCover);
+    final tile = albumGridRect(cell);
+    await gesture.moveBy(const Offset(0, -24));
+    await gesture.moveBy(Offset(0, -tile.top - 20));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(interaction.touching, isTrue);
+    final clipped = MatrixUtils.transformRect(transform.value, tile);
+    expect(clipped.top, lessThan(0));
+    expect(clipped.bottom, greaterThan(0));
+    expect(motion.isActive, isTrue, reason: 'dragging keeps the motion');
+
+    await tester.pump(const Duration(seconds: 2));
+    if (motion.isActive) {
+      // The folder uses a real clock so it can sleep between animation phases.
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 2600)),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(motion.commits.value, isNotEmpty);
+    expect(motion.isActive, isFalse);
+    await tester.pump(const Duration(seconds: 2));
+    expect(motion.isActive, isFalse, reason: 'a held drag delays new motion');
+
+    await gesture.up();
     await tester.pumpWidget(const SizedBox.shrink());
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 

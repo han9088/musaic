@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:musaic/app/bottom_sheet_host.dart';
 import 'package:musaic/features/canvas/album_grid_snapshot.dart';
 import 'package:musaic/features/canvas/album_canvas_viewport.dart';
+import 'package:musaic/features/canvas/selected_album.dart';
 import 'package:musaic/services/extensions/extension_library.dart';
 import 'package:musaic/storage/extensions/extension_files.dart';
 import 'package:musaic/storage/extensions/installed_extension.dart';
@@ -37,6 +38,7 @@ class RotationAlbumCache extends MockAlbumCache {
   Future<List<Map<String, dynamic>>> load() async => List.generate(
     17,
     (i) => {
+      'id': 'test-album-$i',
       'asset': 'assets/albums/02_rooms_without_echo.jpg',
       'artist': 'Artist $i',
       'title': 'Album $i',
@@ -92,6 +94,103 @@ class _CanvasStorage extends Fake implements MusicSourceStorage {
 }
 
 void main() {
+  testWidgets(
+    'long press deletes an album from both layouts after confirmation',
+    (tester) async {
+      _mockRotationPlugins(tester);
+      final previous = SharedPreferencesAsyncPlatform.instance;
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.empty();
+      addTearDown(() => SharedPreferencesAsyncPlatform.instance = previous);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(800, 400);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      Widget app() => MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: AppBottomSheetHost(
+          child: HomePage(albumCache: RotationAlbumCache()),
+        ),
+      );
+      Future<void> animate() async {
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pump();
+      }
+
+      Future<void> openDeleteConfirmation() async {
+        await animate();
+        await tester.tap(find.text('Delete'));
+        await animate();
+        expect(find.text('Delete album?'), findsOneWidget);
+      }
+
+      List<Map<String, dynamic>> flowAlbums() =>
+          tester.widget<AlbumCoverFlow>(find.byType(AlbumCoverFlow)).albums;
+      AlbumCanvasViewport canvas() =>
+          tester.widget<AlbumCanvasViewport>(find.byType(AlbumCanvasViewport));
+
+      await tester.pumpWidget(app());
+      await animate();
+      final initial = flowAlbums();
+      final cover = find.byKey(const ValueKey('cover-0'));
+      expect(initial.first['id'], 'test-album-0');
+
+      await tester.longPress(cover);
+      await openDeleteConfirmation();
+      await tester.tap(find.text('Cancel'));
+      await animate();
+      expect(flowAlbums(), initial);
+
+      await tester.longPress(cover);
+      await openDeleteConfirmation();
+      await tester.tap(find.widgetWithText(TextButton, 'Delete'));
+      await animate();
+      final remaining = initial.skip(1).map((album) => album['id']).toList();
+      expect(flowAlbums().map((album) => album['id']), remaining);
+
+      tester.view.physicalSize = const Size(400, 800);
+      await animate();
+      expect(canvas().albums.map((album) => album['id']), remaining);
+
+      const tile = Offset(170, 330);
+      await tester.longPressAt(tile);
+      await openDeleteConfirmation();
+      await tester.tap(find.text('Cancel'));
+      await animate();
+
+      await tester.tapAt(tile);
+      await animate();
+      final (row, column) = canvas().layout.selectedAlbum!;
+      final selectedId = canvas().layout.albumAt(
+        row,
+        column,
+        canvas().albums,
+      )['id'];
+      final selected = find.byKey(ValueKey(('selected-cover', (row, column))));
+      tester.widget<SelectedAlbum>(selected).onOpen(tester.element(selected));
+      await animate();
+      final popup = find.byKey(const ValueKey('album-cover-popup'));
+      await tester.longPress(popup);
+      await openDeleteConfirmation();
+      await tester.tap(find.widgetWithText(TextButton, 'Delete'));
+      await animate();
+      await animate();
+      expect(popup, findsNothing);
+      final afterPopup = remaining.where((id) => id != selectedId).toList();
+      expect(canvas().albums.map((album) => album['id']), afterPopup);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(app());
+      await animate();
+      expect(canvas().albums.map((album) => album['id']), afterPopup);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
   testWidgets(
     'canvas speed stays scoped to canvas after rotating to Cover Flow',
     (tester) async {

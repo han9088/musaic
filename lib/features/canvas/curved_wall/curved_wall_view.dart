@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import '../album_grid_snapshot.dart';
 import 'curved_wall_artwork.dart';
 import 'curved_wall_controller.dart';
+import 'curved_wall_exit_gesture.dart';
 import 'curved_wall_painter.dart';
 import 'curved_wall_projection.dart';
 
@@ -70,9 +71,10 @@ class _CurvedWallViewState extends State<CurvedWallView> {
   void _updateReveal() {
     final wall = widget.wall;
     // 两个表面接缝只占最初几个逻辑像素，封面开始明显移动前结束叠绘。
+    // 退出预览由曲面保留滚动位置，直到确认退出才交给平面画布。
     _surfaceReveal.value = !wall.active.value
         ? 0
-        : _reduceMotion
+        : _reduceMotion || wall.isPreviewingExit
         ? 1
         : CurvedWallProjection.smooth(0, .018, wall.progress);
   }
@@ -139,7 +141,21 @@ class _CurvedWallViewState extends State<CurvedWallView> {
             builder: (_, opacity, child) =>
                 Offstage(offstage: active && opacity == 1, child: child),
           ),
-          if (active && artwork != null) _curved(artwork),
+          if (active && artwork != null)
+            RawGestureDetector(
+              key: ObjectKey(widget.wall),
+              excludeFromSemantics: true,
+              gestures: {
+                CurvedWallExitGestureRecognizer:
+                    GestureRecognizerFactoryWithHandlers<
+                      CurvedWallExitGestureRecognizer
+                    >(
+                      () => CurvedWallExitGestureRecognizer(widget.wall),
+                      (_) {},
+                    ),
+              },
+              child: _curved(artwork),
+            ),
         ],
       );
     },

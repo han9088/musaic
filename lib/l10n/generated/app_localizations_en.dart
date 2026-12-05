@@ -314,6 +314,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get artworkSaveFailed => 'Couldn’t save the cover. Try another image.';
 
   @override
+  String get albumDelete => 'Delete';
+
+  @override
+  String get albumDeleteTitle => 'Delete album?';
+
+  @override
+  String get albumDeleteDescription =>
+      'Remove this album from the canvas and Cover Flow.';
+
+  @override
+  String get albumDeleteFailed => 'Couldn’t delete the album. Try again.';
+
+  @override
   String get settings => 'Settings';
 
   @override

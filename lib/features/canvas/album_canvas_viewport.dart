@@ -70,6 +70,7 @@ class AlbumCanvasViewport extends StatefulWidget {
     this.sensorEnabled = true,
     this.curvedWall,
     this.onViewportSettled,
+    this.onDeleteAlbum,
   });
 
   static bool useWidgetGridForBenchmark = false;
@@ -92,6 +93,7 @@ class AlbumCanvasViewport extends StatefulWidget {
   final CurvedWallController? curvedWall;
   final ValueChanged<Size> onViewportSizeChanged;
   final VoidCallback? onViewportSettled;
+  final Future<void> Function(Map<String, dynamic> album)? onDeleteAlbum;
   final void Function(int row, int column) onTileSelected;
   final Widget Function(int row, int column, Widget child) animateSourceTile;
   final void Function(Map<String, dynamic> album, Color accent)?
@@ -317,6 +319,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
       _dismissCover();
       return;
     }
+    _tileMotion.cancelAt((row, column));
     widget.onTileSelected(row, column);
   }
 
@@ -408,8 +411,9 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
     _syncAtlas();
     final previousLift = _liftedAlbum;
     _syncLift();
-    if (_liftedAlbum != null && _liftedAlbum != previousLift) {
-      _tileMotion.pause();
+    final selected = layout.selectedAlbum;
+    if (selected != null && _liftedAlbum != previousLift) {
+      _tileMotion.cancelAt(selected);
     }
     _syncTileMotion();
   }
@@ -444,22 +448,24 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
     super.dispose();
   }
 
-  bool get _motionAllowed {
+  bool get _canStartTileMotion {
     final interaction = widget.interaction;
-    return widget.tileMotionEnabled &&
-        widget.curvedWall?.active.value != true &&
-        widget.artworkFamilyOf != null &&
-        widget.albums.isNotEmpty &&
-        _appResumed &&
-        _routeVisible &&
-        _sheets?.snapshot.isPresented != true &&
-        !widget.interactionBlocked &&
-        _popupCell == null &&
-        !customArtworkMenuVisible.value &&
-        !interaction.touching &&
+    return !interaction.touching &&
         interaction.pressedPointers.isEmpty &&
         interaction.drift.velocity.distance <= CanvasDrift.idleSpeed * 2;
   }
+
+  bool get _motionAllowed =>
+      widget.tileMotionEnabled &&
+      widget.curvedWall?.active.value != true &&
+      widget.artworkFamilyOf != null &&
+      widget.albums.isNotEmpty &&
+      _appResumed &&
+      _routeVisible &&
+      _sheets?.snapshot.isPresented != true &&
+      !widget.interactionBlocked &&
+      _popupCell == null &&
+      !customArtworkMenuVisible.value;
 
   void _syncWallAvailability() {
     final wall = widget.curvedWall;
@@ -500,6 +506,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
       projection == null
           ? transform
           : (projection.clone()..multiply(transform)),
+      canStart: _canStartTileMotion,
     );
   }
 
@@ -674,11 +681,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
         source: source,
         onReturned: restoreSource,
         aboveCoverFloor: fromFloor,
-        onCoverLongPress: customArtworkMenuAction(
-          context,
-          asset,
-          _artworkIdentityFor(album),
-        ),
+        coverLongPress: (close) => _albumLongPress(album, beforeDelete: close),
         artwork: albumArtwork(
           asset,
           artworkIdentity: _artworkIdentityFor(album),
@@ -764,7 +767,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: () => _selectFlatTile(row, column),
-            onLongPressStart: customArtworkMenuAction(context, asset, identity),
+            onLongPressStart: _albumLongPress(album),
             child: artwork,
           ),
         ),
@@ -772,12 +775,24 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
     );
   }
 
-  GestureLongPressStartCallback? _longPressAt(int row, int column) {
-    final album = widget.layout.albumAt(row, column, widget.albums);
+  GestureLongPressStartCallback? _longPressAt(int row, int column) =>
+      _albumLongPress(widget.layout.albumAt(row, column, widget.albums));
+
+  GestureLongPressStartCallback? _albumLongPress(
+    Map<String, dynamic> album, {
+    Future<void> Function()? beforeDelete,
+  }) {
+    final delete = widget.onDeleteAlbum;
     return customArtworkMenuAction(
       context,
       album['asset'] as String,
       _artworkIdentityFor(album),
+      onDelete: delete == null
+          ? null
+          : () async {
+              await beforeDelete?.call();
+              await delete(album);
+            },
     );
   }
 
@@ -817,6 +832,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
       SelectedAlbum(
         key: ValueKey(('selected-cover', (row, column))),
         onOpen: (context) => _openAlbum(context, row, column),
+        onLongPress: _albumLongPress(album),
         onPlaybackPressed: widget.interaction.pauseForSelection,
         playback: isPublishedCover(album) ? null : widget.playback,
         liftScale: scale,

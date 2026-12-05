@@ -1,10 +1,103 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:musaic/features/coverflow/album_coverflow.dart';
+import 'package:musaic/features/pocket_protection/pocket_touch_guard.dart';
 
 void main() {
+  testWidgets('landscape swipes keep tracking while proximity reports near', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(800, 400);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final sensor = StreamController<bool>.broadcast();
+    addTearDown(sensor.close);
+    var cancels = 0;
+    var position = 0.0;
+    var overlayTaps = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PocketTouchGuard(
+          enabled: true,
+          proximityEvents: () => sensor.stream,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Listener(
+                onPointerCancel: (_) => cancels++,
+                child: AlbumCoverFlow(
+                  albums: const [
+                    {
+                      'asset': 'assets/albums/02_rooms_without_echo.jpg',
+                      'artist': 'Artist',
+                      'title': 'Album',
+                    },
+                  ],
+                  onMotionChanged: (value, _) => position = value,
+                ),
+              ),
+              Positioned(
+                right: 0,
+                top: 0,
+                width: 80,
+                height: 80,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => overlayTaps++,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    const frame = Duration(milliseconds: 16);
+    final drag = await tester.startGesture(const Offset(550, 200));
+    await drag.moveBy(const Offset(-60, 0));
+    await tester.pump(frame);
+    await drag.moveBy(const Offset(-60, 0));
+    await tester.pump(frame);
+    final beforeNear = position;
+    expect(beforeNear, greaterThan(0));
+    sensor.add(true);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 6));
+    await drag.moveBy(const Offset(-100, 0));
+    await tester.pump(frame);
+    expect(cancels, 0);
+    expect(position, greaterThan(beforeNear));
+    await drag.up();
+    final beforeReverse = position;
+    await tester.dragFrom(const Offset(300, 200), const Offset(190, 0));
+    await tester.pump(frame);
+    expect(position, lessThan(beforeReverse));
+
+    const overlay = Offset(760, 40);
+    await tester.tapAt(overlay);
+    expect(overlayTaps, 0);
+    sensor.add(false);
+    await tester.pump();
+    await tester.tapAt(overlay);
+    expect(overlayTaps, 1);
+
+    tester.view.physicalSize = const Size(400, 800);
+    await tester.pump();
+    final portraitDrag = await tester.startGesture(const Offset(150, 400));
+    await portraitDrag.moveBy(const Offset(70, 0));
+    sensor.add(true);
+    await tester.pump();
+    await tester.pump();
+    expect(cancels, 1);
+    await portraitDrag.up();
+    await tester.pumpWidget(const SizedBox.shrink());
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
   Future<void> mount(WidgetTester tester, ValueChanged<double> changed) async {
     await tester.pumpWidget(
       MaterialApp(

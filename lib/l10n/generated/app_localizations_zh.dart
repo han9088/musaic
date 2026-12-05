@@ -300,6 +300,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get artworkSaveFailed => '无法保存封面，请换一张图片试试。';
 
   @override
+  String get albumDelete => '删除';
+
+  @override
+  String get albumDeleteTitle => '删除专辑？';
+
+  @override
+  String get albumDeleteDescription => '将这张专辑从画布和 Cover Flow 移除。';
+
+  @override
+  String get albumDeleteFailed => '无法删除专辑，请重试。';
+
+  @override
   String get settings => '设置';
 
   @override

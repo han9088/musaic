@@ -35,6 +35,7 @@ class AlbumCoverFlow extends StatefulWidget {
     this.wallpaperKeys,
     this.initialTilt = 0,
     this.onMotionChanged,
+    this.onDeleteAlbum,
     this.wrapArtwork,
     this.allowPhotoCapture = true,
     this.retainedLandscapeViewport,
@@ -45,6 +46,7 @@ class AlbumCoverFlow extends StatefulWidget {
   final double movementRate;
   final double initialTilt;
   final void Function(double position, double tilt)? onMotionChanged;
+  final Future<void> Function(Map<String, dynamic> album)? onDeleteAlbum;
   final bool allowPhotoCapture;
   final Size? retainedLandscapeViewport;
   final Widget Function(Widget artwork)? wrapArtwork;
@@ -568,10 +570,12 @@ class _AlbumCoverFlowState extends State<AlbumCoverFlow>
       ),
     );
     final playingButton = _playButton(album, destination, size);
+    final delete = widget.onDeleteAlbum;
     final onLongPress = customArtworkMenuAction(
       context,
       album['asset'] as String,
       id == null ? null : ArtworkIdentity(id),
+      onDelete: delete == null ? null : () => delete(album),
     );
     final card = GestureDetector(
       onLongPressStart: onLongPress,

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:proximity_sensor/proximity_sensor.dart';
@@ -115,10 +116,91 @@ class _PocketTouchGuardState extends State<PocketTouchGuard> {
   }
 
   @override
-  Widget build(BuildContext context) => Listener(
+  Widget build(BuildContext context) => _PocketPointerListener(
+    covered: _covered,
     onPointerDown: widget.enabled ? _trackPointer : null,
     onPointerUp: (event) => _activePointers.remove(event.pointer),
     onPointerCancel: (event) => _activePointers.remove(event.pointer),
-    child: AbsorbPointer(absorbing: _covered, child: widget.child),
+    child: widget.child,
   );
+}
+
+/// Allows touches on this surface while the proximity sensor reports near.
+class PocketTouchExemption extends MetaData {
+  const PocketTouchExemption({
+    super.key,
+    required bool enabled,
+    required super.child,
+  }) : super(metaData: enabled ? PocketTouchExemption : null);
+}
+
+class _PocketPointerListener extends Listener {
+  const _PocketPointerListener({
+    required this.covered,
+    required super.onPointerDown,
+    required super.onPointerUp,
+    required super.onPointerCancel,
+    required super.child,
+  });
+
+  final bool covered;
+
+  @override
+  _RenderPocketPointerListener createRenderObject(BuildContext context) =>
+      _RenderPocketPointerListener()
+        ..covered = covered
+        ..onPointerDown = onPointerDown
+        ..onPointerUp = onPointerUp
+        ..onPointerCancel = onPointerCancel;
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    covariant _RenderPocketPointerListener renderObject,
+  ) {
+    super.updateRenderObject(context, renderObject);
+    renderObject.covered = covered;
+  }
+}
+
+class _RenderPocketPointerListener extends RenderPointerListener {
+  bool _covered = false;
+  set covered(bool value) {
+    if (_covered == value) return;
+    _covered = value;
+    markNeedsSemanticsUpdate();
+  }
+
+  bool _hitsExemption(BoxHitTestResult result) => result.path.any(
+    (entry) =>
+        entry.target is RenderMetaData &&
+        (entry.target as RenderMetaData).metaData == PocketTouchExemption,
+  );
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    if (onPointerDown == null) return super.hitTest(result, position: position);
+    if (!size.contains(position)) return false;
+    if (_covered) {
+      // Probe the visible target before adding anything to the real event path.
+      final probe = BoxHitTestResult();
+      if (!hitTestChildren(probe, position: position) ||
+          !_hitsExemption(probe)) {
+        return true;
+      }
+      return hitTestChildren(result, position: position);
+    }
+    final hit = hitTestChildren(result, position: position);
+    // Only protected touches enter the set that can be cancelled on coverage.
+    if (hit && !_hitsExemption(result)) {
+      result.add(BoxHitTestEntry(this, position));
+    }
+    return hit;
+  }
+
+  @override
+  void describeSemanticsConfiguration(SemanticsConfiguration config) {
+    super.describeSemanticsConfiguration(config);
+    config.isBlockingUserActions = _covered;
+  }
 }

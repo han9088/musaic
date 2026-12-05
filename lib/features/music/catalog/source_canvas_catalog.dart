@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:signals_flutter/signals_flutter.dart';
 
@@ -5,10 +7,17 @@ import '../../../services/extensions/extension_library.dart';
 import '../../../services/music/music_source_controller.dart';
 import '../../../storage/music/music_source_canvas.dart';
 import '../../../storage/music/music_source_storage.dart';
+import '../../../storage/music/removed_canvas_albums_store.dart';
 
 /// Combines the selected source's publications with its own display catalog.
 /// A third-party source owns its entire canvas. Playback keeps its own catalog.
 final class SourceCanvasCatalog {
+  final _removedAlbumsStore = RemovedCanvasAlbumsStore();
+  Set<String> _removedAlbums = const {};
+  Future<bool>? _restoringRemovedAlbums;
+  Future<void> _pendingRemoval = Future.value();
+  int get removedAlbumCount => _removedAlbums.length;
+
   List<Map<String, dynamic>>? _base;
   List<Map<String, dynamic>>? get base => _base;
   set base(List<Map<String, dynamic>>? value) {
@@ -24,18 +33,64 @@ final class SourceCanvasCatalog {
   StoredSourceCanvas? _selected;
   List<PublishedCover>? _previous;
 
+  static String _albumId(Map<String, dynamic> album) =>
+      (album['id'] as String?) ??
+      'cover:${jsonEncode([album['asset'], album['title'], album['artist']])}';
+
+  List<Map<String, dynamic>> withoutRemovedAlbums(
+    List<Map<String, dynamic>> albums,
+  ) => _removedAlbums.isEmpty
+      ? albums
+      : [
+          for (final album in albums)
+            if (!_removedAlbums.contains(_albumId(album))) album,
+        ];
+
+  Future<bool> _restoreRemovedAlbums() =>
+      _restoringRemovedAlbums ??= _removedAlbumsStore.read().then(
+        (ids) {
+          if (ids.isEmpty) return false;
+          _removedAlbums = ids;
+          _compose();
+          return true;
+        },
+        onError: (Object error, StackTrace stack) {
+          _restoringRemovedAlbums = null;
+          Error.throwWithStackTrace(error, stack);
+        },
+      );
+
+  Future<bool> removeAlbum(Map<String, dynamic> album) {
+    final id = _albumId(album);
+    final operation = _pendingRemoval.then((_) async {
+      await _restoreRemovedAlbums();
+      if (_removedAlbums.contains(id)) return false;
+      final updated = {..._removedAlbums, id};
+      await _removedAlbumsStore.write(updated);
+      _removedAlbums = updated;
+      _compose();
+      return true;
+    });
+    _pendingRemoval = operation.then<void>((_) {}, onError: (Object _) {});
+    return operation;
+  }
+
   void _compose() {
-    visible = isExtension
+    final albums = isExtension
         ? _published
         : hasPublications
         ? [...?_base, ..._published!]
         : _base;
+    visible = albums == null ? null : withoutRemovedAlbums(albums);
   }
 
   VoidCallback watch(MusicSourceController sources, VoidCallback changed) {
     final library = sources.extensions;
     if (ExtensionLibrary.supported) library.restore().ignore();
     var watching = true;
+    _restoreRemovedAlbums().then((restored) {
+      if (watching && restored) changed();
+    }).ignore();
     final stop = effect(() {
       final extension = ExtensionLibrary.supported
           ? library.selectedId.value

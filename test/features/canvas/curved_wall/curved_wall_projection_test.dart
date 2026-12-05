@@ -184,6 +184,32 @@ void main() {
     expect(wall.progress * travel - 55, inInclusiveRange(.7, 1.7));
   });
 
+  test('cancelled exit returns to the floor and an upward flick closes it', () {
+    final initial = transform.value.clone();
+    wall.beginPull();
+    wall.updatePull(size.height / 2);
+    wall.endPull(0);
+    wall.advance(Duration.zero);
+
+    expect(wall.beginExit(), isTrue);
+    wall.updateExit(-size.height / 2);
+    wall.endExit(null);
+    wall.advance(const Duration(milliseconds: 500));
+    expect(wall.isExpanded, isTrue);
+    expect(transform.value, initial);
+
+    expect(wall.beginExit(), isTrue);
+    wall.updateExit(-110);
+    expect(wall.progress, greaterThan(.5));
+    wall.endExit(-700);
+    wall.advance(const Duration(milliseconds: 540));
+    expect(wall.progress, lessThan(1 - 110 / (size.height / 2)));
+    expect(wall.active.value, isTrue);
+    wall.advance(const Duration(milliseconds: 900));
+    wall.advance(const Duration(milliseconds: 916));
+    expect(wall.active.value, isFalse);
+  });
+
   test(
     'foreground covers travel continuously toward their floor positions',
     () {

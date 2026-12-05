@@ -21,32 +21,35 @@ bool _editingCover = false;
 final _menuVisible = ValueNotifier(false);
 ValueListenable<bool> get customArtworkMenuVisible => _menuVisible;
 
-enum _CoverAction { chooseImage, restore }
+enum _CoverAction { chooseImage, restore, delete }
 
 GestureLongPressStartCallback? customArtworkMenuAction(
   BuildContext context,
   String asset,
-  ArtworkIdentity? identity,
-) {
+  ArtworkIdentity? identity, {
+  Future<void> Function()? onDelete,
+}) {
   final store = CustomArtworkScope.read(context);
-  if (store == null) return null;
+  if (store == null && onDelete == null) return null;
   return (details) => _showMenu(
     context,
     details.globalPosition,
     store,
     identity?.value ?? asset,
+    onDelete,
   );
 }
 
 Future<void> _showMenu(
   BuildContext context,
   Offset position,
-  CustomArtworkStore store,
+  CustomArtworkStore? store,
   String key,
+  Future<void> Function()? onDelete,
 ) async {
-  if (_editingCover) return;
+  if (_editingCover || !context.mounted) return;
   final l10n = AppLocalizations.of(context);
-  final hasCustomCover = store.revisionOf(key) != null;
+  final hasCustomCover = store?.revisionOf(key) != null;
   _CoverAction? action;
   _editingCover = true;
   try {
@@ -86,16 +89,17 @@ Future<void> _showMenu(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                ListTile(
-                  leading: const Icon(PhosphorIcons.image),
-                  title: Text(
-                    hasCustomCover
-                        ? l10n.artworkChangeCover
-                        : l10n.artworkAddCover,
+                if (store != null)
+                  ListTile(
+                    leading: const Icon(PhosphorIcons.image),
+                    title: Text(
+                      hasCustomCover
+                          ? l10n.artworkChangeCover
+                          : l10n.artworkAddCover,
+                    ),
+                    onTap: () =>
+                        Navigator.of(context).pop(_CoverAction.chooseImage),
                   ),
-                  onTap: () =>
-                      Navigator.of(context).pop(_CoverAction.chooseImage),
-                ),
                 if (hasCustomCover)
                   ListTile(
                     leading: const Icon(PhosphorIcons.arrowCounterClockwise),
@@ -103,14 +107,43 @@ Future<void> _showMenu(
                     onTap: () =>
                         Navigator.of(context).pop(_CoverAction.restore),
                   ),
+                if (onDelete != null)
+                  ListTile(
+                    leading: const Icon(PhosphorIcons.trash),
+                    title: Text(l10n.albumDelete),
+                    onTap: () => Navigator.of(context).pop(_CoverAction.delete),
+                  ),
               ],
             ),
           ),
         ),
       ),
     );
+    if (!context.mounted) return;
+    if (action == _CoverAction.delete && onDelete != null) {
+      final confirmed = await showAppDialog<bool>(
+        context: context,
+        waitForDismissal: true,
+        builder: (context) => AppAlertDialog(
+          title: Text(l10n.albumDeleteTitle),
+          content: Text(l10n.albumDeleteDescription),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: Text(l10n.albumDelete),
+            ),
+          ],
+        ),
+      );
+      if (confirmed == true && context.mounted) await onDelete();
+      return;
+    }
     _menuVisible.value = false;
-    if (action == null) return;
+    if (action == null || store == null) return;
     if (action == _CoverAction.restore) {
       await store.restore(key);
       return;
@@ -121,9 +154,11 @@ Future<void> _showMenu(
     await store.save(key, await _coverBytes(file));
   } catch (_) {
     if (context.mounted) {
-      final message = action == _CoverAction.restore
-          ? l10n.artworkRestoreFailed
-          : l10n.artworkSaveFailed;
+      final message = switch (action) {
+        _CoverAction.delete => l10n.albumDeleteFailed,
+        _CoverAction.restore => l10n.artworkRestoreFailed,
+        _ => l10n.artworkSaveFailed,
+      };
       showAppNotification(
         context,
         message: message,

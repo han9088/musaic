@@ -53,15 +53,13 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pump();
     expect(sensor.hasListener, isTrue);
-    expect(
-      tester.widget<AbsorbPointer>(find.byType(AbsorbPointer)).absorbing,
-      isFalse,
-    );
+    await tester.tapAt(location);
+    expect(taps, 2);
     sensor.add(true);
     await tester.pump();
     sensor.addError(StateError('sensor unavailable'));
     await tester.pump();
     await tester.tapAt(location);
-    expect(taps, 2);
+    expect(taps, 3);
   });
 }

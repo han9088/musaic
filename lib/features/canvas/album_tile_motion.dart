@@ -69,7 +69,11 @@ class AlbumTileMotion extends ChangeNotifier {
   Matrix4? _sceneToViewport;
   AlbumGridCell? _visibleAnchor;
 
-  void updateViewport(Size viewport, Matrix4 sceneToViewport) {
+  void updateViewport(
+    Size viewport,
+    Matrix4 sceneToViewport, {
+    required bool canStart,
+  }) {
     _viewport = Offset.zero & viewport;
     _sceneToViewport = sceneToViewport;
     if (viewport.isEmpty) {
@@ -79,17 +83,21 @@ class AlbumTileMotion extends ChangeNotifier {
     var cancelled = false;
     for (final effect in _Effect.values) {
       final run = _runs[effect];
-      if (run == null || run.cells.every(_isVisible)) continue;
+      if (run == null || run.cells.every(_isOnScreen)) continue;
       _end(run);
       cancelled = true;
     }
     if (cancelled) notifyListeners();
+    if (!canStart) {
+      _cancelAttempts();
+      return;
+    }
     if (_visibleAnchor == null || !_isVisible(_visibleAnchor!)) {
       final visible = _visibleCells.iterator;
       _visibleAnchor = visible.moveNext() ? visible.current : null;
     }
     if (_visibleAnchor == null) {
-      pause();
+      _cancelAttempts();
     } else {
       _arm();
     }
@@ -97,6 +105,14 @@ class AlbumTileMotion extends ChangeNotifier {
 
   bool _isVisible(AlbumGridCell cell) =>
       AlbumGridSnapshot.isFullyVisible(cell, _viewport, _sceneToViewport!);
+
+  bool _isOnScreen(AlbumGridCell cell) {
+    final rect = MatrixUtils.transformRect(
+      _sceneToViewport!,
+      albumGridRect(cell),
+    );
+    return rect.isFinite && !rect.isEmpty && rect.overlaps(_viewport);
+  }
 
   Iterable<AlbumGridCell> get _visibleCells =>
       AlbumGridSnapshot.fullyVisibleCells(_viewport, _sceneToViewport!);
@@ -411,10 +427,6 @@ class AlbumTileMotion extends ChangeNotifier {
     for (final effect in _Effect.values) {
       final run = _runs[effect];
       if (run == null) continue;
-      if (!run.cells.every(_isVisible)) {
-        _end(run);
-        continue;
-      }
       final folder = run.folder;
       if (folder != null) {
         if (_folderHold != null) continue;
@@ -485,10 +497,23 @@ class AlbumTileMotion extends ChangeNotifier {
     }
   }
 
-  void pause() {
+  void cancelAt(AlbumGridCell cell) {
+    for (final run in _runs.values) {
+      if (!run.cells.contains(cell)) continue;
+      _end(run);
+      notifyListeners();
+      return;
+    }
+  }
+
+  void _cancelAttempts() {
     _visibleAnchor = null;
     _attemptTimer?.cancel();
     _attemptTimer = null;
+  }
+
+  void pause() {
+    _cancelAttempts();
     if (_runs.isEmpty) return;
     // 生命周期离开时同步撤销临时图层，并释放所有格位占用。
     for (final run in _runs.values.toList()) {

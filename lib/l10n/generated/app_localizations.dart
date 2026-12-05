@@ -659,6 +659,30 @@ abstract class AppLocalizations {
   /// **'无法保存封面，请换一张图片试试。'**
   String get artworkSaveFailed;
 
+  /// No description provided for @albumDelete.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除'**
+  String get albumDelete;
+
+  /// No description provided for @albumDeleteTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除专辑？'**
+  String get albumDeleteTitle;
+
+  /// No description provided for @albumDeleteDescription.
+  ///
+  /// In zh, this message translates to:
+  /// **'将这张专辑从画布和 Cover Flow 移除。'**
+  String get albumDeleteDescription;
+
+  /// No description provided for @albumDeleteFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法删除专辑，请重试。'**
+  String get albumDeleteFailed;
+
   /// No description provided for @settings.
   ///
   /// In zh, this message translates to:

@@ -390,6 +390,101 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('two fingers scrub the Cover Floor exit before release', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final transform = TransformationController();
+    final interaction = CanvasInteractionState(CanvasDrift());
+    final playback = AlbumPlayback();
+    final wall = CurvedWallController(transform);
+    addTearDown(transform.dispose);
+    addTearDown(interaction.dispose);
+    addTearDown(playback.dispose);
+    addTearDown(wall.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AlbumCanvasViewport(
+          albums: const [
+            {'asset': 'local:placeholder', 'title': 'Album'},
+          ],
+          layout: HomeAlbumLayoutState(),
+          transform: transform,
+          interaction: interaction,
+          playback: playback,
+          curvedWall: wall,
+          xerox: false,
+          interactionBlocked: false,
+          perspectiveEnabled: false,
+          sensorEnabled: false,
+          onViewportSizeChanged: (_) {},
+          onTileSelected: (_, _) {},
+          animateSourceTile: (_, _, child) => child,
+        ),
+      ),
+    );
+    expect(wall.beginPull(), isTrue);
+    wall.updatePull(400);
+    wall.endPull(0);
+    wall.advance(Duration.zero);
+    wall.advance(const Duration(milliseconds: 50));
+    await tester.pump();
+    final floorScroll = wall.scrollScene;
+    expect(floorScroll, greaterThan(0));
+
+    const left = Offset(100, 650);
+    const right = Offset(300, 650);
+    await tester.dragFrom(left, const Offset(0, -120));
+    expect(wall.isExpanded, isTrue);
+
+    var first = await tester.startGesture(left);
+    var second = await tester.startGesture(right);
+    await first.moveBy(const Offset(0, -40));
+    await second.moveBy(const Offset(0, 40));
+    expect(wall.isExpanded, isTrue);
+    await first.up();
+    await second.up();
+
+    first = await tester.startGesture(left);
+    second = await tester.startGesture(right);
+    await first.moveBy(const Offset(0, -80));
+    expect(wall.progress, 1);
+    await second.moveBy(const Offset(0, -80));
+    expect(wall.progress, closeTo(.8, 1e-9));
+    await first.moveBy(const Offset(0, 40));
+    await second.moveBy(const Offset(0, 40));
+    expect(wall.progress, closeTo(.9, 1e-9));
+    expect(wall.active.value, isTrue);
+    await first.up();
+    await second.up();
+    wall.advance(const Duration(milliseconds: 450));
+    await tester.pump();
+    expect(wall.isExpanded, isTrue);
+    expect(transform.value, Matrix4.identity());
+
+    first = await tester.startGesture(left);
+    second = await tester.startGesture(right);
+    await first.moveBy(const Offset(0, -410));
+    await second.moveBy(const Offset(0, -410));
+    await tester.pump();
+    expect(wall.progress, 0);
+    expect(wall.active.value, isTrue);
+    expect(find.byType(InteractiveViewer), findsNothing);
+    expect(transform.value, Matrix4.identity());
+
+    await first.up();
+    await second.up();
+    await tester.pump();
+    expect(wall.active.value, isFalse);
+    expect(find.byType(InteractiveViewer), findsOneWidget);
+    expect(transform.value.entry(1, 3), closeTo(floorScroll, 1e-9));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('the entire visible tilted canvas accepts pans at minimum zoom', (
     tester,
   ) async {

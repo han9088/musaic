@@ -33,7 +33,6 @@ class HomeSourceTransition {
   Map<(int, int), SourceTileMotion> enterMotions = const {};
   SourceTransitionPhase? phase;
   Completer<void>? _completer;
-  Future<void>? _entranceReady;
   void Function(List<Map<String, dynamic>>)? _onHandoff;
   double _exitDurationMs = 0;
   double _enterDurationMs = 0;
@@ -47,24 +46,38 @@ class HomeSourceTransition {
     required ({Map<(int, int), SourceTileMotion> tiles, double durationMs})
     enter,
     required void Function(List<Map<String, dynamic>>) onHandoff,
-    Future<void>? entranceReady,
+    Future<void>? artworkReady,
   }) {
-    _onHandoff = onHandoff;
-    _entranceReady = entranceReady?.then<void>((_) {}, onError: (Object _) {});
-    exitMotions = exit.tiles;
-    enterMotions = enter.tiles;
-    _exitDurationMs = exit.durationMs;
-    _enterDurationMs = enter.durationMs;
-    this.targetAlbums = targetAlbums;
-    _completer = Completer<void>();
-    timeline.duration = Duration(
-      milliseconds: (_exitDurationMs + sourceHandoffMs).ceil(),
-    );
-    phase = SourceTransitionPhase.exit;
-    _notifyChanged();
-    _onMotionChanged();
-    timeline.forward(from: 0);
-    return _completer!.future;
+    final done = _completer = Completer<void>();
+    void beginExit() {
+      if (!identical(_completer, done) || !_isMounted()) return;
+      _onHandoff = onHandoff;
+      exitMotions = exit.tiles;
+      enterMotions = enter.tiles;
+      _exitDurationMs = exit.durationMs;
+      _enterDurationMs = enter.durationMs;
+      this.targetAlbums = targetAlbums;
+      timeline.duration = Duration(
+        milliseconds: (_exitDurationMs + sourceHandoffMs).ceil(),
+      );
+      phase = SourceTransitionPhase.exit;
+      _notifyChanged();
+      _onMotionChanged();
+      timeline.forward(from: 0);
+    }
+
+    if (artworkReady == null) {
+      beginExit();
+    } else {
+      // Keep the outgoing wall visible while the incoming covers are prepared.
+      unawaited(
+        artworkReady.then<void>(
+          (_) => beginExit(),
+          onError: (Object _) => beginExit(),
+        ),
+      );
+    }
+    return done.future;
   }
 
   /// 执行当前模块中的advance操作，用于音乐源、媒体库、播放及切换流程。
@@ -83,19 +96,7 @@ class HomeSourceTransition {
   void _handleStatus(AnimationStatus status) {
     if (status != AnimationStatus.completed || !_isMounted()) return;
     if (phase != SourceTransitionPhase.enter) {
-      final readiness = _entranceReady;
-      if (readiness == null) {
-        _beginEntrance();
-      } else {
-        final current = _completer;
-        unawaited(
-          readiness.then((_) {
-            if (_isMounted() && identical(current, _completer)) {
-              _beginEntrance();
-            }
-          }),
-        );
-      }
+      _beginEntrance();
       return;
     }
     phase = null;
@@ -127,7 +128,6 @@ class HomeSourceTransition {
   /// 控制流程的开始、暂停、取消或结束，用于音乐源、媒体库、播放及切换流程。
   void _finish() {
     _onHandoff = null;
-    _entranceReady = null;
     final done = _completer;
     _completer = null;
     if (done != null && !done.isCompleted) done.complete();

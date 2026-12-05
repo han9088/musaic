@@ -16,7 +16,8 @@ Future<void> showAlbumCoverPopup({
   required VoidCallback onReturned,
   bool aboveCoverFloor = false,
   Widget? trackList,
-  GestureLongPressStartCallback? onCoverLongPress,
+  GestureLongPressStartCallback? Function(Future<void> Function() close)?
+  coverLongPress,
 }) async {
   final navigator = Navigator.of(source, rootNavigator: true);
   final origin = RectFlipTransition.originOf(source, navigator);
@@ -29,6 +30,11 @@ Future<void> showAlbumCoverPopup({
       ?.notifier;
 
   late final _AlbumCoverRoute route;
+  final onCoverLongPress = coverLongPress?.call(() async {
+    if (!route.isCurrent) return;
+    navigator.pop();
+    await route.completed;
+  });
   route = _AlbumCoverRoute(
     barrierLabel: MaterialLocalizations.of(source).modalBarrierDismissLabel,
     barrierColor: const Color(0x99000000),

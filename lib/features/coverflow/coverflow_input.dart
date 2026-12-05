@@ -7,6 +7,8 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../pocket_protection/pocket_touch_guard.dart';
+
 /// 封装或定义封面流动输入相关类型与行为，负责Cover Flow 的几何计算、输入处理与动效。
 class CoverFlowInput extends StatefulWidget {
   const CoverFlowInput({
@@ -94,7 +96,10 @@ class _CoverFlowInputState extends State<CoverFlowInput> {
     if (!kIsWeb &&
         (defaultTargetPlatform == TargetPlatform.android ||
             defaultTargetPlatform == TargetPlatform.iOS)) {
-      return widget.child;
+      return PocketTouchExemption(
+        enabled: MediaQuery.orientationOf(context) == Orientation.landscape,
+        child: widget.child,
+      );
     }
     return Focus(
       focusNode: _focus ??= FocusNode(debugLabel: 'Cover Flow'),
