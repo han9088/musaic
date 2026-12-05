@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
@@ -10,6 +11,7 @@ import '../../services/diagnostics/diagnostic_log.dart';
 import '../../ui/theme/app_colors.dart';
 import '../../ui/theme/app_theme.dart';
 import '../../ui/thinking_orbs/thinking_orb.dart';
+import '../app_updates/appcast_update_preview.dart';
 import 'developer_options_unlock.dart';
 import 'legal_document_view.dart';
 
@@ -224,6 +226,11 @@ class _AboutSettingsState extends State<AboutSettings> {
             );
           },
         ),
+        if (kDebugMode)
+          ListTile(
+            title: Text('${l10n.settingsCheckUpdate} · Appcast Mock'),
+            onTap: () => showAppcastUpdatePreview(context),
+          ),
         ListTile(
           title: Text(l10n.settingsPrivacyPolicy),
           trailing: arrow,

@@ -85,7 +85,9 @@ class _AudiusProfileRow extends StatelessWidget {
     final username = handle == null ? null : '@$handle';
     final name = user?.name;
     return ListTile(
-      leading: AudiusAccountAvatar(account: account, size: 40),
+      leading: user == null
+          ? const Icon(PhosphorIcons.userCircle)
+          : AudiusAccountAvatar(account: account, size: 40),
       title: Text(
         user == null ? l10n.audiusConnect : name ?? username ?? user.id,
         maxLines: 1,

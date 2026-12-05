@@ -17,6 +17,7 @@ import 'package:musaic/services/music/music_source_controller.dart';
 import 'package:musaic/services/music/music_models.dart';
 import 'package:musaic/ui/bottom_sheet/bottom_sheet.dart';
 import 'package:musaic/ui/theme/app_theme.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
@@ -170,7 +171,12 @@ void main() {
       expect(visibleControl, findsNothing);
       await tester.drag(pages, const Offset(-320, 0));
       await tester.pumpAndSettle();
-      expect(find.text('Connect Audius'), findsOneWidget);
+      final connectRow = find.widgetWithText(ListTile, 'Connect Audius');
+      final connectPlaceholder = find.descendant(
+        of: connectRow,
+        matching: find.byIcon(PhosphorIcons.userCircle),
+      );
+      expect(connectPlaceholder, findsOneWidget);
       await tester.pump(const Duration(seconds: 5));
       expect(visibleControl, findsOneWidget);
       expect(control, findsOneWidget);
@@ -233,7 +239,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(sources.provider, same(provider));
       expect(sources.catalog.value!.single.title, 'Trending');
-      expect(find.text('Connect Audius'), findsOneWidget);
+      expect(connectPlaceholder, findsOneWidget);
+      expect(_audiusAvatar(), findsNothing);
       expect(store.value, isNull);
 
       await sources.selectMock();
