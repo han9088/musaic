@@ -8,20 +8,19 @@ import 'album_tile_motion_artwork.dart';
 typedef _Album = Map<String, dynamic>;
 
 class AlbumWindWave {
-  AlbumWindWave._(this._tiles, this._covers, this._end);
+  AlbumWindWave._(this._tiles, this._covers);
 
   static const _travel = 1.12;
-  static const _edgeLagRows = 2.0;
-  static const _pulse = .42;
-  static const _settle = 1.2;
-  static const _samplesPerSecond = 120;
+  static const _stepsPerSecond = 120;
   static const _crossfade = .09;
-  static final _response = _sampleResponse();
 
   final Map<AlbumGridCell, _WaveTile> _tiles;
   final Set<AlbumTileMotionCover> _covers;
-  final double _end;
-  double _age = 0;
+  int _lastFrameUs = 0;
+  int _elapsedUs = 0;
+  int _step = 0;
+
+  double get _age => _step / _stepsPerSecond;
 
   static AlbumWindWave? prepare({
     required List<AlbumGridCell> visible,
@@ -34,17 +33,15 @@ class AlbumWindWave {
     required math.Random random,
   }) {
     if (visible.isEmpty) return null;
-    final firstRow = visible.first.$1;
-    final rowSpan = math.max(1, visible.last.$1 - firstRow);
-    final rowDelay = _travel / rowSpan;
-    // 用行距衡量弧度；手机封面行数少，直接沿用网页的 70ms 会看成一条直线。
-    final edgeDelay = (rowDelay * _edgeLagRows).clamp(.07, .38);
-    var firstColumn = visible.first.$2;
-    var lastColumn = firstColumn;
-    for (final (_, column) in visible) {
+    var (firstRow, firstColumn) = visible.first;
+    var (lastRow, lastColumn) = visible.first;
+    for (final (row, column) in visible) {
+      firstRow = math.min(firstRow, row);
+      lastRow = math.max(lastRow, row);
       firstColumn = math.min(firstColumn, column);
       lastColumn = math.max(lastColumn, column);
     }
+    final rows = lastRow - firstRow + 1;
     final columns = lastColumn - firstColumn + 1;
     final visibleAssets = {for (final cell in visible) albumAt(cell)['asset']};
     final unique = <Object, _Album>{};
@@ -68,7 +65,6 @@ class AlbumWindWave {
         : borrowed[album] = borrowCover(album);
 
     final tiles = <AlbumGridCell, _WaveTile>{};
-    var lastDelay = 0.0;
     var retained = <AlbumTileMotionCover>{};
     try {
       for (final cell in visible) {
@@ -109,8 +105,10 @@ class AlbumWindWave {
         }
         final row = cell.$1 - firstRow;
         final column = cell.$2 - firstColumn;
-        final side = columns == 1 ? 0.0 : 2 * column / (columns - 1) - 1;
-        final delay = row * rowDelay + edgeDelay * side * side;
+        final x = (column + .5) / columns;
+        final y = (row + .5) / rows;
+        final side = 2 * x - 1;
+        final delay = row / math.max(1, rows - 1) * _travel + .07 * side * side;
         final seed = math.sin((row * columns + column + 1) * 91.73) * 42183.37;
         final strength = 1.24 + .12 * (seed - seed.floor());
         tiles[cell] = _WaveTile(
@@ -119,8 +117,8 @@ class AlbumWindWave {
           replacement: replacement,
           delay: delay,
           strength: strength,
+          lightAngle: -.18 + .4 * math.sin(4 * x - 2 * y),
         );
-        lastDelay = math.max(lastDelay, delay);
       }
       if (tiles.isEmpty) return null;
       retained = {
@@ -129,7 +127,7 @@ class AlbumWindWave {
           if (tile.after != null) tile.after!,
         ],
       };
-      return AlbumWindWave._(tiles, retained, lastDelay + _settle);
+      return AlbumWindWave._(tiles, retained);
     } finally {
       for (final cover in borrowed.values) {
         if (cover != null && !retained.contains(cover)) cover.release();
@@ -145,51 +143,32 @@ class AlbumWindWave {
     return math.min(difference, 360 - difference) / 24;
   }
 
-  // 把 HTML 风动板的一次推力和弹簧回摆预采样，避免逐格逐帧积分。
-  static ({List<double> angles, double crest}) _sampleResponse() {
-    const step = 1 / _samplesPerSecond;
-    final count = (_settle * _samplesPerSecond).round();
-    final angles = List<double>.filled(count + 1, 0);
-    var angle = 0.0;
-    var velocity = 0.0;
-    var crestIndex = 0;
-    for (var i = 1; i <= count; i++) {
-      final time = i * step;
-      final force = time < _pulse ? math.sin(math.pi * time / _pulse) : 0.0;
-      velocity += (116 * (force * force - angle) - 7.8 * velocity) * step;
-      angle += velocity * step;
-      final tail = ((time - 1) / (_settle - 1)).clamp(0.0, 1.0);
-      angles[i] = angle * (1 - tail * tail * (3 - 2 * tail));
-      if (angles[i] > angles[crestIndex]) crestIndex = i;
-    }
-    return (angles: angles, crest: crestIndex * step);
-  }
-
   bool advance(
     Duration age, {
     required bool Function(AlbumGridCell, Map<String, dynamic>) replace,
   }) {
-    _age = age.inMicroseconds / Duration.microsecondsPerSecond;
+    // 与风动板共用固定步长；掉帧后也只追赶 50ms，避免跳过波头。
+    final now = age.inMicroseconds;
+    _elapsedUs += (now - _lastFrameUs).clamp(0, 50000);
+    _lastFrameUs = now;
+    final endStep =
+        _elapsedUs * _stepsPerSecond ~/ Duration.microsecondsPerSecond;
+    final time = endStep / _stepsPerSecond;
+    var active = false;
     for (final entry in _tiles.entries) {
       final tile = entry.value;
-      final time = _age - tile.delay;
-      tile.angle = _angleAt(time) * tile.strength;
-      if (tile.passedCrest || time < _response.crest) continue;
-      tile.passedCrest = true;
-      if (tile.replacement case final album?) {
-        tile.didReplace = replace(entry.key, album);
+      if (tile.settled) continue;
+      final hadCrest = tile.crestTime != null;
+      for (var i = _step + 1; i <= endStep; i++) {
+        tile.step(i / _stepsPerSecond);
       }
+      if (!hadCrest && tile.crestTime != null && tile.replacement != null) {
+        tile.didReplace = replace(entry.key, tile.replacement!);
+      }
+      active = active || tile.hasVisibleMotionAt(time);
     }
-    return _age < _end;
-  }
-
-  static double _angleAt(double time) {
-    if (time <= 0 || time >= _settle) return 0;
-    final sample = time * _samplesPerSecond;
-    final angles = _response.angles;
-    final index = math.min(sample.floor(), angles.length - 2);
-    final from = angles[index];
-    return from + (angles[index + 1] - from) * (sample - index);
+    _step = endStep;
+    return active;
   }
 
   bool hides(AlbumGridCell cell) => _tiles[cell]?.moving == true;
@@ -203,6 +182,7 @@ class AlbumWindWave {
       double,
       AlbumTileMotionCover?,
       double,
+      double,
     )
     draw,
   ) {
@@ -210,11 +190,11 @@ class AlbumWindWave {
       final tile = entry.value;
       if (!tile.moving) continue;
       final mix = tile.didReplace
-          ? ((_age - tile.delay - _response.crest) / _crossfade).clamp(0.0, 1.0)
+          ? ((_age - tile.crestTime!) / _crossfade).clamp(0.0, 1.0)
           : 0.0;
       final face = mix == 1 ? tile.after! : tile.before;
       final overlay = mix > 0 && mix < 1 ? tile.after : null;
-      draw(entry.key, face, tile.angle, overlay, mix);
+      draw(entry.key, face, tile.angle, overlay, mix, tile.lightChange);
     }
   }
 
@@ -232,16 +212,63 @@ class _WaveTile {
     required this.replacement,
     required this.delay,
     required this.strength,
-  });
+    required this.lightAngle,
+  }) : restGlint = _glint(-lightAngle);
 
   final AlbumTileMotionCover before;
   final AlbumTileMotionCover? after;
   final _Album? replacement;
   final double delay;
   final double strength;
+  final double lightAngle;
+  final double restGlint;
   double angle = 0;
-  bool passedCrest = false;
+  double velocity = 0;
+  double? crestTime;
+  bool settled = false;
   bool didReplace = false;
 
-  bool get moving => angle.abs() > .003;
+  static const _pulse = .42;
+  static const _stepSeconds = 1 / AlbumWindWave._stepsPerSecond;
+  static const _maxAngle = 1.43;
+  static const _flatAngle = .001;
+  static const _visibleRecoil = .006; // 约 0.34°。
+
+  bool get moving => angle.abs() >= _flatAngle;
+
+  double get _recoilSquared => angle * angle + velocity * velocity / 116;
+
+  // 波头经过所有格位、最后一排回摆也已肉眼难辨时即可放大。
+  bool hasVisibleMotionAt(double time) =>
+      time < delay + _pulse ||
+      _recoilSquared >= _visibleRecoil * _visibleRecoil;
+
+  // 仅把相对静止时的明暗变化叠在封面上，保留封面本色。
+  double get lightChange =>
+      (24 * (math.cos(angle) - 1) +
+          29 * (_glint(angle - lightAngle) - restGlint)) /
+      255;
+
+  static double _glint(double angle) =>
+      math.pow(math.max(0.0, math.cos(angle)), 24).toDouble();
+
+  void step(double time) {
+    final local = time - delay;
+    if (local <= 0 || settled) return;
+    final pulse = local < _pulse ? math.sin(math.pi * (local / _pulse)) : 0.0;
+    final target = strength * pulse * pulse;
+    final previousVelocity = velocity;
+    velocity += (116 * (target - angle) - 7.8 * velocity) * _stepSeconds;
+    final next = angle + velocity * _stepSeconds;
+    angle = next.clamp(-_maxAngle, _maxAngle);
+    if (angle != next) velocity = 0;
+    if (crestTime == null && previousVelocity > 0 && velocity <= 0) {
+      crestTime = time;
+    }
+    // 经过零点时还可能再次翻起，角度和速度都衰减后才结束。
+    if (local >= _pulse && _recoilSquared < _flatAngle * _flatAngle * .9) {
+      angle = velocity = 0;
+      settled = true;
+    }
+  }
 }

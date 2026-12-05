@@ -2,6 +2,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 
 import 'canvas_drift.dart';
@@ -12,7 +13,14 @@ class CanvasInteractionState {
 
   final CanvasDrift drift;
   bool touching = false;
-  bool waveZoomActive = false;
+  final _wavePlaying = ValueNotifier(false);
+  bool _disposed = false;
+  ValueListenable<bool> get wavePlaying => _wavePlaying;
+  bool get waveZoomActive => _wavePlaying.value;
+  set waveZoomActive(bool playing) {
+    if (!_disposed) _wavePlaying.value = playing;
+  }
+
   final pressedPointers = <int>{};
   bool _selectionPaused = false;
   bool _albumPopupOpen = false;
@@ -87,7 +95,11 @@ class CanvasInteractionState {
     if (open) selectionPaused = false;
   }
 
-  void dispose() => _selectionResume?.cancel();
+  void dispose() {
+    _disposed = true;
+    _wavePlaying.dispose();
+    _selectionResume?.cancel();
+  }
 
   /// 执行当前模块中的pointerdown操作，用于专辑墙无限画布的布局、视口与交互状态。
   void pointerDown(int pointer) {

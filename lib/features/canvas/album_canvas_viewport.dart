@@ -23,6 +23,7 @@ import '../desktop_wallpaper/desktop_wallpaper.dart';
 import '../music/catalog/album_catalog_mapper.dart';
 import '../music/catalog/album_track_list.dart';
 import '../music/playback/album_playback.dart';
+import '../onboarding/first_use_gesture_guide.dart';
 import 'album_artwork_atlas.dart';
 import 'album_canvas.dart';
 import 'album_cover_entrance.dart';
@@ -39,6 +40,7 @@ import 'cover_wave_zoom.dart';
 import 'curved_wall/curved_wall_artwork.dart';
 import 'curved_wall/curved_wall_controller.dart';
 import 'curved_wall/curved_wall_view.dart';
+import 'flat_lifted_album_copies.dart';
 import 'home_album_layout_state.dart';
 import 'portrait_tilt.dart';
 import 'selected_album.dart';
@@ -152,6 +154,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
   );
 
   final _lifts = <Object, _CoverLift>{};
+  final _flatCoverBackdrop = BackdropKey();
   StreamSubscription<WallpaperKey>? _wallpaperKeys;
   AlbumGridCell? _wallpaperCell;
   Offset _liftDirection = Offset.zero;
@@ -365,7 +368,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _pauseTileMotion();
+    if (_waveZoom == null) _pauseTileMotion();
     CustomArtworkScope.watch(context);
     _syncAtlas();
     _syncLift();
@@ -544,13 +547,16 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
   }
 
   Future<void> _playShakeWave() async {
-    if (_waveZoom != null || !_canStartTileMotion) return;
+    if (_waveZoom != null ||
+        !_canStartTileMotion ||
+        FirstUseGestureGuide.blocksInput(context)) {
+      return;
+    }
     final interaction = widget.interaction;
     final zoom = CoverWaveZoom(
       vsync: this,
       original: widget.transform.value,
       center: _motionViewport.center(Offset.zero),
-      minimumScale: AlbumCanvasViewport.minScale,
     );
     interaction.cancelFocus();
     interaction.waveZoomActive = true;
@@ -948,30 +954,31 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
     int column,
     Animation<double> scale, {
     bool showShadow = true,
+    bool template = false,
   }) {
     final album = widget.layout.albumAt(row, column, widget.albums);
-    return widget.animateSourceTile(
-      row,
-      column,
-      SelectedAlbum(
-        key: ValueKey(('selected-cover', (row, column))),
-        onOpen: (context) => _openAlbum(context, row, column),
-        onLongPress: _albumLongPress(album),
-        onPlaybackPressed: widget.interaction.pauseForSelection,
-        playback: isPublishedCover(album) ? null : widget.playback,
-        liftScale: scale,
-        showShadow: showShadow,
-        xerox: widget.xerox,
-        asset: album['asset'] as String,
-        artworkIdentity: _artworkIdentityFor(album),
-        title: album['title'] as String,
-        artist: album['artist'] as String?,
-      ),
+    final cover = SelectedAlbum(
+      key: template ? null : ValueKey(('selected-cover', (row, column))),
+      onOpen: (context) => _openAlbum(context, row, column),
+      onLongPress: _albumLongPress(album),
+      onPlaybackPressed: widget.interaction.pauseForSelection,
+      playback: isPublishedCover(album) ? null : widget.playback,
+      liftScale: scale,
+      showShadow: showShadow,
+      xerox: widget.xerox,
+      asset: album['asset'] as String,
+      artworkIdentity: _artworkIdentityFor(album),
+      title: album['title'] as String,
+      artist: album['artist'] as String?,
     );
+    return template ? cover : widget.animateSourceTile(row, column, cover);
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      AbsorbPointer(absorbing: _waveZoom != null, child: _buildCanvas(context));
+
+  Widget _buildCanvas(BuildContext context) {
     final interaction = widget.interaction;
     final transform = _waveZoom?.transform ?? widget.transform;
     final popup = _popupCell;
@@ -1021,7 +1028,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
           widget.onViewportSizeChanged(constraints.biggest);
           wall?.configure(constraints.biggest, _tiltProjection);
           if (_motionViewport != constraints.biggest) {
-            _pauseTileMotion();
+            if (_waveZoom == null) _pauseTileMotion();
             _motionViewport = constraints.biggest;
             _syncTileMotion();
           }
@@ -1070,11 +1077,6 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
           return Listener(
             onPointerDown: (event) {
               interaction.pointerDown(event.pointer);
-              if (_waveZoom case final zoom?) {
-                // 手动拖动或捏合从手指下的实际倍率接管。
-                widget.transform.value = zoom.transform.value.clone();
-                _pauseTileMotion();
-              }
               _syncTileMotion();
             },
             onPointerUp: finishPointer,
@@ -1162,7 +1164,6 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
                               recycle:
                                   !widget.interactionBlocked &&
                                   _risingCovers == 0 &&
-                                  _lifts.isEmpty &&
                                   popup == null,
                               albumAt: (r, c) =>
                                   widget.layout.albumAt(r, c, widget.albums),
@@ -1173,9 +1174,15 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
                           previousSelection = selected;
                           previousFloorOwnsLift = floorOwnsLift;
                           previousCommit = commit;
-                          final liftedCells = <(int, int)>{};
+                          final liftedCells = <AlbumGridCell>{};
                           final returningTiles = <Widget>[];
                           final selectedTiles = <Widget>[];
+                          final copies =
+                              <Map<String, dynamic>, List<AlbumGridCell>>{};
+                          final groupCopies =
+                              !kIsWeb &&
+                              !widget.interactionBlocked &&
+                              widget.wallpaperKeys == null;
                           if (_lifts.isNotEmpty && !floorOwnsLift) {
                             for (var row = top; row <= bottom; row++) {
                               for (
@@ -1183,28 +1190,79 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
                                 column <= right;
                                 column++
                               ) {
-                                if ((row, column) == popup) continue;
-                                final key = _cellLiftKey((row, column));
+                                final cell = (row, column);
+                                if (cell == popup) continue;
+                                final album = widget.layout.albumAt(
+                                  row,
+                                  column,
+                                  widget.albums,
+                                );
+                                final key = widget.wallpaperKeys == null
+                                    ? _albumKey(album)
+                                    : cell;
                                 final lift = _lifts[key];
                                 if (lift == null) continue;
                                 final isSelected = key == _liftedAlbum;
                                 final acceptsInput =
-                                    (row, column) == selected && isSelected;
-                                if (acceptsInput) {
-                                  liftedCells.add((row, column));
+                                    cell == selected && isSelected;
+                                if (acceptsInput) liftedCells.add(cell);
+                                if (groupCopies && !acceptsInput) {
+                                  (copies[album] ??= []).add(cell);
+                                } else {
+                                  (isSelected ? selectedTiles : returningTiles)
+                                      .add(
+                                        _selectedTile(
+                                          row,
+                                          column,
+                                          lift.scale,
+                                          slide: lift.slide,
+                                          acceptsInput: acceptsInput,
+                                        ),
+                                      );
                                 }
-                                (isSelected ? selectedTiles : returningTiles)
-                                    .add(
-                                      _selectedTile(
-                                        row,
-                                        column,
-                                        lift.scale,
-                                        slide: lift.slide,
-                                        acceptsInput: acceptsInput,
-                                      ),
-                                    );
                               }
                             }
+                          }
+                          for (final entry in copies.entries) {
+                            final album = entry.key;
+                            final key = _albumKey(album);
+                            final origin = Offset(
+                              left * albumGridExtent,
+                              top * albumGridExtent,
+                            );
+                            final sample = entry.value.first;
+                            final group = Positioned(
+                              key: ValueKey(('lifted copies', album)),
+                              left: origin.dx,
+                              top: origin.dy,
+                              width: (right - left + 1) * albumGridExtent,
+                              height: (bottom - top + 1) * albumGridExtent,
+                              child: IgnorePointer(
+                                child: ExcludeSemantics(
+                                  child: FlatLiftedAlbumCopies(
+                                    cells: entry.value,
+                                    origin: origin,
+                                    scale: _lifts[key]!.scale,
+                                    cover: _selectedCover(
+                                      sample.$1,
+                                      sample.$2,
+                                      const AlwaysStoppedAnimation(1),
+                                      template: true,
+                                    ),
+                                    playback: isPublishedCover(album)
+                                        ? null
+                                        : widget.playback,
+                                    asset: album['asset'] as String,
+                                    title: album['title'] as String,
+                                  ),
+                                ),
+                              ),
+                            );
+                            // The actual tapped cover stays above its passive copies.
+                            (key == _liftedAlbum
+                                    ? selectedTiles
+                                    : returningTiles)
+                                .insert(0, group);
                           }
                           final canvas = AlbumCanvas(
                             size: constraints.biggest,
@@ -1224,11 +1282,16 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
                               ...selectedTiles,
                             ],
                           );
+                          // 平面格子的播放按钮互不重叠，可共用同一次背景模糊。
+                          final flatTiles = BackdropGroup(
+                            backdropKey: _flatCoverBackdrop,
+                            child: canvas,
+                          );
                           return previousCanvas = batch == null
-                              ? canvas
+                              ? flatTiles
                               : buildSprites(
                                   liftedCells: liftedCells,
-                                  overlay: canvas,
+                                  overlay: flatTiles,
                                 );
                         },
                       ),

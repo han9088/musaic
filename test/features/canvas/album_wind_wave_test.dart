@@ -8,37 +8,66 @@ import 'package:musaic/features/canvas/album_tile_motion_artwork.dart';
 import 'package:musaic/features/canvas/album_wind_wave.dart';
 
 void main() {
-  test('the wave crest forms an arc across a phone-sized cover grid', () {
-    final image = ui.PictureRecorder().recordImage();
-    addTearDown(image.dispose);
-    const album = <String, dynamic>{'asset': 'cover'};
-    final cover = AlbumTileMotionCover(
-      (_, _, [_ = 1.0]) {},
-      () {},
-      image: image,
-    );
-    final wave = AlbumWindWave.prepare(
-      visible: [
-        for (var row = 0; row < 8; row++)
-          for (var column = 0; column < 5; column++) (row, column),
-      ],
-      candidates: const [album],
-      albumAt: (_) => album,
-      albumKey: (_) => 'cover',
-      familyOf: (_) => null,
-      borrowCover: (_) => cover,
-      isProtected: (_) => false,
-      random: math.Random(4),
-    )!;
-    addTearDown(wave.release);
-    wave.advance(const Duration(milliseconds: 960), replace: (_, _) => false);
-    final crest = List.filled(5, (row: -1, angle: 0.0));
-    wave.paint((cell, _, angle, _, _) {
-      final (row, column) = cell;
-      if (angle > crest[column].angle) crest[column] = (row: row, angle: angle);
-    });
-    expect(crest.map((tile) => tile.row), [2, 3, 4, 3, 2]);
-  });
+  test(
+    'seamless tiles follow the calm HTML board from wavefront to final recoil',
+    () {
+      final image = ui.PictureRecorder().recordImage();
+      addTearDown(image.dispose);
+      const album = <String, dynamic>{'asset': 'cover'};
+      final cover = AlbumTileMotionCover(
+        (_, _, [_ = 1.0]) {},
+        () {},
+        image: image,
+      );
+      final wave = AlbumWindWave.prepare(
+        visible: [
+          for (var row = 0; row < 8; row++)
+            for (var column = 0; column < 5; column++) (row, column),
+        ],
+        candidates: const [album],
+        albumAt: (_) => album,
+        albumKey: (_) => 'cover',
+        familyOf: (_) => null,
+        borrowCover: (_) => cover,
+        isProtected: (_) => false,
+        random: math.Random(4),
+      )!;
+      addTearDown(wave.release);
+      // Angles sampled from the wind-board button at 30 fps on a 5 × 8 grid.
+      final reference = <int, Map<AlbumGridCell, double>>{
+        0: {(0, 2): 0},
+        4: {(0, 0): .0480041, (0, 2): .1901941, (1, 2): 0},
+        10: {(0, 0): 1.1908653, (0, 2): 1.3600704},
+        30: {(0, 2): .1018965, (2, 2): -.3775384, (4, 2): 1.2445645},
+        47: {(0, 2): .0091923, (2, 2): -.0318359, (5, 2): -.1870934},
+        79: {(0, 2): 0, (4, 2): -.0013098, (7, 2): .0067928},
+      };
+      int? finishFrame;
+      for (var frame = 0; frame <= 120; frame++) {
+        final active = wave.advance(
+          Duration(microseconds: (frame * 1000000 / 30).ceil()),
+          replace: (_, _) => false,
+        );
+        if (!active) {
+          finishFrame = frame;
+          break;
+        }
+        final expected = reference[frame];
+        if (expected == null) continue;
+        final angles = <AlbumGridCell, double>{};
+        wave.paint((cell, _, angle, _, _, _) => angles[cell] = angle);
+        for (final entry in expected.entries) {
+          expect(
+            angles[entry.key] ?? 0,
+            closeTo(entry.value, .000001),
+            reason: 'frame $frame, cell ${entry.key}',
+          );
+        }
+      }
+      // Return to the original zoom after the last row's visible recoil.
+      expect(finishFrame, inInclusiveRange(86, 89));
+    },
+  );
 
   test('fans out from the middle, blends at each crest, and rebounds', () {
     final image = ui.PictureRecorder().recordImage();
@@ -88,14 +117,23 @@ void main() {
       random: math.Random(4),
     )!;
 
-    bool advance(int ms) => wave.advance(
-      Duration(milliseconds: ms),
-      replace: (cell, album) {
-        changes.add(cell);
-        wall[cell] = album;
-        return true;
-      },
-    );
+    var elapsed = 0;
+    bool advance(int ms) {
+      var active = false;
+      while (elapsed < ms) {
+        elapsed = math.min(elapsed + 16, ms);
+        active = wave.advance(
+          Duration(milliseconds: elapsed),
+          replace: (cell, album) {
+            changes.add(cell);
+            wall[cell] = album;
+            return true;
+          },
+        );
+      }
+      return active;
+    }
+
     final drawn =
         <
           AlbumGridCell,
@@ -104,7 +142,7 @@ void main() {
     void paint() {
       drawn.clear();
       wave.paint(
-        (cell, cover, angle, overlay, mix) => drawn[cell] = (
+        (cell, cover, angle, overlay, mix, _) => drawn[cell] = (
           face: activeCovers[cover]!,
           angle: angle,
           overlay: activeCovers[overlay],
@@ -116,7 +154,7 @@ void main() {
     expect(advance(320), isTrue);
     paint();
     expect(changes, isEmpty);
-    expect(drawn[(0, 0)], isNull);
+    expect(drawn[(0, 0)]!.angle, lessThan(drawn[(0, 1)]!.angle));
     expect(drawn[(0, 1)]?.face, 'original');
     expect(wave.hides((0, 2)), isFalse);
     expect(wave.hides((1, 0)), isFalse);
@@ -131,19 +169,16 @@ void main() {
 
     expect(advance(665), isTrue);
     paint();
-    expect(changes, [(0, 1)]);
-    expect(drawn[(0, 0)]?.face, 'original');
-    expect(drawn[(0, 1)]?.angle, lessThan(-.25));
-
-    expect(advance(750), isTrue);
     expect(changes, [(0, 1), (0, 0)]);
+    expect(drawn[(0, 0)]?.face, wall[(0, 0)]!['asset']);
+    expect(drawn[(0, 1)]?.angle, lessThan(-.25));
 
     expect(advance(1850), isTrue);
     expect(changes, [(0, 1), (0, 0), (1, 0)]);
     expect(wall[(0, 2)], same(original));
     expect(wall[(1, 0)], isNot(same(wall[(0, 0)])));
     expect(wall[(1, 0)], isNot(same(contrast)));
-    expect(advance(2750), isFalse);
+    expect(advance(4000), isFalse);
     expect(wave.hides((1, 0)), isFalse);
     wave.release();
     expect(activeCovers, isEmpty);

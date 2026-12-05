@@ -19,12 +19,14 @@ class LayoutSwitchOverlay extends StatefulWidget {
     required this.onSwitch,
     this.screenLandscape = false,
     this.enabled = true,
+    this.holdOrientation = false,
   });
   final Widget Function(Widget? switchButton, bool visible) builder;
   final bool coverFlow;
   final VoidCallback onSwitch;
   final bool screenLandscape;
   final bool enabled;
+  final bool holdOrientation;
   @override
   State<LayoutSwitchOverlay> createState() => _LayoutSwitchOverlayState();
 }
@@ -77,6 +79,13 @@ class _LayoutSwitchOverlayState extends State<LayoutSwitchOverlay> {
   @override
   void didUpdateWidget(LayoutSwitchOverlay oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.holdOrientation != widget.holdOrientation && _canRotate) {
+      _applyOrientation(
+        widget.holdOrientation
+            ? MediaQuery.orientationOf(context)
+            : _lockedOrientation,
+      );
+    }
     if (oldWidget.enabled != widget.enabled) {
       _hideTimer?.cancel();
       if (!widget.enabled) _unlockOrientation();
@@ -94,7 +103,9 @@ class _LayoutSwitchOverlayState extends State<LayoutSwitchOverlay> {
   @override
   void dispose() {
     _hideTimer?.cancel();
-    _unlockOrientation();
+    if (_lockedOrientation != null || (widget.holdOrientation && _canRotate)) {
+      _applyOrientation(null);
+    }
     super.dispose();
   }
 
@@ -109,22 +120,24 @@ class _LayoutSwitchOverlayState extends State<LayoutSwitchOverlay> {
     _lockedOrientation = landscape
         ? Orientation.landscape
         : Orientation.portrait;
-    unawaited(
-      SystemChrome.setPreferredOrientations(
-        landscape
-            ? const [
-                DeviceOrientation.landscapeLeft,
-                DeviceOrientation.landscapeRight,
-              ]
-            : const [DeviceOrientation.portraitUp],
-      ),
-    );
+    _applyOrientation(_lockedOrientation);
   }
+
+  void _applyOrientation(Orientation? orientation) => unawaited(
+    SystemChrome.setPreferredOrientations(switch (orientation) {
+      Orientation.landscape => const [
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ],
+      Orientation.portrait => const [DeviceOrientation.portraitUp],
+      null => const [],
+    }),
+  );
 
   void _unlockOrientation() {
     if (_lockedOrientation == null) return;
     _lockedOrientation = null;
-    unawaited(SystemChrome.setPreferredOrientations(const []));
+    if (!widget.holdOrientation) _applyOrientation(null);
   }
 
   Widget _wakeButton(Widget child) => GestureDetector(

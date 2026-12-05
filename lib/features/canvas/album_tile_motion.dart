@@ -640,13 +640,13 @@ class AlbumTileMotion extends ChangeNotifier {
   }
 
   void paintAbove(Canvas canvas, Offset offset) {
-    _windWave?.paint((cell, cover, angle, overlay, mix) {
+    _windWave?.paint((cell, cover, angle, overlay, mix, lightChange) {
       _paintHingedCover(
         canvas,
         albumGridRect(cell).shift(offset),
         cover,
         angle,
-        wave: true,
+        waveLight: lightChange,
         overlay: overlay,
         mix: mix,
       );
@@ -737,7 +737,7 @@ class AlbumTileMotion extends ChangeNotifier {
     Rect rect,
     AlbumTileMotionCover cover,
     double angle, {
-    bool wave = false,
+    double? waveLight,
     AlbumTileMotionCover? overlay,
     double mix = 0,
   }) {
@@ -746,18 +746,26 @@ class AlbumTileMotion extends ChangeNotifier {
     // 把原点放在上沿，只有离开上沿的部分才会缩短和偏移。
     final face = Offset.zero & rect.size;
     canvas.save();
-    _projectHingedFace(canvas, rect.topLeft, depth, height, wave ? .23 : .19);
+    _projectHingedFace(
+      canvas,
+      rect.topLeft,
+      depth,
+      height,
+      waveLight != null ? .23 : .19,
+    );
     cover.paint(canvas, face);
     overlay?.paint(canvas, face, mix);
-    if (depth != 0) {
+    final light = waveLight ?? (-.18 * depth.abs());
+    if (light != 0) {
+      final tint = light > 0
+          ? const Color(0xffffffff)
+          : const Color(0xff000000);
       canvas.drawRect(
         face,
-        _windShade
-          ..color = const Color(0xff000000)
-              .withValues(alpha: .18 * depth.abs()),
+        _windShade..color = tint.withValues(alpha: light.abs()),
       );
     }
-    if (wave) {
+    if (waveLight != null) {
       canvas.drawRect(
         Rect.fromLTWH(0, 0, face.width, face.height * .012 / height),
         _windShade

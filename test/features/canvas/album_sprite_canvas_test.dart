@@ -1,5 +1,5 @@
-import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
@@ -13,37 +13,20 @@ import 'package:musaic/features/canvas/album_grid_snapshot.dart';
 import 'package:musaic/features/canvas/album_sprite_canvas.dart';
 import 'package:musaic/features/canvas/canvas_drift.dart';
 import 'package:musaic/features/canvas/canvas_interaction_state.dart';
+import 'package:musaic/features/canvas/flat_lifted_album_copies.dart';
 import 'package:musaic/features/canvas/home_album_layout_state.dart';
 import 'package:musaic/features/canvas/portrait_tilt.dart';
 import 'package:musaic/features/canvas/selected_album.dart';
 import 'package:musaic/features/music/playback/album_playback.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 
-class _WaveSensors extends SensorsPlatform {
-  final samples = StreamController<UserAccelerometerEvent>.broadcast();
-
-  void shake(DateTime start, {int from = 0, int through = 1250}) {
-    for (var ms = from; ms <= through; ms += 25) {
-      final x = ms <= 750 && ms % 250 == 0
-          ? ((ms ~/ 250).isEven ? 3.4 : -3.4)
-          : 0.0;
-      samples.add(
-        UserAccelerometerEvent(x, 0, 0, start.add(Duration(milliseconds: ms))),
-      );
-    }
-  }
-
-  @override
-  Stream<UserAccelerometerEvent> userAccelerometerEventStream({
-    Duration samplingPeriod = SensorInterval.normalInterval,
-  }) => samples.stream;
-}
+import 'wave_test_sensors.dart';
 
 void main() {
   testWidgets(
     'a shake lowers every raised copy before zooming out, changing the wall and zooming back',
     (tester) async {
-      final sensors = _WaveSensors();
+      final sensors = WaveTestSensors();
       final previousSensors = SensorsPlatform.instance;
       SensorsPlatform.instance = sensors;
       final cache = Directory.systemTemp.createTempSync('musaic-wave-test-');
@@ -105,6 +88,23 @@ void main() {
       double scale() => displayedView().value.getColumn(0).length;
       final bounds = Offset.zero & tester.getSize(batched);
       final sceneCenter = transform.toScene(bounds.center);
+      Future<void> expectZoomLeg(double target) async {
+        final start = scale();
+        final distance = math.log(target / start);
+        for (final (min, max) in [(0.04, 0.2), (0.55, 0.75), (0.9, 0.98)]) {
+          await tester.pump(const Duration(milliseconds: 200));
+          final progress = math.log(scale() / start) / distance;
+          expect(progress, inExclusiveRange(min, max));
+          expect(
+            (displayedView().toScene(bounds.center) - sceneCenter).distance,
+            lessThan(.00001),
+          );
+          expect(motion.isActive, isFalse);
+        }
+        await tester.pump(const Duration(milliseconds: 220));
+        expect(scale(), closeTo(target, .00001));
+      }
+
       final initialCells = AlbumGridSnapshot.intersectingCells(
         bounds,
         startView,
@@ -113,7 +113,9 @@ void main() {
       final raised = find.byType(SelectedAlbum);
       await tester.pump(const Duration(milliseconds: 220));
       expect(raised.evaluate().length, greaterThan(1));
-      final lift = tester.widget<SelectedAlbum>(raised.first).liftScale;
+      final lift = tester
+          .widget<FlatLiftedAlbumCopies>(find.byType(FlatLiftedAlbumCopies))
+          .scale;
       expect(lift.value, closeTo(albumGridLiftScale, .001));
 
       final epoch = DateTime.utc(2026);
@@ -135,15 +137,7 @@ void main() {
       await tester.pump();
       expect(raised, findsNothing);
       expect(scale(), 1.25);
-      await tester.pump(const Duration(milliseconds: 260));
-      expect(scale(), inExclusiveRange(.4, (.4 + 1.25) / 2));
-      expect(
-        (displayedView().toScene(bounds.center) - sceneCenter).distance,
-        lessThan(.00001),
-      );
-      expect(motion.isActive, isFalse);
-      await tester.pump(const Duration(milliseconds: 280));
-      expect(scale(), closeTo(.4, .00001));
+      await expectZoomLeg(.16);
       expect(motion.isActive, isTrue);
       final cells = AlbumGridSnapshot.intersectingCells(
         bounds,
@@ -155,7 +149,9 @@ void main() {
       };
       expect(initialCells.contains(cells.last), isFalse);
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 430));
+      for (var i = 0; i < 13; i++) {
+        await tester.pump(const Duration(milliseconds: 33));
+      }
       final upperRow = cells
           .where((cell) => cell.$1 == cells.first.$1)
           .toList();
@@ -166,34 +162,72 @@ void main() {
         layout.albumAt(upper.$1, upper.$2, albums),
         isNot(same(original[upper])),
       );
-      expect(layout.albumAt(edge.$1, edge.$2, albums), same(original[edge]));
+      expect(
+        layout.albumAt(edge.$1, edge.$2, albums),
+        isNot(same(original[edge])),
+      );
       expect(layout.albumAt(lower.$1, lower.$2, albums), same(original[lower]));
 
-      expect(scale(), closeTo(.4, .00001));
-      await tester.pump(const Duration(milliseconds: 2350));
+      expect(scale(), closeTo(.16, .00001));
+      for (var i = 0; i < 120 && motion.isActive; i++) {
+        await tester.pump(const Duration(milliseconds: 33));
+      }
       expect(motion.isActive, isFalse);
       expect(
         layout.albumAt(lower.$1, lower.$2, albums),
         isNot(same(original[lower])),
       );
-      expect(scale(), closeTo(.4, .00001));
+      expect(scale(), closeTo(.16, .00001));
       expect(raised, findsNothing);
-      await tester.pump(const Duration(milliseconds: 260));
-      expect(scale(), inExclusiveRange((.4 + 1.25) / 2, 1.25));
-      await tester.pump(const Duration(milliseconds: 280));
+      await expectZoomLeg(1.25);
       await tester.pump();
       expect(interaction.waveZoomActive, isFalse);
       expect(displayedView(), same(transform));
       expect(transform.value.storage, orderedEquals(startView.storage));
+
+      final center = bounds.center;
+      final left = await tester.startGesture(center - const Offset(180, 0));
+      final right = await tester.startGesture(center + const Offset(180, 0));
+      for (final radius in [150.0, 110.0, 70.0, 40.0, 16.0]) {
+        await left.moveTo(center - Offset(radius, 0));
+        await right.moveTo(center + Offset(radius, 0));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(scale(), closeTo(.4, .00001));
+      await left.up();
+      await right.up();
+      await tester.pump();
+
+      sensors.shake(epoch.add(const Duration(seconds: 10)));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 820));
+      expect(motion.isActive, isTrue);
+      expect(scale(), closeTo(.16, .00001));
+      expect(transform.value.getColumn(0).length, closeTo(.4, .00001));
+      final userView = transform.value.clone();
+      final finger = await tester.startGesture(center);
+      await finger.moveBy(const Offset(120, 45));
+      await finger.up();
+      await tester.pump();
+      expect(interaction.waveZoomActive, isTrue);
+      expect(scale(), closeTo(.16, .00001));
+      for (var i = 0; i < 150 && interaction.waveZoomActive; i++) {
+        await tester.pump(const Duration(milliseconds: 33));
+      }
+      expect(interaction.waveZoomActive, isFalse);
+      expect(displayedView(), same(transform));
+      expect(transform.value.storage, orderedEquals(userView.storage));
+      expect(scale(), closeTo(.4, .00001));
       await tester.pumpWidget(const SizedBox.shrink());
     },
     variant: TargetPlatformVariant.only(TargetPlatform.android),
   );
 
-  testWidgets('touch can take over while covers settle before a wave', (
+  testWidgets('touch cannot interrupt the lowering covers or zoom', (
     tester,
   ) async {
-    final sensors = _WaveSensors();
+    final sensors = WaveTestSensors();
     final previousSensors = SensorsPlatform.instance;
     SensorsPlatform.instance = sensors;
     final layout = HomeAlbumLayoutState()..selectedAlbum = (0, 0);
@@ -238,25 +272,24 @@ void main() {
     expect(interaction.waveZoomActive, isTrue);
     final touch = await tester.startGesture(const Offset(30, 30));
     await tester.pump();
-    expect(interaction.waveZoomActive, isFalse);
-    await touch.cancel();
+    expect(interaction.waveZoomActive, isTrue);
+    await touch.moveBy(const Offset(80, 40));
+    await touch.up();
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pump();
     expect(find.byType(SelectedAlbum), findsNothing);
-    expect(transform.value, Matrix4.identity());
-
-    sensors.shake(start.add(const Duration(seconds: 5)));
-    await tester.pump();
-    expect(interaction.waveZoomActive, isTrue);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 70));
+    await tester.pump(const Duration(milliseconds: 100));
     final view = tester.widget<InteractiveViewer>(
       find.byType(InteractiveViewer),
     );
     expect(
       view.transformationController!.value.getColumn(0).length,
-      inExclusiveRange(AlbumCanvasViewport.minScale, 1),
+      inExclusiveRange(.16, 1),
     );
+    await tester.tapAt(const Offset(50, 50));
+    await tester.pump();
+    expect(interaction.waveZoomActive, isTrue);
+    expect(transform.value, Matrix4.identity());
     await tester.pumpWidget(const SizedBox.shrink());
     expect(interaction.waveZoomActive, isFalse);
   }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
@@ -313,12 +346,25 @@ void main() {
     layout.selectedAlbum = (0, 0);
     await tester.pumpWidget(app('assets/albums/02_rooms_without_echo.jpg'));
     await tester.pump(const Duration(milliseconds: 220));
-    final lifted = tester.widgetList<SelectedAlbum>(find.byType(SelectedAlbum));
-    expect(lifted.length, greaterThan(1));
-    final scale = lifted.first.liftScale;
+    final group = find.byType(FlatLiftedAlbumCopies);
+    final scale = tester.widget<FlatLiftedAlbumCopies>(group).scale;
     expect(scale.value, closeTo(1.16, 0.001));
-    expect(lifted.every((album) => identical(album.liftScale, scale)), isTrue);
     expect(batched, findsOneWidget);
+    transform.value = Matrix4.diagonal3Values(.4, .4, .4);
+    await tester.pump();
+    final beforeDrag = tester
+        .widget<FlatLiftedAlbumCopies>(group)
+        .cells
+        .toSet();
+    final groupState = tester.state(group);
+    await tester.dragFrom(const Offset(180, 160), const Offset(-120, 90));
+    await tester.pump();
+    final afterDrag = tester.widget<FlatLiftedAlbumCopies>(group).cells.toSet();
+    expect(afterDrag.length, greaterThan(100));
+    expect(afterDrag.difference(beforeDrag), isNotEmpty);
+    expect(afterDrag.intersection(beforeDrag), isNotEmpty);
+    expect(tester.state(group), same(groupState));
+    expect(find.byType(SelectedAlbum).evaluate().length, lessThanOrEqualTo(2));
 
     layout.selectedAlbum = null;
     await tester.pumpWidget(app('assets/albums/02_rooms_without_echo.jpg'));
@@ -629,6 +675,8 @@ void main() {
       expect(taps, hasLength(1));
 
       await tester.pumpWidget(app(selected: (0, 0)));
+      expect(red, findsOneWidget);
+      expect(blue, findsOneWidget);
       await tester.tapAt(const Offset(26, 41));
       expect(opened, isTrue);
       expect(taps, hasLength(1));

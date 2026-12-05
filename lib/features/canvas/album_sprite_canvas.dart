@@ -311,7 +311,7 @@ class _RenderAlbumSprites extends RenderProxyBox {
     final distances = <Object, double>{};
     final albumByCell = <_Cell, Object>{};
     final center = viewport.center;
-    final groupRepeated = _view.selected == null && _view.hidden == null;
+    final groupRepeated = _view.hidden == null;
     for (var row = range.top; row < range.bottom; row++) {
       for (var column = range.left; column < range.right; column++) {
         final cell = (row, column);

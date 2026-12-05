@@ -757,24 +757,23 @@ void main() {
     ];
     addTearDown(transform.dispose);
     addTearDown(playback.dispose);
-    await tester.pumpWidget(
-      MaterialApp(
-        home: AlbumCanvasViewport(
-          albums: albums,
-          layout: layout,
-          transform: transform,
-          interaction: CanvasInteractionState(CanvasDrift()),
-          playback: playback,
-          xerox: false,
-          interactionBlocked: false,
-          onViewportSizeChanged: (_) {},
-          onTileSelected: (row, column) => selected.add(
-            layout.albumAt(row, column, albums)['title'] as String,
-          ),
-          animateSourceTile: (_, _, child) => child,
+    Widget app() => MaterialApp(
+      home: AlbumCanvasViewport(
+        albums: albums,
+        layout: layout,
+        transform: transform,
+        interaction: CanvasInteractionState(CanvasDrift()),
+        playback: playback,
+        xerox: false,
+        interactionBlocked: false,
+        onViewportSizeChanged: (_) {},
+        onTileSelected: (row, column) => selected.add(
+          layout.albumAt(row, column, albums)['title'] as String,
         ),
+        animateSourceTile: (_, _, child) => child,
       ),
     );
+    await tester.pumpWidget(app());
 
     final first = find.semantics.byLabel('First album');
     final second = find.semantics.byLabel('Second album');
@@ -794,6 +793,14 @@ void main() {
     expect(second, findsOneWidget);
     tester.semantics.tap(first);
     expect(selected, ['First album']);
+    layout.selectedAlbum = (0, 22);
+    await tester.pumpWidget(app());
+    final selectedTitle = layout.albumAt(0, 22, albums)['title'];
+    final other = selectedTitle == 'First album' ? second : first;
+    expect(other, findsOneWidget);
+    tester.semantics.tap(other);
+    expect(layout.selectedAlbum, isNull);
+    await tester.pumpAndSettle();
     await tester.pumpWidget(const SizedBox.shrink());
     handle.dispose();
   });

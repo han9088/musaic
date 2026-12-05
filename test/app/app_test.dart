@@ -59,7 +59,7 @@ void main() {
     }
 
     await open(null);
-    final lastView = Matrix4.diagonal3Values(1.65, 1.65, 1)
+    final lastView = Matrix4.diagonal3Values(1.65, 1.65, 1.65)
       ..setEntry(0, 3, -168)
       ..setEntry(1, 3, 73);
     transform().value = lastView;

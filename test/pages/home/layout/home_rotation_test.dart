@@ -28,6 +28,14 @@ import 'package:musaic/services/music/music_source_controller.dart';
 import 'package:musaic/storage/settings/canvas_perspective_preference.dart';
 import 'package:musaic/ui/bottom_sheet/bottom_sheet.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+import 'package:sensors_plus/sensors_plus.dart';
+import 'package:musaic/storage/settings/usage_guide_preference.dart';
+import 'package:musaic/features/canvas/album_sprite_canvas.dart';
+import 'package:musaic/features/canvas/album_canvas.dart';
+import 'package:musaic/features/artwork/presentation/directory_artwork.dart';
+
+import '../../../features/canvas/wave_test_sensors.dart';
+
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
@@ -93,15 +101,209 @@ class _CanvasStorage extends Fake implements MusicSourceStorage {
   }
 }
 
+Future<void> _completeFirstUseGuides() async {
+  final previous = SharedPreferencesAsyncPlatform.instance;
+  SharedPreferencesAsyncPlatform.instance =
+      InMemorySharedPreferencesAsync.empty();
+  addTearDown(() => SharedPreferencesAsyncPlatform.instance = previous);
+  for (final intro in UsageGuideIntro.values) {
+    await UsageGuidePreference.markIntroSeen(intro);
+  }
+}
+
 void main() {
+  testWidgets(
+    'pinching a restored canvas stops at the original tile size',
+    (tester) async {
+      _mockRotationPlugins(tester);
+      await _completeFirstUseGuides();
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(400, 800);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      for (final savedScale in [.8, .4, .16]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: HomePage(
+              key: ValueKey(savedScale),
+              albumCache: RotationAlbumCache(),
+              initialSession: (
+                canvas: (
+                  scale: savedScale,
+                  x: 0,
+                  y: 0,
+                  perspective: Offset.zero,
+                  coverFlow: false,
+                  focusedAlbum: null,
+                ),
+                source: null,
+                playback: null,
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+        final view = tester.widget<InteractiveViewer>(
+          find.byType(InteractiveViewer),
+        );
+        double tileWidth() => MatrixUtils.transformRect(
+          view.transformationController!.value,
+          albumGridRect((0, 0)),
+        ).width;
+        expect(tileWidth(), closeTo(100 * savedScale.clamp(.4, 2.5), .001));
+        final left = await tester.startGesture(const Offset(30, 350));
+        final right = await tester.startGesture(const Offset(370, 350));
+        for (final gap in [140.0, 110.0, 80.0, 50.0, 20.0, 8.0]) {
+          await left.moveTo(Offset(200 - gap, 350));
+          await right.moveTo(Offset(200 + gap, 350));
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        await left.up();
+        await right.up();
+        expect(
+          tileWidth(),
+          closeTo(40, .001),
+          reason: 'restored scale $savedScale',
+        );
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+    variant: TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.iOS,
+    }),
+  );
+
+  testWidgets(
+    'a shake holds the home controls and orientation until zoom returns',
+    (tester) async {
+      _mockRotationPlugins(tester);
+      await _completeFirstUseGuides();
+      final previousSensors = SensorsPlatform.instance;
+      final sensors = WaveTestSensors();
+      SensorsPlatform.instance = sensors;
+      addTearDown(() async {
+        SensorsPlatform.instance = previousSensors;
+        await sensors.samples.close();
+      });
+      final requests = <List<String>>[];
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'SystemChrome.setPreferredOrientations') {
+          requests.add((call.arguments as List).cast<String>());
+        }
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(400, 800);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: DirectoryArtworkScope(
+            library: null,
+            child: AppBottomSheetHost(
+              child: HomePage(albumCache: RotationAlbumCache()),
+            ),
+          ),
+        ),
+      );
+      final sprites = find.byType(AlbumSpriteCanvas);
+      final batched = defaultTargetPlatform == TargetPlatform.android;
+      bool artworkReady() => batched
+          ? sprites.evaluate().isNotEmpty
+          : tester
+                .widgetList<RawImage>(find.byType(RawImage))
+                .any((image) => image.image != null);
+      for (var i = 0; i < 35 && !artworkReady(); i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 30)),
+        );
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      expect(artworkReady(), isTrue);
+      final viewport = tester.widget<AlbumCanvasViewport>(
+        find.byType(AlbumCanvasViewport),
+      );
+      final activity = viewport.interaction;
+      sensors.shake(DateTime.utc(2026));
+      await tester.pump();
+      await tester.pump();
+      expect(activity.waveZoomActive, isTrue);
+      expect(requests.last, ['DeviceOrientation.portraitUp']);
+      final button = find.byKey(const ValueKey('layout-switch'));
+      expect(button.hitTestable(), findsNothing);
+      await tester.tap(button, warnIfMissed: false);
+      await tester.drag(
+        find.byType(NowPlayingCapsule),
+        const Offset(0, 140),
+        warnIfMissed: false,
+      );
+      await tester.binding.handlePopRoute();
+      await tester.pump(const Duration(milliseconds: 820));
+      expect(viewport.curvedWall!.active.value, isFalse);
+      expect(
+        tester
+            .widget<InteractiveViewer>(find.byType(InteractiveViewer))
+            .transformationController!
+            .value
+            .getColumn(0)
+            .length,
+        closeTo(.16, .00001),
+      );
+      tester.view.physicalSize = const Size(800, 400);
+      await tester.pump();
+      expect(activity.waveZoomActive, isTrue);
+      expect(find.byType(AlbumCoverFlow), findsNothing);
+      expect(find.byType(AlbumLayoutTransition), findsNothing);
+      final motion = batched
+          ? tester.widget<AlbumSpriteCanvas>(sprites).tileMotion!
+          : tester.widget<AlbumCanvas>(find.byType(AlbumCanvas)).tileMotion!;
+      expect(motion.isActive, isTrue);
+      for (var i = 0; i < 93 && motion.isActive; i++) {
+        await tester.pump(const Duration(milliseconds: 33));
+      }
+      expect(motion.isActive, isFalse);
+      await tester.pump(const Duration(milliseconds: 180));
+      expect(
+        tester
+            .widget<InteractiveViewer>(find.byType(InteractiveViewer))
+            .transformationController!
+            .value
+            .getColumn(0)
+            .length,
+        greaterThan(.165),
+      );
+      expect(activity.waveZoomActive, isTrue);
+      expect(find.byType(AlbumLayoutTransition), findsNothing);
+      await tester.tapAt(const Offset(80, 60));
+      await tester.pump(const Duration(milliseconds: 640));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 550));
+      expect(activity.waveZoomActive, isFalse);
+      expect(requests.last, isEmpty);
+      expect(find.byType(AlbumCoverFlow), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+    variant: TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.iOS,
+    }),
+  );
+
   testWidgets(
     'long press deletes an album from both layouts after confirmation',
     (tester) async {
       _mockRotationPlugins(tester);
-      final previous = SharedPreferencesAsyncPlatform.instance;
-      SharedPreferencesAsyncPlatform.instance =
-          InMemorySharedPreferencesAsync.empty();
-      addTearDown(() => SharedPreferencesAsyncPlatform.instance = previous);
+      await _completeFirstUseGuides();
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(800, 400);
       addTearDown(tester.view.resetPhysicalSize);
@@ -595,10 +797,7 @@ void main() {
   testWidgets(
     'layout buttons switch manually and phone rotation resets the layout',
     (tester) async {
-      final preferences = SharedPreferencesAsyncPlatform.instance;
-      SharedPreferencesAsyncPlatform.instance =
-          InMemorySharedPreferencesAsync.empty();
-      addTearDown(() => SharedPreferencesAsyncPlatform.instance = preferences);
+      await _completeFirstUseGuides();
       final mobile =
           defaultTargetPlatform == TargetPlatform.android ||
           defaultTargetPlatform == TargetPlatform.iOS;
@@ -694,6 +893,7 @@ void main() {
         tester.view.physicalSize = const Size(800, 400);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 550));
+        await tester.pump();
         expect(find.byType(AlbumCoverFlow), findsOneWidget);
         expect(find.byType(InteractiveViewer), findsNothing);
         expect(
@@ -709,22 +909,26 @@ void main() {
         tester.view.physicalSize = const Size(400, 800);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 550));
+        await tester.pump();
         expect(find.byType(InteractiveViewer), findsOneWidget);
       }
       await tester.tap(button);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 550));
+      await tester.pump();
       expect(find.byType(AlbumCoverFlow), findsOneWidget);
       expect(find.byType(NowPlayingCapsule), findsNothing);
       expect(orientationRequests, hasLength(mobile ? 2 : 0));
       await tester.tap(button);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 550));
+      await tester.pump();
       expect(find.byType(InteractiveViewer), findsOneWidget);
       if (mobile) {
         tester.view.physicalSize = const Size(800, 400);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 550));
+        await tester.pump();
         expect(find.byType(AlbumCoverFlow), findsOneWidget);
         expect(button, findsNothing);
         expect(wakeButton, findsNothing);
@@ -732,6 +936,7 @@ void main() {
         tester.view.physicalSize = const Size(400, 800);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 550));
+        await tester.pump();
         expect(find.byType(InteractiveViewer), findsOneWidget);
       }
       await changeSetting(false);
@@ -743,6 +948,7 @@ void main() {
         tester.view.physicalSize = const Size(800, 400);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 550));
+        await tester.pump();
         expect(find.byType(AlbumCoverFlow), findsOneWidget);
         expect(button, findsNothing);
       }
@@ -761,6 +967,7 @@ void main() {
     testWidgets(
       'transition stays separate from original CoverFlow (reduced=$reduced)',
       (tester) async {
+        await _completeFirstUseGuides();
         tester.view.devicePixelRatio = 1;
         tester.view.physicalSize = const Size(400, 800);
         addTearDown(tester.view.resetPhysicalSize);
@@ -841,10 +1048,12 @@ void main() {
           await tester.pump();
           expect(transition.progress.value, before);
           await tester.pump(const Duration(milliseconds: 550));
+          await tester.pump();
           expect(find.byType(InteractiveViewer), findsOneWidget);
           tester.view.physicalSize = const Size(800, 400);
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 550));
+          await tester.pump();
         }
         expect(find.byType(AlbumLayoutTransition), findsNothing);
         expect(find.byType(AlbumCoverFlow), findsOneWidget);
@@ -878,6 +1087,7 @@ void main() {
         tester.view.physicalSize = const Size(400, 800);
         await tester.pump();
         if (!reduced) await tester.pump(const Duration(milliseconds: 550));
+        await tester.pump();
         expect(find.byType(InteractiveViewer), findsOneWidget);
         expect(
           flow.playback!.isPlaying(nextButton.asset, nextButton.title),

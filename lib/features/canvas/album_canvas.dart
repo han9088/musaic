@@ -113,8 +113,7 @@ class _RenderAlbumCanvas extends RenderStack {
     super.detach();
   }
 
-  bool get _groupRepeatedAlbums =>
-      !isTransitioning && !hasSelected && hiddenTileOffset == null;
+  bool get _groupRepeatedAlbums => !isTransitioning && hiddenTileOffset == null;
   var _albumRepresentatives = <Object, RenderBox>{};
   Set<RenderBox>? _semanticTiles;
   (Rect, Rect)? _semanticCoverage;
@@ -132,8 +131,11 @@ class _RenderAlbumCanvas extends RenderStack {
     var tile = childAfter(viewport);
     while (tile != null) {
       final data = tile.parentData! as StackParentData;
-      assert(data.width == albumGridExtent && data.height == albumGridExtent);
-      tile.layout(_tileConstraints);
+      tile.layout(
+        data.width == albumGridExtent && data.height == albumGridExtent
+            ? _tileConstraints
+            : BoxConstraints.tightFor(width: data.width!, height: data.height!),
+      );
       data.offset = Offset(data.left!, data.top!);
       tile = data.nextSibling;
     }
@@ -177,11 +179,16 @@ class _RenderAlbumCanvas extends RenderStack {
     final representatives = <Object, RenderBox>{};
     final distances = <Object, double>{};
     final edgeTiles = <(Object, RenderBox)>[];
+    final overlays = <RenderBox>[];
+    var index = 0;
     var tile = childAfter(firstChild!);
     while (tile != null) {
       final data = tile.parentData! as StackParentData;
       final rect = data.offset & tile.size;
-      if (viewport.overlaps(rect)) {
+      if (index++ >= tileCount) {
+        // The lifted cover owns its controls independently of the base grid.
+        overlays.add(tile);
+      } else if (viewport.overlaps(rect)) {
         final album = albumAt(
           (data.offset.dy / albumGridExtent).round(),
           (data.offset.dx / albumGridExtent).round(),
@@ -203,6 +210,7 @@ class _RenderAlbumCanvas extends RenderStack {
     }
     _albumRepresentatives = representatives;
     return {
+      ...overlays,
       ...representatives.values,
       // Let Flutter clip albums that appear only along the tilted edges.
       for (final (album, tile) in edgeTiles)
@@ -216,7 +224,7 @@ class _RenderAlbumCanvas extends RenderStack {
       super.visitChildrenForSemantics(visitor);
       return;
     }
-    final tiles = _semanticTiles ??= _chooseSemanticTiles(
+    final tiles = _semanticTiles = _chooseSemanticTiles(
       _sceneViewport(tiltPadding),
     );
     var tile = childAfter(firstChild!);

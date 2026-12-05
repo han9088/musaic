@@ -1,4 +1,6 @@
 // 摇动期间使用临时视口，让相机绕屏幕中心缩放，保留用户原来的画布位置。
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 
 class CoverWaveZoom {
@@ -6,29 +8,30 @@ class CoverWaveZoom {
     required TickerProvider vsync,
     required Matrix4 original,
     required this.center,
-    required double minimumScale,
   }) : _original = original.clone(),
-       _minimumRatio = minimumScale / original.getColumn(0).length,
+       _logScaleRatio = math.log(_waveScale / original.getColumn(0).length),
        transform = TransformationController(original.clone()),
        _animation = AnimationController(
          vsync: vsync,
-         duration: const Duration(milliseconds: 520),
+         duration: const Duration(milliseconds: 800),
        ) {
     _animation.addListener(_update);
   }
 
-  // 两端速度为零，速度峰值靠前，两程都从各自的起点使用同一条曲线。
-  static const _curve = Cubic(.22, 0, .16, 1);
+  static const _waveScale = .16;
+
+  // 两程都从静止起步，在中段达到最快，再逐渐收稳。
+  static const _curve = Cubic(.55, 0, .25, 1);
   final Offset center;
   final Matrix4 _original;
-  final double _minimumRatio;
+  final double _logScaleRatio;
   final TransformationController transform;
   final AnimationController _animation;
   bool _cancelled = false;
 
   Future<void> play(Future<void> Function() wave) async {
     if (_cancelled) return;
-    final zoom = (_minimumRatio - 1).abs() > 1e-6;
+    final zoom = _logScaleRatio.abs() > 1e-6;
     try {
       if (zoom) await _animation.animateTo(1, curve: _curve).orCancel;
       if (_cancelled) return;
@@ -37,12 +40,13 @@ class CoverWaveZoom {
         await _animation.animateBack(0, curve: _curve).orCancel;
       }
     } on TickerCanceled {
-      // 手势接管、离开画布或关闭动态封面。
+      // 离开画布或应用进入后台。
     }
   }
 
   void _update() {
-    final ratio = 1 + (_minimumRatio - 1) * _animation.value;
+    // 按倍率的比例插值，缩小和放大时封面相对自身的大小变化有相同的节奏。
+    final ratio = math.exp(_logScaleRatio * _animation.value);
     transform.value = Matrix4.identity()
       ..translateByDouble(center.dx, center.dy, 0, 1)
       ..scaleByDouble(ratio, ratio, ratio, 1)

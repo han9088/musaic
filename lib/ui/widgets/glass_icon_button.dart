@@ -58,7 +58,7 @@ class _GlassIconButtonState extends State<GlassIconButton> {
                   ? Duration.zero
                   : const Duration(milliseconds: 100),
               child: ClipOval(
-                child: BackdropFilter(
+                child: BackdropFilter.grouped(
                   filter: ImageFilter.blur(sigmaX: 4, sigmaY: 4),
                   child: ColoredBox(
                     color: const Color(0x18FFFFFF),

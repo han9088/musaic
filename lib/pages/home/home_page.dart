@@ -35,6 +35,7 @@ import '../../features/canvas/curved_wall/curved_wall_controller.dart';
 import '../../features/canvas/empty_album_background.dart';
 import '../../features/canvas/home_album_layout_state.dart';
 import '../../features/canvas/canvas_interaction_state.dart';
+import '../../features/canvas/cover_wave_input_lock.dart';
 import '../../features/canvas/album_canvas_viewport.dart';
 import '../../features/canvas/playback_canvas_artwork.dart';
 import '../../storage/settings/animated_covers_preference.dart';
@@ -705,9 +706,16 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     }
   }
 
+  void _onWaveChanged() {
+    if (!_interaction.waveZoomActive && _pendingLandscape != null) {
+      setState(_syncMotion);
+    }
+  }
+
   void _syncMotion() {
     final pendingLandscape = _pendingLandscape;
-    if (!_artworkMode.preparing &&
+    if (!_interaction.waveZoomActive &&
+        !_artworkMode.preparing &&
         !_artworkMode.isTransitioning &&
         pendingLandscape != null) {
       _pendingLandscape = null;
@@ -808,12 +816,14 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
+    _interaction.wavePlaying.addListener(_onWaveChanged);
     if (widget.initialSession?.canvas case final canvas?) {
       final scale = canvas.scale.clamp(
         AlbumCanvasViewport.minScale,
         AlbumCanvasViewport.maxScale,
       );
-      _transform.value = Matrix4.diagonal3Values(scale, scale, 1)
+      // InteractiveViewer clamps the largest of all three axes when pinching.
+      _transform.value = Matrix4.diagonal3Values(scale, scale, scale)
         ..setEntry(0, 3, canvas.x)
         ..setEntry(1, 3, canvas.y);
       _manualLayout = canvas.coverFlow;
@@ -990,7 +1000,9 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   /// 更新相关状态并同步依赖方，用于页面状态组织与业务流程协调。
   void _updateLayout(bool landscape) {
     if (_hasOrientation &&
-        (_artworkMode.preparing || _artworkMode.isTransitioning)) {
+        (_interaction.waveZoomActive ||
+            _artworkMode.preparing ||
+            _artworkMode.isTransitioning)) {
       _pendingLandscape = landscape;
       return;
     }
@@ -1191,6 +1203,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     _sourceTransition.dispose();
     _artworkMode.dispose();
     _ticker.dispose();
+    _interaction.wavePlaying.removeListener(_onWaveChanged);
     _interaction.dispose();
     _transform.dispose();
     super.dispose();
@@ -1258,91 +1271,102 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
         ),
       ),
     );
-    Widget homeSheet(({Widget button, bool visible})? layoutSwitch) =>
-        HomeSheet(
-          settingsWindow: widget.settingsWindow,
-          enabled:
-              !_desktopWallpaperEnabled &&
-              !_landscape &&
-              !_lastAutomaticLandscape,
-          playbackReady: _landscapeFlowViewport == null || !_layout.isAnimating,
-          playbackIntroReady:
-              !kIsWeb || (_webStartupRevealed && _catalog?.isNotEmpty == true),
-          sources: _sources,
-          playback: _playback,
-          onLocatePlayingAlbum: _locateCurrentAlbum,
-          desktopShortcuts: _desktopShortcuts,
-          onKeyboardShortcutsOpened: _trackKeyboardShortcutsRoute,
-          layoutSwitch: layoutSwitch,
-          sourceSwitching: _sourceTransition.switching,
-          onSourcePickerSelecting: (selecting) =>
-              _sourcePickerSelecting.value = selecting,
-          fadeSourcePickerOnSelection: _catalog?.isEmpty == true,
-          onSourceSelection: _selectMusicSource,
-          prepareAudiusArtwork: _prepareAudiusArtwork,
-          language: widget.language,
-          pocketProtection: widget.pocketProtection,
-          manualRotation: _manualRotation,
-          onClearCache: _clearCaches,
-          screensaverDelay: _screensaverDelay,
-          animatedCovers: _animatedCovers,
-          coverFloorSettings: _floorLyrics?.settings,
-          albumMovementSpeed: _albumMovementSpeed,
-          canvasPerspective: CanvasPerspectiveSetting(
-            preference: _canvasPerspectivePreference,
-            angle: _canvasPerspective,
-            onChanged: (angle) {
-              _canvasPerspective.value = angle;
-              _session?.captureCanvas();
-            },
-          ),
-          curvedWall: _curvedWall,
-          xeroxEnabled: _artworkMode.enabledListenable,
-          onXeroxChanged: _setXeroxMode,
-          colorIndex: _albumColors,
-          colorOrganizeEnabled: _colorOrganization.enabledSelection,
-          selectedColorFamily: _colorOrganization.familySelection,
-          onColorOrganizeChanged: _colorOrganization.selectEnabled,
-          onColorFamilySelected: _colorOrganization.selectFamily,
-          xeroxPalettePicker: XeroxPalettePicker(
-            selection: _artworkMode.paletteSelection,
-            onChanged: _selectXeroxPalette,
-          ),
-          child: canvas,
-        );
-    final content = SignalBuilder(
-      builder: (context) => LayoutSwitchOverlay(
-        enabled: !_desktopWallpaperEnabled && _manualRotation.enabled.value,
-        coverFlow: _landscape,
-        screenLandscape: _lastAutomaticLandscape,
-        onSwitch: () {
-          if (_lastAutomaticLandscape ||
-              _catalog == null ||
-              _catalog!.isEmpty) {
-            return;
-          }
-          setState(() {
-            _landscapeFlowViewport = null;
-            _manualLayout = !_landscape;
-            _updateLayout(_manualLayout!);
-          });
+    Widget homeSheet(
+      ({Widget button, bool visible})? layoutSwitch,
+    ) => HomeSheet(
+      settingsWindow: widget.settingsWindow,
+      enabled:
+          !_desktopWallpaperEnabled && !_landscape && !_lastAutomaticLandscape,
+      playbackReady: _landscapeFlowViewport == null || !_layout.isAnimating,
+      playbackIntroReady:
+          !_interaction.waveZoomActive &&
+          (!kIsWeb || (_webStartupRevealed && _catalog?.isNotEmpty == true)),
+      sources: _sources,
+      playback: _playback,
+      onLocatePlayingAlbum: _locateCurrentAlbum,
+      desktopShortcuts: _desktopShortcuts,
+      onKeyboardShortcutsOpened: _trackKeyboardShortcutsRoute,
+      layoutSwitch: layoutSwitch,
+      sourceSwitching: _sourceTransition.switching,
+      onSourcePickerSelecting: (selecting) =>
+          _sourcePickerSelecting.value = selecting,
+      fadeSourcePickerOnSelection: _catalog?.isEmpty == true,
+      onSourceSelection: _selectMusicSource,
+      prepareAudiusArtwork: _prepareAudiusArtwork,
+      language: widget.language,
+      pocketProtection: widget.pocketProtection,
+      manualRotation: _manualRotation,
+      onClearCache: _clearCaches,
+      screensaverDelay: _screensaverDelay,
+      animatedCovers: _animatedCovers,
+      coverFloorSettings: _floorLyrics?.settings,
+      albumMovementSpeed: _albumMovementSpeed,
+      canvasPerspective: CanvasPerspectiveSetting(
+        preference: _canvasPerspectivePreference,
+        angle: _canvasPerspective,
+        onChanged: (angle) {
+          _canvasPerspective.value = angle;
           _session?.captureCanvas();
         },
-        builder: (button, visible) => homeSheet(
-          button == null ? null : (button: button, visible: visible),
-        ),
       ),
+      curvedWall: _curvedWall,
+      xeroxEnabled: _artworkMode.enabledListenable,
+      onXeroxChanged: _setXeroxMode,
+      colorIndex: _albumColors,
+      colorOrganizeEnabled: _colorOrganization.enabledSelection,
+      selectedColorFamily: _colorOrganization.familySelection,
+      onColorOrganizeChanged: _colorOrganization.selectEnabled,
+      onColorFamilySelected: _colorOrganization.selectFamily,
+      xeroxPalettePicker: XeroxPalettePicker(
+        selection: _artworkMode.paletteSelection,
+        onChanged: _selectXeroxPalette,
+      ),
+      child: canvas,
     );
-    return SignalBuilder(
-      builder: (context) => NowPlayingScreensaver(
-        playback: _playback,
-        enabled:
-            !_landscape &&
-            !_desktopWallpaperEnabled &&
-            _screensaverDelay.enabled.value,
-        idleDelay: Duration(seconds: _screensaverDelay.seconds.value),
-        child: content,
-      ),
+    return ValueListenableBuilder<bool>(
+      valueListenable: _interaction.wavePlaying,
+      builder: (_, playing, _) {
+        final content = SignalBuilder(
+          builder: (context) => LayoutSwitchOverlay(
+            enabled: !_desktopWallpaperEnabled && _manualRotation.enabled.value,
+            coverFlow: _landscape,
+            screenLandscape: _lastAutomaticLandscape,
+            holdOrientation: playing,
+            onSwitch: () {
+              if (_interaction.waveZoomActive ||
+                  _lastAutomaticLandscape ||
+                  _catalog == null ||
+                  _catalog!.isEmpty) {
+                return;
+              }
+              setState(() {
+                _landscapeFlowViewport = null;
+                _manualLayout = !_landscape;
+                _updateLayout(_manualLayout!);
+              });
+              _session?.captureCanvas();
+            },
+            builder: (button, visible) => homeSheet(
+              button == null ? null : (button: button, visible: visible),
+            ),
+          ),
+        );
+        return CoverWaveInputLock(
+          active: playing,
+          child: SignalBuilder(
+            builder: (context) => NowPlayingScreensaver(
+              playback: _playback,
+              enabled:
+                  !playing &&
+                  !_landscape &&
+                  !_desktopWallpaperEnabled &&
+                  _screensaverDelay.enabled.value,
+              idleDelay: Duration(seconds: _screensaverDelay.seconds.value),
+              child: content,
+            ),
+          ),
+        );
+      },
     );
   }
 

@@ -22,6 +22,12 @@ class FirstUseGestureGuide extends StatefulWidget {
     this.holdFocus,
   });
 
+  static bool blocksInput(BuildContext context) =>
+      context
+          .findAncestorStateOfType<_FirstUseGestureGuideState>()
+          ?._inputLocked ??
+      false;
+
   final UsageGuideIntro intro;
   final bool enabled;
   final Duration duration;

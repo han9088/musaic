@@ -99,13 +99,13 @@
       <h1>风动板</h1>
       <div class="slider">
         <label for="wind-speed">风速</label>
-        <input id="wind-speed" type="range" min="0" max="2.5" step="0.1" value="1">
-        <output id="speed-value">1.0×</output>
+        <input id="wind-speed" type="range" min="0" max="2.5" step="0.1" value="0">
+        <output id="speed-value">0.0×</output>
       </div>
       <div class="slider">
         <label for="tile-gap">间隙</label>
-        <input id="tile-gap" type="range" min="0" max="20" step="1" value="6">
-        <output id="gap-value" for="tile-gap">6%</output>
+        <input id="tile-gap" type="range" min="0" max="20" step="1" value="0">
+        <output id="gap-value" for="tile-gap">0%</output>
       </div>
       <div class="actions">
         <button id="wave-action" class="wave-action" type="button">触发波浪</button>
@@ -131,7 +131,7 @@
     // 物理层的坐标相对板面归一化，角度用弧度，时间用秒。
     class WindBoard {
       constructor(columns, rows) {
-        this.speed = 1;
+        this.speed = 0;
         this.windTime = 0;
         this.waveTime = null;
         this.tiles = Array.from({ length: columns * rows }, (_, index) => {
@@ -148,7 +148,7 @@
             rate: 1.55 + variation * 1.45,
             waveDelay: row / Math.max(1, rows - 1) * WAVE_TRAVEL
               + 0.07 * (2 * (column + 0.5) / columns - 1) ** 2,
-            angle: (variation - 0.5) * 0.4,
+            angle: 0,
             velocity: 0,
           };
         });
