@@ -12,6 +12,7 @@ import 'package:musaic/features/canvas/album_grid_snapshot.dart';
 import 'package:musaic/features/canvas/canvas_drift.dart';
 import 'package:musaic/features/canvas/canvas_interaction_state.dart';
 import 'package:musaic/features/canvas/curved_wall/curved_wall_controller.dart';
+import 'package:musaic/features/canvas/curved_wall/curved_wall_projection.dart';
 import 'package:musaic/features/canvas/empty_album_background.dart';
 import 'package:musaic/features/canvas/home_album_layout_state.dart';
 import 'package:musaic/features/canvas/portrait_tilt.dart';
@@ -38,8 +39,10 @@ class _FixedAlbumCache extends MockAlbumCache {
   _FixedAlbumCache({
     this.trackCount,
     this.asset = 'assets/albums/02_rooms_without_echo.jpg',
+    this.otherAlbums = const [],
   });
 
+  final List<Map<String, dynamic>> otherAlbums;
   final int? trackCount;
   final String asset;
 
@@ -51,6 +54,7 @@ class _FixedAlbumCache extends MockAlbumCache {
       'artist': 'Artist',
       if (trackCount != null) 'trackCount': trackCount,
     },
+    ...otherAlbums,
   ];
 
   @override
@@ -133,6 +137,92 @@ void main() {
     expect(playback.playing, isFalse);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  for (final playing in [true, false]) {
+    testWidgets(
+      'locating a ${playing ? 'playing' : 'paused'} track stays on the rolling floor',
+      (tester) async {
+        const size = Size(400, 800);
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        await tester.pumpWidget(
+          MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: HomePage(
+              albumCache: _FixedAlbumCache(
+                otherAlbums: const [
+                  {
+                    'asset': 'assets/albums/03_ink_beneath_water.jpg',
+                    'title': 'Second album',
+                    'artist': 'Second artist',
+                  },
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        final canvas = tester.widget<AlbumCanvasViewport>(
+          find.byType(AlbumCanvasViewport),
+        );
+        final album = canvas.albums.last;
+        final playback = canvas.playback..bind(null, null);
+        playback.toggle(
+          album['asset'] as String,
+          album['title'] as String,
+          artist: album['artist'] as String,
+        );
+        if (!playing) playback.toggleCurrent();
+        await tester.pump();
+        final wall = canvas.curvedWall!;
+        expect(wall.beginPull(), isTrue);
+        wall.updatePull(size.height);
+        wall.endPull(0);
+        for (var i = 0; i < 65; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        expect(wall.scrollRows, greaterThan(0));
+        final start = wall.anchor - Offset(0, wall.scrollScene);
+        final cell = canvas.layout.locateAlbum(album, canvas.albums, start);
+        final target = albumGridRect(cell).center;
+        final flat = canvas.transform.value.clone();
+
+        await tester.tap(find.text('Second artist'));
+        await tester.pump(const Duration(milliseconds: 110));
+        expect(wall.isExpanded, isTrue);
+        final halfway = wall.anchor - Offset(0, wall.scrollScene);
+        expect(
+          (halfway - target).distance,
+          lessThan((start - target).distance),
+        );
+        expect((halfway - target).distance, greaterThan(.1));
+        await tester.pump(const Duration(milliseconds: 250));
+        expect(wall.isExpanded, isTrue);
+        expect(
+          CurvedWallProjection(wall, size).hit(const Offset(200, 600)),
+          cell,
+        );
+        expect(canvas.layout.selectedAlbum, cell);
+        expect(
+          canvas.layout.albumAt(cell.$1, cell.$2, canvas.albums),
+          same(album),
+        );
+        expect(canvas.transform.value, flat);
+        expect(playback.playing, playing);
+
+        wall.returnToFlat();
+        expect(
+          (canvas.transform.toScene(size.center(Offset.zero)) - target)
+              .distance,
+          lessThan(.001),
+        );
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+  }
 
   testWidgets('color organization keeps covers while no colors are indexed', (
     tester,

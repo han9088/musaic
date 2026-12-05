@@ -13,6 +13,7 @@ import '../model/artwork_identity.dart';
 import '../model/artwork_request.dart';
 import '../model/artwork_resource.dart';
 import '../source/artwork_resolver.dart';
+import '../source/custom_artwork_image.dart';
 import '../source/artwork_network_provider_stub.dart'
     if (dart.library.io) '../source/artwork_network_provider_io.dart'
     as network_provider;
@@ -279,20 +280,30 @@ class ArtworkPipeline {
     required DirectoryMusicLibrary? directories,
   }) {
     final customRevision = customArtworkRevision(request);
+    if (customRevision != null) {
+      final id = request.customArtworkKey;
+      return SynchronousFuture(
+        ArtworkResource(
+          identity: id,
+          sourceKey: jsonEncode(['custom', id, customRevision]),
+          image: CustomArtworkImage(_customArtwork!, id, customRevision),
+        ),
+      );
+    }
     final key = jsonEncode([
       request.source,
       request.identity?.value,
       request.version?.value,
       identityHashCode(directories),
       request.sourceResolution,
-      customRevision,
     ]);
     final existing = _resolving[key];
     if (existing != null) return existing;
 
-    final resolution = customRevision == null
-        ? _resolver.resolveRequest(request, directories: directories)
-        : _resolveCustomArtwork(request, customRevision, directories);
+    final resolution = _resolver.resolveRequest(
+      request,
+      directories: directories,
+    );
     // Assets can paint on the first frame when their decoded image is cached.
     if (resolution is SynchronousFuture<ArtworkResource?>) return resolution;
 
@@ -302,23 +313,6 @@ class ArtworkPipeline {
     });
     _resolving[key] = pending;
     return pending;
-  }
-
-  Future<ArtworkResource?> _resolveCustomArtwork(
-    ArtworkRequest request,
-    int revision,
-    DirectoryMusicLibrary? directories,
-  ) async {
-    final key = request.customArtworkKey;
-    final bytes = await _customArtwork!.read(key, revision);
-    if (bytes == null) {
-      return _resolver.resolveRequest(request, directories: directories);
-    }
-    return ArtworkResource(
-      identity: key,
-      sourceKey: jsonEncode(['custom', key, revision]),
-      image: MemoryImage(bytes),
-    );
   }
 
   /// 根据目标物理尺寸生成原图解码和 Xerox 输出请求。

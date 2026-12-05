@@ -10,6 +10,9 @@ import 'music/music_models.dart';
 
 /// 封装或定义模拟专辑缓存相关类型与行为，负责应用级服务、平台适配与辅助能力。
 class MockAlbumCache {
+  MockAlbumCache({this.includeLyricsDemo = false});
+  final bool includeLyricsDemo;
+
   static const _warmupLimit = 16;
   Future<List<Map<String, dynamic>>>? _catalog;
   Future<void>? _warming;
@@ -22,6 +25,7 @@ class MockAlbumCache {
     final json = await rootBundle.loadString('assets/albums/catalog.json');
     final albums = (jsonDecode(json) as List).cast<Map<String, dynamic>>();
     return [
+      if (includeLyricsDemo) DemoMusicProvider.lyricsAlbum,
       for (final album in albums)
         {
           'id': album['id'],

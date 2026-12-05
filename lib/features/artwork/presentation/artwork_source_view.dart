@@ -116,13 +116,13 @@ class _ArtworkSourceViewState extends State<ArtworkSourceView> {
     final directoryChanged =
         scope.library != _directories || scope.revision != _directoryRevision;
     final usesDirectorySource = widget.request.source.startsWith('directory:');
+    final customRevision = _pipeline.customArtworkRevision(widget.request);
 
     _directories = scope.library;
     _directoryRevision = scope.revision;
     if (_resourceLease == null ||
-        _customArtworkRevision !=
-            _pipeline.customArtworkRevision(widget.request) ||
-        (usesDirectorySource && directoryChanged)) {
+        _customArtworkRevision != customRevision ||
+        (usesDirectorySource && directoryChanged && customRevision == null)) {
       _resolve();
     }
   }

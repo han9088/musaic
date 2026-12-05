@@ -66,7 +66,7 @@ class MusaicApp extends StatefulWidget {
 
 /// 封装musaic应用状态相关的类型与行为，负责应用装配、全局依赖与页面宿主。
 class _MusaicAppState extends State<MusaicApp> {
-  final _albumCache = MockAlbumCache();
+  final _albumCache = MockAlbumCache(includeLyricsDemo: true);
   final _audiusAccount = _createAudiusAccount();
   late final _sources = MusicSourceController(
     systemLibraryEnabled: defaultTargetPlatform != TargetPlatform.windows,

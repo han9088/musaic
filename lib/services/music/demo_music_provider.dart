@@ -1,7 +1,7 @@
 import 'music_provider.dart';
 import 'musaic_music_queue.dart';
 
-/// Both demo catalogs play the same bundled recording for each track.
+/// Plays bundled recordings for the demo catalog.
 final class DemoMusicProvider implements RestorableMusicQueue {
   DemoMusicProvider(List<Map<String, dynamic>> catalog)
     : albums = [
@@ -23,6 +23,30 @@ final class DemoMusicProvider implements RestorableMusicQueue {
       ];
 
   static const providerId = 'demo';
+  static const lyricsTrack = (
+    provider: providerId,
+    id: 'su-san-nacta-song-2017',
+    kind: MusicKind.song,
+    source: MusicSource.catalog,
+    storefront: null,
+  );
+  static const lyricsAlbum = <String, dynamic>{
+    'id': 'su-san-qi-jie',
+    'title': '苏三起解',
+    'artist': '宋若萱',
+    'asset': 'assets/lyrics/su_san/cover.png',
+    'tracks': <ProviderSong>[
+      (
+        reference: lyricsTrack,
+        title: '苏三离了洪洞县',
+        artist: '宋若萱',
+        artworkUrl: null,
+        duration: Duration(milliseconds: 49537),
+        playable: true,
+      ),
+    ],
+  };
+  static final _vocal = Uri.parse('asset:///assets/lyrics/su_san/su_san.m4a');
   static final _sample = Uri.parse('asset:///assets/sounds/jrpg_piano.mp3');
   static const _available = (
     supported: true,
@@ -31,7 +55,10 @@ final class DemoMusicProvider implements RestorableMusicQueue {
   );
 
   final List<ProviderAlbum> albums;
-  final _queue = MusaicMusicQueue((_) async => (uri: _sample, close: null));
+  final _queue = MusaicMusicQueue(
+    (track) async =>
+        (uri: track == lyricsTrack ? _vocal : _sample, close: null),
+  );
 
   @override
   String get id => providerId;

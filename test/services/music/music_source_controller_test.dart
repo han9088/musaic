@@ -676,6 +676,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       final canvas = find.byType(AlbumCanvasViewport);
       expect(canvas, findsNothing);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
 
       sqfliteFfiInit();
       late MusicIndex index;

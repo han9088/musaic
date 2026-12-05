@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../artwork/artwork_renderer.dart';
 import '../../../artwork/model/artwork_identity.dart';
+import 'screensaver_title_outlines.dart';
 
 const _bandAngle = -0.18;
 
@@ -65,9 +66,11 @@ class _ScreensaverViewState extends State<ScreensaverView>
   final _fill = TextPainter(maxLines: 1);
   final _solid = TextPainter(maxLines: 1);
   final _outline = TextPainter(maxLines: 1);
+  final _outlines = ScreensaverTitleOutlines();
   final _randomSeed = math.Random().nextInt(1 << 30);
   final _fragments = <(TextPainter, int, int), TextPainter>{};
   List<_TitleGlyph> _glyphs = const [];
+  double? _titleRowHeight;
   late final ui.Image _titleDotTile;
   late final ui.ImageShader _titleDots;
   ({String title, double fontSize, TextDirection direction, Locale? locale})?
@@ -126,6 +129,7 @@ class _ScreensaverViewState extends State<ScreensaverView>
     _ticker.dispose();
     _motion.dispose();
     _clearFragments();
+    _outlines.clear();
     _fill.dispose();
     _solid.dispose();
     _outline.dispose();
@@ -171,6 +175,7 @@ class _ScreensaverViewState extends State<ScreensaverView>
     if (_typography == typography) return;
     _typography = typography;
     _clearFragments();
+    _outlines.clear();
 
     final title = widget.title
         .replaceAll(RegExp(r'\s+'), ' ')
@@ -198,15 +203,71 @@ class _ScreensaverViewState extends State<ScreensaverView>
       ..locale = typography.locale
       ..text = TextSpan(
         text: title,
-        style: style.copyWith(
-          foreground: Paint()
-            ..color = const Color(0xFF575757)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = math.max(1, fontSize * 0.008),
-        ),
+        style: style.copyWith(color: const Color(0xFF575757)),
       )
       ..layout();
     _glyphs = _measureGlyphs(title);
+    final compactRowHeight = _fill.height * 0.87;
+    if (title.codeUnits.every((unit) => unit < 128)) {
+      _titleRowHeight = compactRowHeight;
+      return;
+    }
+    // Measure once before painting so the bands don't jump when spacing changes.
+    _titleRowHeight = null;
+    unawaited(
+      _measureTitleRowHeight(fontSize, compactRowHeight).then((height) {
+        if (!mounted || _typography != typography) return;
+        setState(() => _titleRowHeight = height);
+      }),
+    );
+  }
+
+  Future<double> _measureTitleRowHeight(
+    double fontSize,
+    double compactRowHeight,
+  ) async {
+    const sampleEm = 48.0;
+    const padding = 24;
+    final scale = sampleEm / fontSize;
+    final width = (_solid.width * scale).ceil().clamp(1, 1024);
+    final height = (_solid.height * scale).ceil() + padding * 2;
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder)
+      ..translate(2, padding.toDouble())
+      ..scale(math.min(scale, width / _solid.width), scale);
+    _solid.paint(canvas, Offset.zero);
+    final picture = recorder.endRecording();
+    ui.Image? sample;
+    try {
+      sample = await picture.toImage(width + 4, height);
+      final pixels = await sample.toByteData();
+      if (pixels == null) return compactRowHeight;
+      var firstRow = height;
+      var lastRow = -1;
+      final rowBytes = sample.width * 4;
+      for (var row = 0; row < height; row++) {
+        final start = row * rowBytes;
+        for (var alpha = start + 3; alpha < start + rowBytes; alpha += 4) {
+          if (pixels.getUint8(alpha) <= 24) continue;
+          firstRow = math.min(firstRow, row);
+          lastRow = row;
+          break;
+        }
+      }
+      if (lastRow < firstRow) return compactRowHeight;
+      final inkHeight = (lastRow - firstRow + 1) / scale;
+      final outline = math.max(1.0, fontSize * 0.008);
+      final clearance = fontSize * 0.035;
+      return math.max(
+        compactRowHeight,
+        (inkHeight + outline + clearance) / _BandLayout.minRowSpacingFactor,
+      );
+    } catch (_) {
+      return compactRowHeight;
+    } finally {
+      sample?.dispose();
+      picture.dispose();
+    }
   }
 
   List<_TitleGlyph> _measureGlyphs(String title) {
@@ -241,7 +302,9 @@ class _ScreensaverViewState extends State<ScreensaverView>
     final key = (title, start, end);
     if (_fragments[key] case final fragment?) return fragment;
     if (_fragments.length >= 48) {
-      _fragments.remove(_fragments.keys.first)!.dispose();
+      final oldest = _fragments.remove(_fragments.keys.first)!;
+      _outlines.remove(oldest);
+      oldest.dispose();
     }
     final span = title.text! as TextSpan;
     return _fragments[key] = TextPainter(
@@ -285,11 +348,15 @@ class _ScreensaverViewState extends State<ScreensaverView>
         final shortSide = size.shortestSide;
         final fontSize = math.min(shortSide * 0.40, 250.0);
         _layoutTitles(context, fontSize);
+        _outlines.pixelRatio = MediaQuery.devicePixelRatioOf(context);
+        final rowHeight = _titleRowHeight;
+        if (rowHeight == null) return const SizedBox.expand();
         final position = _playbackSeconds;
         final bands = _BandLayout(
           size,
           fontSize,
           _fill.height,
+          rowHeight: rowHeight,
           // Inter ExtraBold cap height is 1490 units out of 2048 per em.
           inkCenter:
               _fill.computeDistanceToActualBaseline(TextBaseline.alphabetic) -
@@ -306,6 +373,7 @@ class _ScreensaverViewState extends State<ScreensaverView>
                 painter: _TitleBands(
                   motion: _motion,
                   titleStyles: [_fill, _solid, _outline],
+                  outlines: _outlines,
                   glyphs: _glyphs,
                   titleFragment: _titleFragment,
                   layout: bands,
@@ -362,22 +430,27 @@ class _BandLayout {
     this.size,
     this.fontSize,
     this.lineHeight, {
+    required this.rowHeight,
     required this.inkCenter,
     required this.showTime,
     required this.randomSeed,
   });
 
   static const _scrollSpeed = 29.0;
+  static const _rowDrift = 0.07;
+  static const _rowPhase = 0.73;
+  static final minRowSpacingFactor =
+      1 - 2 * _rowDrift * math.sin(_rowPhase / 2);
 
   final Size size;
   final double fontSize;
   final double lineHeight;
+  final double rowHeight;
   final double inkCenter;
   final bool showTime;
   final int randomSeed;
 
   double get halfWidth => size.width / 2 + size.height * 0.11;
-  double get rowHeight => lineHeight * 0.87;
   double get coverSide => lineHeight * 0.75;
   double get itemSpacing => fontSize * 0.045;
   double get timeWidth => fontSize * 0.95;
@@ -393,7 +466,7 @@ class _BandLayout {
   double rowTop(int row, double elapsed) =>
       row * rowHeight +
       math.sin(elapsed * 0.16) * rowHeight * 0.22 +
-      math.sin(elapsed * 0.19 + row * 0.73) * rowHeight * 0.07;
+      math.sin(elapsed * 0.19 + row * _rowPhase) * rowHeight * _rowDrift;
 
   ({int row, Offset offset}) positionOf(_BandItem item, double elapsed) {
     final halfCycle = cycleWidth / 2;
@@ -427,6 +500,7 @@ class _TitleBands extends CustomPainter {
   _TitleBands({
     required this.motion,
     required this.titleStyles,
+    required this.outlines,
     required this.glyphs,
     required this.titleFragment,
     required this.layout,
@@ -434,6 +508,7 @@ class _TitleBands extends CustomPainter {
 
   final ValueListenable<double> motion;
   final List<TextPainter> titleStyles;
+  final ScreensaverTitleOutlines outlines;
   final List<_TitleGlyph> glyphs;
   final TextPainter Function(TextPainter, int, int) titleFragment;
   final _BandLayout layout;
@@ -472,11 +547,12 @@ class _TitleBands extends CustomPainter {
         final style =
             Object.hash(layout.randomSeed, row, index) % titleStyles.length;
         final title = titleStyles[style];
+        final outlined = title == titleStyles.last;
         final offset = Offset(origin + index * step, y);
         if (gaps == null) {
-          title.paint(canvas, offset);
+          _paintTitle(canvas, title, offset, outlined);
         } else {
-          _paintAroundSlots(canvas, title, offset, gaps);
+          _paintAroundSlots(canvas, title, offset, gaps, outlined);
         }
       }
     }
@@ -486,20 +562,34 @@ class _TitleBands extends CustomPainter {
   _HorizontalSpan _slot(double center, double width) =>
       (left: center - width / 2, right: center + width / 2);
 
+  void _paintTitle(
+    Canvas canvas,
+    TextPainter title,
+    Offset offset,
+    bool outlined,
+  ) {
+    if (outlined) {
+      outlines.paint(canvas, title, offset, layout.fontSize);
+    } else {
+      title.paint(canvas, offset);
+    }
+  }
+
   void _paintAroundSlots(
     Canvas canvas,
     TextPainter title,
     Offset offset,
     List<_HorizontalSpan> gaps,
+    bool outlined,
   ) {
     var left = double.negativeInfinity;
     for (final gap in gaps) {
       if (gap.right <= offset.dx) continue;
       if (gap.left >= offset.dx + title.width) break;
-      _paintTitleInSpan(canvas, title, offset, left, gap.left);
+      _paintTitleInSpan(canvas, title, offset, left, gap.left, outlined);
       left = math.max(left, gap.right);
     }
-    _paintTitleInSpan(canvas, title, offset, left, double.infinity);
+    _paintTitleInSpan(canvas, title, offset, left, double.infinity, outlined);
   }
 
   void _paintTitleInSpan(
@@ -508,11 +598,12 @@ class _TitleBands extends CustomPainter {
     Offset offset,
     double left,
     double right,
+    bool outlined,
   ) {
     final titleRight = offset.dx + title.width;
     if (right <= left || titleRight <= left || offset.dx >= right) return;
     if (offset.dx >= left && titleRight <= right) {
-      title.paint(canvas, offset);
+      _paintTitle(canvas, title, offset, outlined);
       return;
     }
 
@@ -524,7 +615,7 @@ class _TitleBands extends CustomPainter {
       final fragment = titleFragment(title, start, end);
       if (fragment.width <= right - left) {
         final x = runLeft.clamp(left, right - fragment.width).toDouble();
-        fragment.paint(canvas, Offset(x, offset.dy));
+        _paintTitle(canvas, fragment, Offset(x, offset.dy), outlined);
       }
       start = -1;
       runLeft = double.infinity;

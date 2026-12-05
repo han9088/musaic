@@ -9,6 +9,8 @@ import '../../ui/widgets/settings_section_heading.dart';
 import '../canvas/curved_wall/curved_wall_controller.dart';
 import '../music/playback/album_playback.dart';
 import 'cover_floor_lyrics_view.dart';
+import 'demo_lyrics.dart';
+import 'ttml_lyrics.dart';
 
 /// The only entry point for the optional Cover Floor lyrics feature.
 class CoverFloorLyricsFeature {
@@ -22,6 +24,7 @@ class CoverFloorLyricsFeature {
       available ? CoverFloorLyricsFeature._() : null;
 
   final _preference = CoverFloorLyricsPreference();
+  Future<TtmlLyrics>? _sample;
 
   Widget get settings => Builder(
     builder: (context) {
@@ -51,9 +54,20 @@ class CoverFloorLyricsFeature {
     children: [
       canvas,
       SignalBuilder(
-        builder: (_) => _preference.enabled.value
-            ? CoverFloorLyricsView(wall: wall, playback: playback)
-            : const SizedBox.shrink(),
+        builder: (_) {
+          final enabled = _preference.enabled.value;
+          if (!enabled && _sample == null) return const SizedBox.shrink();
+          return FutureBuilder<TtmlLyrics>(
+            future: _sample ??= loadDemoLyrics(),
+            builder: (_, snapshot) => CoverFloorLyricsView(
+              wall: wall,
+              playback: playback,
+              enabled: enabled,
+              lyrics: snapshot.data,
+              matchesTrack: hasDemoLyrics,
+            ),
+          );
+        },
       ),
     ],
   );

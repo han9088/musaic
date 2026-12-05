@@ -152,6 +152,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   late final VoidCallback _stopCanvasListener;
   List<Map<String, dynamic>>? get _catalog => _sourceCanvas.visible;
   bool _catalogLoadFailed = false;
+  bool _initialCatalogShown = false;
   final _cacheClearOperations = <CacheKind, Future<void>>{};
 
   Offset? get _staticCanvasAngle =>
@@ -1104,7 +1105,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     }
   }
 
-  void _locatePlayingAlbum() {
+  void _locateCurrentAlbum() {
     final catalog = _catalog;
     final viewport = _portraitSize;
     final title = _playback.title;
@@ -1130,22 +1131,28 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     if (album == null) return;
 
     final organized = _colorOrganization.revealAlbum(catalog, album);
-    _curvedWall.returnToFlat();
+    final onFloor = _curvedWall.active.value;
     final viewportCenter = viewport.center(Offset.zero);
     setState(() {
       _albumLayout.colorOrganized = organized.isNotEmpty;
-      _albumLayout.selectedAlbum = null;
       final cell = _albumLayout.locateAlbum(
         album,
         organized.isNotEmpty ? organized : catalog,
-        _transform.toScene(viewportCenter),
+        onFloor ? _curvedWall.sceneCenter : _transform.toScene(viewportCenter),
       );
-      _interaction.centerOn(
-        albumGridRect(cell).center,
-        viewportCenter,
-        _transform,
-        animate: !_reduceMotion,
-      );
+      final target = albumGridRect(cell).center;
+      _albumLayout.selectedAlbum = onFloor ? cell : null;
+      if (onFloor) {
+        _interaction.cancelFocus();
+        _curvedWall.centerOn(target, animate: !_reduceMotion);
+      } else {
+        _interaction.centerOn(
+          target,
+          viewportCenter,
+          _transform,
+          animate: !_reduceMotion,
+        );
+      }
     });
   }
 
@@ -1262,7 +1269,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
               !kIsWeb || (_webStartupRevealed && _catalog?.isNotEmpty == true),
           sources: _sources,
           playback: _playback,
-          onLocatePlayingAlbum: _locatePlayingAlbum,
+          onLocatePlayingAlbum: _locateCurrentAlbum,
           desktopShortcuts: _desktopShortcuts,
           onKeyboardShortcutsOpened: _trackKeyboardShortcutsRoute,
           layoutSwitch: layoutSwitch,
@@ -1341,20 +1348,23 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   /// 创建并组装所需对象或界面结构，用于页面状态组织与业务流程协调。
   Widget _buildAlbums() {
     final startup = _sources.startup.value;
+    final waitingForCatalog = kIsWeb || _initialCatalogShown
+        ? const Center(child: CircularProgressIndicator())
+        : const SizedBox.expand();
     final target = _sourceTransition.phase == SourceTransitionPhase.enter
         ? _sourceTransition.targetAlbums
         : null;
     if (_sourceCanvas.isExtension && _catalog == null) {
+      if (_sourceCanvas.loadError == null) return waitingForCatalog;
       return Center(
-        child: _sourceCanvas.loadError == null
-            ? const CircularProgressIndicator()
-            : Text(AppLocalizations.of(context).albumCoversLoadFailed),
+        child: Text(AppLocalizations.of(context).albumCoversLoadFailed),
       );
     }
     final albums = _sourceCanvas.isExtension || _sourceCanvas.hasPublications
         ? _catalog
         : target ?? _catalog;
     if (albums != null) {
+      _initialCatalogShown = true;
       final content = _buildAlbumContent(albums);
       final startup = _webStartup;
       if (startup == null) return content;
@@ -1401,7 +1411,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
         child: Text(AppLocalizations.of(context).albumCoversLoadFailed),
       );
     }
-    return const Center(child: CircularProgressIndicator());
+    return waitingForCatalog;
   }
 
   /// 创建并组装所需对象或界面结构，用于页面状态组织与业务流程协调。

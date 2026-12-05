@@ -106,6 +106,7 @@ flutter:
     - assets/extension_lab/trust.pub
     - assets/branding/
     - assets/sounds/
+    - assets/lyrics/su_san/
     - assets/albums/
     - assets/usage_guide/camera_sky.jpg
     - assets/google_fonts/Inter-Regular.ttf

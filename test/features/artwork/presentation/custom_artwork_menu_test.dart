@@ -7,8 +7,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:musaic/features/artwork/model/artwork_identity.dart';
 import 'package:musaic/features/artwork/model/artwork_request.dart';
 import 'package:musaic/features/artwork/pipeline/artwork_pipeline.dart';
+import 'package:musaic/features/artwork/presentation/artwork_source_view.dart';
 import 'package:musaic/features/artwork/presentation/custom_artwork_menu.dart';
 import 'package:musaic/features/artwork/presentation/custom_artwork_scope.dart';
+import 'package:musaic/features/canvas/album_cover_entrance.dart';
 import 'package:musaic/l10n/generated/app_localizations.dart';
 import 'package:musaic/storage/music/custom_artwork_store.dart';
 import 'package:musaic/ui/dialogs/app_alert_dialog.dart';
@@ -59,6 +61,77 @@ class _ImagePicker extends FilePickerPlatform {
 
 void main() {
   sqfliteFfiInit();
+
+  testWidgets('a saved cover animates once and stays visible on remount', (
+    tester,
+  ) async {
+    final folder = Directory.systemTemp.createTempSync('musaic-saved-cover-');
+    final path = '${folder.path}/covers.sqlite';
+    final factory = databaseFactoryFfi;
+    const request = ArtworkRequest(
+      source: 'local:song:42',
+      fixedResolution: 256,
+    );
+    final saved = CustomArtworkStore(factory: factory, path: path);
+    final reopened = CustomArtworkStore(factory: factory, path: path);
+    addTearDown(() async {
+      saved.dispose();
+      reopened.dispose();
+      await factory.deleteDatabase(path);
+      folder.deleteSync(recursive: true);
+    });
+    await tester.runAsync(() async {
+      await saved.save(
+        request.customArtworkKey,
+        File('assets/albums/02_rooms_without_echo.jpg').readAsBytesSync(),
+      );
+      await (await factory.openDatabase(path)).close();
+      await reopened.load();
+    });
+    final pipeline = ArtworkPipeline(customArtwork: reopened);
+    const loading = ValueKey('saved cover placeholder');
+    final motion = <bool>[];
+    Widget cover() => Directionality(
+      textDirection: TextDirection.ltr,
+      child: MediaQuery(
+        data: const MediaQueryData(),
+        child: ArtworkSourceView(
+          pipeline: pipeline,
+          request: request,
+          placeholder: const SizedBox(key: loading),
+          prepareXerox: false,
+          originalFrameBuilder: (_, child, frame, synchronous) =>
+              AlbumCoverEntrance(
+                ready: frame != null,
+                animate: !synchronous,
+                onMotionChanged: motion.add,
+                child: child,
+              ),
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(cover());
+    expect(find.byKey(loading), findsNothing);
+    for (var i = 0; i < 100 && motion.isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump();
+      expect(find.byKey(loading), findsNothing);
+    }
+    expect(tester.widget<RawImage>(find.byType(RawImage)).image, isNotNull);
+    expect(motion, [true]);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(motion, [true, false]);
+    await tester.pumpWidget(const SizedBox.shrink());
+
+    await tester.pumpWidget(cover());
+    expect(find.byKey(loading), findsNothing);
+    expect(tester.widget<RawImage>(find.byType(RawImage)).image, isNotNull);
+    expect(motion, [true, false]);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets(
     'long press saves and restores a cover for a song without artwork',
@@ -144,7 +217,9 @@ void main() {
         cover.release();
         return result;
       }))!;
-      expect(custom.image, isA<MemoryImage>());
+      final savedBytes = (await tester.runAsync(
+        () => store.read(request.customArtworkKey, 1),
+      ))!;
       await tester.pumpAndSettle();
       await tester.longPress(find.byKey(const ValueKey('song-cover')));
       await tester.pumpAndSettle();
@@ -179,13 +254,11 @@ void main() {
         final reopened = CustomArtworkStore(factory: factory, path: path);
         await reopened.load();
         expect(reopened.revisionOf(request.customArtworkKey), isNull);
-        await reopened.save(
-          request.customArtworkKey,
-          (custom.image as MemoryImage).bytes,
-        );
+        await reopened.save(request.customArtworkKey, savedBytes);
         final replacement = await ArtworkPipeline(customArtwork: reopened)
             .resolve(request, directories: null);
         expect(replacement!.sourceKey, isNot(custom.sourceKey));
+        expect(replacement.image, isNot(custom.image));
         reopened.dispose();
       });
     },

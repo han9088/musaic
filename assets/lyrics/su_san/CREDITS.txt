@@ -1,0 +1,18 @@
+苏三离了洪洞县 · 苏三起解 (traditional Jingju, xipi liushui)
+Vocal: 宋若萱 (Song Ruoxuan), China National Academy of Chinese Theatre Arts.
+Recorded 2017-04-08, IACAS studio.
+
+Audio, recording metadata, lyrics and manual syllable annotations:
+Rong Gong, Rafael Caro Repetto, Yile Yang and Xavier Serra, Jingju a Cappella
+Recordings Collection (JaCRC), CompMusic / Music Technology Group, UPF.
+This performance was recorded and annotated by Rong Gong.
+Source: https://zenodo.org/records/6536490
+License: Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+
+Musaic mixed the original vocal and simultaneous jinghu tracks
+(daxp-Su_san_li-Su_san_qi-nacta.wav and the corresponding -jh.wav)
+and encoded the full performance as AAC without trimming or time stretching.
+The TTML pairs the source lyrics CSV's performed text with the line and
+dianSilence tiers of the matching TextGrid, rounded to the nearest millisecond.
+The cover is an original typographic design for this demo.

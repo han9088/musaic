@@ -30,7 +30,13 @@ class AlbumPlayback extends ChangeNotifier {
   Map<MusicReference, ({ProviderAlbum album, ProviderSong song})> _tracks = {};
   ProviderAlbum? _playingAudiusAlbum;
   Map<MusicReference, ProviderSong> _playingAudiusTracks = const {};
-  MusicPlayback? _playbackState;
+  final _timeline = ValueNotifier<MusicPlayback?>(null);
+  final _sampleAge = Stopwatch();
+
+  // Used when a view opens between two native position reports.
+  Duration get elapsedSincePositionReport => _sampleAge.elapsed;
+  ValueListenable<MusicPlayback?> get timeline => _timeline;
+  MusicPlayback? get _playbackState => _timeline.value;
   ProviderSong? _currentSong;
   String? _albumArtist;
   bool _busy = false;
@@ -84,6 +90,9 @@ class AlbumPlayback extends ChangeNotifier {
     final state = _playbackState;
     return state?.currentItem == null ? null : state?.position;
   }
+
+  Duration? get currentDuration =>
+      _playbackState?.duration ?? _currentSong?.duration;
 
   bool get queueEnded =>
       _playbackState?.status == MusicPlaybackStatus.completed;
@@ -267,7 +276,7 @@ class AlbumPlayback extends ChangeNotifier {
     title = null;
     _playingAudiusAlbum = null;
     _playingAudiusTracks = const {};
-    _playbackState = null;
+    _timeline.value = null;
     _currentSong = null;
     _albumArtist = null;
     playing = false;
@@ -280,7 +289,10 @@ class AlbumPlayback extends ChangeNotifier {
         final wasLoading = isLoading;
         final previous = _playbackState;
         // Keep the seek position current without rebuilding on position ticks.
-        _playbackState = state;
+        _sampleAge
+          ..reset()
+          ..start();
+        _timeline.value = state;
         if (trackChanged ||
             previous?.isPlaying != state.isPlaying ||
             (previous?.status != state.status && queueEnded) ||
@@ -340,7 +352,7 @@ class AlbumPlayback extends ChangeNotifier {
           error: error,
           stack: stack,
         );
-        _playbackState = null;
+        _timeline.value = null;
         _mediaSession?.clear();
         playing = false;
         _resetLoadingIndicator();
@@ -521,7 +533,7 @@ class AlbumPlayback extends ChangeNotifier {
         state.status == MusicPlaybackStatus.error) {
       return;
     }
-    final duration = state.duration ?? _currentSong?.duration;
+    final duration = currentDuration;
     var target = state.position + Duration(seconds: forward ? 5 : -5);
     if (target.isNegative) target = Duration.zero;
     if (duration != null && target > duration) target = duration;
@@ -561,6 +573,7 @@ class AlbumPlayback extends ChangeNotifier {
 
   @override
   void dispose() {
+    _timeline.dispose();
     _mediaSession?.bind(null);
     _generation++;
     _resetLoadingIndicator();

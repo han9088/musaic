@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:material_ui/material_ui.dart';
 
@@ -148,6 +150,7 @@ class _AlbumCoverPopupState extends State<_AlbumCoverPopup>
   static const _deceleration = Cubic(1 / 3, 1, 2 / 3, 1);
   static const _popupPerspective = 0.18;
   late final _turn = AnimationController.unbounded(vsync: this);
+  final _trackListSnapshot = SnapshotController();
   double? _dragStart;
   bool _closingFromFront = false;
 
@@ -155,12 +158,14 @@ class _AlbumCoverPopupState extends State<_AlbumCoverPopup>
   void initState() {
     super.initState();
     widget.route.shouldSlowClose = _isFrontFacing;
+    _routeStatusChanged(widget.animation.status);
     widget.animation.addStatusListener(_routeStatusChanged);
   }
 
   bool _isFrontFacing() => widget.back != null && _faceAt(_turn.value).isOdd;
 
   void _routeStatusChanged(AnimationStatus status) {
+    _trackListSnapshot.allowSnapshotting = status.isAnimating;
     if (status != AnimationStatus.reverse) return;
     _closingFromFront = _isFrontFacing();
     _turn.stop();
@@ -170,6 +175,7 @@ class _AlbumCoverPopupState extends State<_AlbumCoverPopup>
   void dispose() {
     widget.route.shouldSlowClose = null;
     widget.animation.removeStatusListener(_routeStatusChanged);
+    _trackListSnapshot.dispose();
     _turn.dispose();
     super.dispose();
   }
@@ -292,6 +298,19 @@ class _AlbumCoverPopupState extends State<_AlbumCoverPopup>
         width: side,
         height: side,
       );
+      final trackList = widget.back;
+      final cacheTrackList =
+          trackList != null &&
+          !kIsWeb &&
+          defaultTargetPlatform == TargetPlatform.android;
+      final back = cacheTrackList
+          ? SnapshotWidget(
+              controller: _trackListSnapshot,
+              mode: SnapshotMode.permissive,
+              autoresize: true,
+              child: trackList,
+            )
+          : trackList;
       final dragDistance = side * 0.70;
       final reducedMotion = MediaQuery.disableAnimationsOf(context);
       return Stack(
@@ -346,6 +365,12 @@ class _AlbumCoverPopupState extends State<_AlbumCoverPopup>
                     final showBack = _closingFromFront
                         ? pose.turn.round().isOdd
                         : pose.turn >= 0.5 && face.isEven;
+                    // Prepare the texture behind the opaque cover, before the faster
+                    // edge-on part of the turn where a missed frame is most visible.
+                    final prepareBack =
+                        cacheTrackList &&
+                        widget.animation.status == AnimationStatus.forward &&
+                        widget.animation.value >= 0.15;
                     final tiltProgress = _closingFromFront
                         ? pose.turn - 1
                         : (pose.turn - 0.5) * 2;
@@ -363,17 +388,20 @@ class _AlbumCoverPopupState extends State<_AlbumCoverPopup>
                         child: Stack(
                           fit: StackFit.expand,
                           children: [
+                            if (back != null)
+                              Visibility(
+                                visible: showBack || prepareBack,
+                                maintainState: true,
+                                child: ExcludeSemantics(
+                                  excluding: !showBack,
+                                  child: back,
+                                ),
+                              ),
                             Visibility(
-                              visible: widget.back == null || !showBack,
+                              visible: back == null || !showBack,
                               maintainState: true,
                               child: widget.front,
                             ),
-                            if (widget.back case final back?)
-                              Visibility(
-                                visible: showBack,
-                                maintainState: true,
-                                child: back,
-                              ),
                           ],
                         ),
                       ),

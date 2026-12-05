@@ -26,6 +26,9 @@ class CurvedWallController extends ChangeNotifier {
   Matrix4? tilt;
   Matrix4? flatAtEntry;
   Offset anchor = Offset.zero;
+  Offset _entryAnchor = Offset.zero;
+  Tween<Offset>? _focus;
+  double _focusElapsed = 0;
   double zoom = 1;
   double progress = 0;
   int scrollRows = 0;
@@ -47,6 +50,8 @@ class CurvedWallController extends ChangeNotifier {
   double get tileWorld => referenceTile * zoom;
   double get scrollScene =>
       (scrollRows + scrollRemainder / tileWorld) * albumGridExtent;
+  Offset get sceneCenter => anchor - Offset(0, scrollScene);
+  Offset get _flatTranslation => _entryAnchor - anchor + Offset(0, scrollScene);
   bool get canPull =>
       !active.value && _available && visible.value && !viewport.isEmpty;
   bool get isExpanded => progress == 1 && _drag == null && _target == null;
@@ -76,6 +81,7 @@ class CurvedWallController extends ChangeNotifier {
     final matrix = transform.value;
     zoom = matrix.getColumn(0).length;
     anchor = transform.toScene(viewport.center(Offset.zero));
+    _entryAnchor = anchor;
     flatAtEntry = _projectFlat(matrix);
     _flatScrollCommitted = false;
     scrollRows = 0;
@@ -90,9 +96,24 @@ class CurvedWallController extends ChangeNotifier {
   Matrix4 _projectFlat(Matrix4 matrix) =>
       tilt == null ? matrix.clone() : (tilt!.clone()..multiply(matrix));
 
-  Matrix4 flatProjection() => _flatScrollCommitted
-      ? _projectFlat(transform.value)
-      : (flatAtEntry!.clone()..translateByDouble(0, scrollScene, 0, 1));
+  Matrix4 flatProjection() {
+    if (_flatScrollCommitted) return _projectFlat(transform.value);
+    final delta = _flatTranslation;
+    return flatAtEntry!.clone()..translateByDouble(delta.dx, delta.dy, 0, 1);
+  }
+
+  void centerOn(Offset scenePoint, {required bool animate}) {
+    if (!active.value || _previewingExit || _flatScrollCommitted) return;
+    final target = scenePoint + Offset(0, scrollScene);
+    _focus = null;
+    if (animate && (target - anchor).distanceSquared > 1) {
+      _focus = Tween(begin: anchor, end: target);
+      _focusElapsed = 0;
+    } else {
+      anchor = target;
+      notifyListeners();
+    }
+  }
 
   void updatePull(double logicalDelta) {
     if (_drag != _WallDrag.enter) return;
@@ -115,6 +136,7 @@ class CurvedWallController extends ChangeNotifier {
 
   bool beginExit() {
     if (!canSelect || viewport.isEmpty) return false;
+    _focus = null;
     _drag = _WallDrag.exit;
     _previewingExit = true;
     return true;
@@ -136,6 +158,7 @@ class CurvedWallController extends ChangeNotifier {
 
   void close() {
     if (!active.value || _target == 0) return;
+    _focus = null;
     _drag = null;
     _settleTo(0, 0, _pullTravel);
   }
@@ -199,6 +222,12 @@ class CurvedWallController extends ChangeNotifier {
             t * t * (3 - 2 * t) + _releaseSlope * t * remaining * remaining;
         _setProgress(_settleOrigin + (target - _settleOrigin) * fraction);
       }
+    } else if (progress == 1 && _focus != null) {
+      _focusElapsed += dt;
+      final t = (_focusElapsed / .32).clamp(0.0, 1.0);
+      anchor = _focus!.transform(Curves.easeOutCubic.transform(t));
+      if (t == 1) _focus = null;
+      notifyListeners();
     } else if (progress == 1) {
       // 相位留在一格内。长时间滚动以整数行推进，避免浮点误差累积。
       scrollRemainder += scrollSpeed * math.min(dt, .05);
@@ -221,6 +250,7 @@ class CurvedWallController extends ChangeNotifier {
   void returnToFlat() {
     if (!active.value) return;
     _commitFlatScroll();
+    _focus = null;
     _drag = null;
     _previewingExit = false;
     _target = null;
@@ -237,10 +267,10 @@ class CurvedWallController extends ChangeNotifier {
   void _commitFlatScroll() {
     if (_flatScrollCommitted) return;
     _flatScrollCommitted = true;
-    final sceneDelta = scrollScene;
-    if (sceneDelta != 0) {
+    final delta = _flatTranslation;
+    if (delta != Offset.zero) {
       final next = transform.value.clone()
-        ..translateByDouble(0, sceneDelta, 0, 1);
+        ..translateByDouble(delta.dx, delta.dy, 0, 1);
       transform.value = next;
     }
   }

@@ -11,7 +11,7 @@ import 'curved_wall_controller.dart';
 class CurvedWallProjection {
   CurvedWallProjection(this.wall, this.size)
     : progress = wall.progress,
-      wallTop = size.height * .5,
+      wallTop = size.height * wallTopFraction,
       focal = size.height * .5 * .92,
       horizon = size.height * .5 * .045,
       units = wall.tileWorld / albumGridExtent,
@@ -20,6 +20,7 @@ class CurvedWallProjection {
       _liftDepth = math.min(10.5, _frontDepth + 8 * wall.tileWorld),
       flat = wall.flatProjection();
 
+  static const wallTopFraction = .5;
   static const bend = .85;
   static const h = 2.65;
   static const b = 5.0;
