@@ -1512,8 +1512,20 @@ abstract class AppLocalizations {
   /// No description provided for @settingsUpdateAvailable.
   ///
   /// In zh, this message translates to:
-  /// **'新版本 {version} 已发布。'**
-  String settingsUpdateAvailable(String version);
+  /// **'发现更新'**
+  String get settingsUpdateAvailable;
+
+  /// No description provided for @settingsIgnoreUpdate.
+  ///
+  /// In zh, this message translates to:
+  /// **'忽略更新'**
+  String get settingsIgnoreUpdate;
+
+  /// No description provided for @settingsIgnoreUpdateFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法忽略更新，请重试。'**
+  String get settingsIgnoreUpdateFailed;
 
   /// No description provided for @settingsUpdateFailed.
   ///
@@ -1524,7 +1536,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsViewRelease.
   ///
   /// In zh, this message translates to:
-  /// **'查看发布版本'**
+  /// **'查看'**
   String get settingsViewRelease;
 
   /// No description provided for @settingsPrivacyPolicy.

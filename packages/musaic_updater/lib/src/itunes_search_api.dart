@@ -35,6 +35,7 @@ class ITunesSearchAPI {
     String bundleId, {
     String? country = 'US',
     String? language = 'en',
+    String? entity,
     bool useCacheBuster = true,
   }) async {
     assert(bundleId.isNotEmpty);
@@ -46,6 +47,7 @@ class ITunesSearchAPI {
       bundleId,
       country: country ?? '',
       language: language ?? '',
+      entity: entity,
       useCacheBuster: useCacheBuster,
     )!;
     if (debugLogging) {
@@ -115,6 +117,7 @@ class ITunesSearchAPI {
     String bundleId, {
     String country = 'US',
     String language = 'en',
+    String? entity,
     bool useCacheBuster = true,
   }) {
     if (bundleId.isEmpty) {
@@ -125,6 +128,7 @@ class ITunesSearchAPI {
       'bundleId': bundleId,
       'country': country.toUpperCase(),
       'lang': language,
+      if (entity != null) 'entity': entity,
     }, useCacheBuster: useCacheBuster);
   }
 

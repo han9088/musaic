@@ -24,6 +24,7 @@ import 'package:musaic/l10n/generated/app_localizations.dart';
 import 'package:musaic/pages/home/home_sheet.dart';
 import 'package:musaic/pages/settings/settings_page.dart';
 import 'package:musaic/services/app_icon_service.dart';
+import 'package:musaic/services/app_updates.dart';
 import 'package:musaic/services/diagnostics/diagnostic_log.dart';
 import 'package:musaic/services/music/music_source_controller.dart';
 import 'package:musaic/storage/settings/album_movement_speed_preference.dart';
@@ -42,7 +43,6 @@ import 'package:musaic/ui/widgets/app_selection_dot.dart';
 import 'package:musaic/ui/widgets/horizontal_selection_wheel.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
-import 'package:pub_semver/pub_semver.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
@@ -1494,6 +1494,144 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
+  testWidgets('a background update waits for the idle home screen', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(800, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    PackageInfo.setMockInitialValues(
+      appName: 'Musaic',
+      packageName: 'com.deskbtm.musaic',
+      version: '1.0.0',
+      buildNumber: '1',
+      buildSignature: '',
+    );
+    final pending = Completer<MusaicAppUpdate?>();
+    var checks = 0;
+    var idle = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('zh'),
+        localizationsDelegates: const [
+          ...AppLocalizations.localizationsDelegates,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: AppBottomSheetHost(
+          child: HomeSheet(
+            icons: const _Icons(),
+            isHomeIdleForUpdate: () => idle,
+            checkForUpdate: (_) {
+              checks++;
+              return pending.future;
+            },
+            child: const ColoredBox(color: Colors.black),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(checks, 1);
+
+    await tester.drag(capsule, const Offset(0, -150));
+    await tester.pumpAndSettle();
+    final sheet = DeskBottomSheet.of(tester.element(find.byType(HomeSheet)));
+    sheet.topSheetController!.expand();
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ListTile, '关于 Musaic'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ListTile, '版本'));
+    await tester.pump();
+    expect(checks, 1);
+    idle = true;
+    pending.complete((version: '1.2.1', available: true));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
+
+    final dialog = find.byType(AppAlertDialog);
+    expect(find.widgetWithText(SettingsPage, '关于 Musaic'), findsOneWidget);
+    expect(dialog, findsNothing);
+    await tester.tap(find.byType(AppNavigationBackButton));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
+    expect(sheet.isPresented, isTrue);
+    expect(dialog, findsNothing);
+    idle = false;
+    sheet.dismiss();
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
+    expect(dialog, findsNothing);
+
+    idle = true;
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(sheet.isPresented, isFalse);
+    expect(find.byType(SettingsPage), findsNothing);
+    expect(find.widgetWithText(AppAlertDialog, '发现更新'), findsOneWidget);
+    expect(
+      find.descendant(of: dialog, matching: find.text('v1.2.1')),
+      findsOneWidget,
+    );
+    final view = find.widgetWithText(TextButton, '查看');
+    expect(tester.widget<TextButton>(view).onPressed, isNull);
+    await tester.tap(find.widgetWithText(TextButton, '忽略更新'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
+    expect(dialog, findsNothing);
+    expect(checks, 1);
+  });
+
+  testWidgets('ignored updates stay hidden after relaunch by version', (
+    tester,
+  ) async {
+    PackageInfo.setMockInitialValues(
+      appName: 'Musaic',
+      packageName: 'com.deskbtm.musaic',
+      version: '1.0.0',
+      buildNumber: '1',
+      buildSignature: '',
+    );
+    Future<void> launch(String latest) async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: AppBottomSheetHost(
+            child: HomeSheet(
+              icons: const _Icons(),
+              isHomeIdleForUpdate: () => true,
+              checkForUpdate: (_) async => (version: latest, available: true),
+              child: const ColoredBox(color: Colors.black),
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+    }
+
+    final prompt = find.byType(AppAlertDialog);
+    final ignore = find.widgetWithText(TextButton, 'Ignore update');
+    await launch('1.2.1');
+    expect(find.widgetWithText(AppAlertDialog, 'v1.2.1'), findsOneWidget);
+    await tester.tap(ignore);
+    await tester.pumpAndSettle();
+    expect(prompt, findsNothing);
+
+    await launch('1.2.1');
+    expect(prompt, findsNothing);
+
+    await launch('1.2.2');
+    expect(find.widgetWithText(AppAlertDialog, 'v1.2.2'), findsOneWidget);
+    await tester.tap(ignore);
+    await tester.pumpAndSettle();
+
+    await launch('1.2.1');
+    expect(prompt, findsNothing);
+  });
+
   testWidgets('About opens its detail pages and uses the settings routes', (
     tester,
   ) async {
@@ -1509,7 +1647,7 @@ void main() {
       buildNumber: '1',
       buildSignature: '',
     );
-    late Future<Version?> Function() checkRelease;
+    late Future<MusaicAppUpdate?> Function() checkRelease;
     await tester.pumpWidget(
       MaterialApp(
         locale: const Locale('en'),
@@ -1518,7 +1656,7 @@ void main() {
         home: AppBottomSheetHost(
           child: HomeSheet(
             icons: const _Icons(),
-            checkLatestRelease: () => checkRelease(),
+            checkForUpdate: (_) => checkRelease(),
             child: const ColoredBox(color: Colors.black),
           ),
         ),
@@ -1601,14 +1739,13 @@ void main() {
     for (final (status, version, message) in [
       (404, '', 'There are no public releases yet.'),
       (200, '1.0.0+1', 'You’re up to date.'),
-      (200, '1.0.0+2', 'Version 1.0.0+2 is available.'),
       (503, '', 'Couldn’t check for updates. Try again later.'),
     ]) {
-      final pending = status == 404 ? Completer<Version?>() : null;
+      final pending = status == 404 ? Completer<MusaicAppUpdate?>() : null;
       checkRelease = () async {
         if (pending != null) return pending.future;
         if (status != 200) throw StateError('Release check failed');
-        return Version.parse(version);
+        return (version: version, available: false);
       };
       await tester.tap(find.widgetWithText(ListTile, 'Version'));
       final loader = find.byType(ThinkingOrb);
@@ -1626,9 +1763,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(loader, findsNothing);
       expect(find.text(message), findsOneWidget);
-      if (version == '1.0.0+2') {
-        expect(find.text('View on GitHub'), findsOneWidget);
-      }
+      expect(find.byType(AppAlertDialog), findsNothing);
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
     }

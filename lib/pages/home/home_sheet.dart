@@ -5,10 +5,11 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
-import 'package:pub_semver/pub_semver.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:signals_flutter/signals_flutter.dart';
 
 import '../../app/bottom_sheet_host.dart';
+import '../../features/app_updates/app_update_prompt.dart';
 import '../../features/desktop_shortcuts/desktop_shortcuts.dart';
 import '../../features/desktop_shortcuts/desktop_shortcuts_settings.dart';
 import '../../features/layout/layout_switch_setting.dart';
@@ -98,7 +99,8 @@ class HomeSheet extends StatefulWidget {
     this.selectedColorFamily,
     this.onColorOrganizeChanged,
     this.onColorFamilySelected,
-    this.checkLatestRelease = latestMusaicRelease,
+    this.isHomeIdleForUpdate,
+    this.checkForUpdate = checkMusaicUpdate,
   });
 
   final Widget child;
@@ -136,7 +138,8 @@ class HomeSheet extends StatefulWidget {
   final ValueListenable<AlbumColorFamily?>? selectedColorFamily;
   final ValueChanged<bool>? onColorOrganizeChanged;
   final ValueChanged<AlbumColorFamily?>? onColorFamilySelected;
-  final Future<Version?> Function() checkLatestRelease;
+  final bool Function()? isHomeIdleForUpdate;
+  final Future<MusaicAppUpdate?> Function(PackageInfo) checkForUpdate;
 
   @override
   State<HomeSheet> createState() => _HomeSheetState();
@@ -149,6 +152,9 @@ class _HomeSheetState extends State<HomeSheet> {
 
   final _usageGuide = UsageGuidePreference();
   final _developerOptions = DeveloperOptionsPreference();
+  late final _appUpdates = AppUpdateController(
+    (installed) => widget.checkForUpdate(installed),
+  );
   String? _sheetId;
   bool _sheetExpanded = false;
   bool _xeroxChangePending = false;
@@ -166,6 +172,9 @@ class _HomeSheetState extends State<HomeSheet> {
     widget.settingsWindow?.content = _buildDesktopSettings;
     unawaited(_usageGuide.restore());
     unawaited(_developerOptions.restore());
+    if (widget.isHomeIdleForUpdate != null) {
+      unawaited(_appUpdates.checkInBackground());
+    }
   }
 
   void _reveal() {
@@ -227,6 +236,7 @@ class _HomeSheetState extends State<HomeSheet> {
     _hideTimer?.cancel();
     _usageGuide.dispose();
     _developerOptions.dispose();
+    _appUpdates.dispose();
     _finishXeroxCollapse(false);
     super.dispose();
   }
@@ -469,7 +479,7 @@ class _HomeSheetState extends State<HomeSheet> {
         '/settings/about',
         (AppLocalizations l10n) => l10n.settingsAbout,
         AboutSettings(
-          checkLatestRelease: widget.checkLatestRelease,
+          checkForUpdate: _appUpdates.check,
           onOpenDetail: (source, title, body, {required scrollable}) =>
               pushSettingsDetail(
                 source,
@@ -669,7 +679,7 @@ class _HomeSheetState extends State<HomeSheet> {
       bottom: AppSpacing.playbackBottom - drop,
       child: Center(child: controls),
     );
-    return PopScope(
+    final home = PopScope(
       canPop: !_open,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop || !_open || _sourceSelectionPending) return;
@@ -711,6 +721,14 @@ class _HomeSheetState extends State<HomeSheet> {
           ),
         ),
       ),
+    );
+    return AppUpdatePrompt(
+      controller: _appUpdates,
+      isIdle: () =>
+          !_open &&
+          widget.settingsWindow?.isOpen != true &&
+          (widget.isHomeIdleForUpdate?.call() ?? true),
+      child: home,
     );
   }
 }

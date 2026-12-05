@@ -44,6 +44,8 @@ class AppStoreUpdateSource extends UpdateStore {
       state.packageInfo!.packageName,
       country: country,
       language: language,
+      // Universal purchases can have a different macOS version.
+      entity: state.upgraderOS.isMacOS ? 'desktopSoftware' : null,
     ));
 
     if (response != null) {

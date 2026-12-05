@@ -1091,6 +1091,28 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     );
   }
 
+  bool _isHomeIdleForUpdate() =>
+      (!kIsWeb || _webStartupRevealed) &&
+      _sources.startup.value == MusicSourceStartup.ready &&
+      (_catalog != null ||
+          _catalogLoadFailed ||
+          _sourceCanvas.loadError != null) &&
+      !_desktopWallpaperEnabled &&
+      !_layout.isAnimating &&
+      !_sourcePickerSelecting.value &&
+      !_sourceTransition.switching.value &&
+      !_sourceTransition.preparing &&
+      _sourceTransition.phase == null &&
+      !_artworkMode.preparing &&
+      !_artworkMode.isTransitioning &&
+      !_curvedWall.active.value &&
+      !_interaction.touching &&
+      _interaction.pressedPointers.isEmpty &&
+      !_interaction.selectionPaused &&
+      !_interaction.waveZoomActive &&
+      !customArtworkMenuVisible.value &&
+      _cacheClearOperations.isEmpty;
+
   Future<void> _clearCaches(Set<CacheKind> kinds) async {
     await Future.wait([
       for (final kind in kinds)
@@ -1275,6 +1297,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
       ({Widget button, bool visible})? layoutSwitch,
     ) => HomeSheet(
       settingsWindow: widget.settingsWindow,
+      isHomeIdleForUpdate: _isHomeIdleForUpdate,
       enabled:
           !_desktopWallpaperEnabled && !_landscape && !_lastAutomaticLandscape,
       playbackReady: _landscapeFlowViewport == null || !_layout.isAnimating,

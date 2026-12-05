@@ -811,16 +811,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsUpToDate => 'You’re up to date.';
 
   @override
-  String settingsUpdateAvailable(String version) {
-    return 'Version $version is available.';
-  }
+  String get settingsUpdateAvailable => 'Update available';
+
+  @override
+  String get settingsIgnoreUpdate => 'Ignore update';
+
+  @override
+  String get settingsIgnoreUpdateFailed =>
+      'Couldn’t ignore the update. Try again.';
 
   @override
   String get settingsUpdateFailed =>
       'Couldn’t check for updates. Try again later.';
 
   @override
-  String get settingsViewRelease => 'View on GitHub';
+  String get settingsViewRelease => 'View';
 
   @override
   String get settingsPrivacyPolicy => 'Privacy policy';

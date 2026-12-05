@@ -45,6 +45,8 @@ class DesktopSettingsWindow extends ChangeNotifier
   bool _opening = false;
   bool _disposed = false;
 
+  bool get isOpen => _opening || _macOSView != null || _window != null;
+
   void updateTitle(String title) {
     if (_disposed || _title == title) return;
     _title = title;

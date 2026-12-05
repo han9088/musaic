@@ -747,15 +747,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsUpToDate => '当前已是最新发布版本。';
 
   @override
-  String settingsUpdateAvailable(String version) {
-    return '新版本 $version 已发布。';
-  }
+  String get settingsUpdateAvailable => '发现更新';
+
+  @override
+  String get settingsIgnoreUpdate => '忽略更新';
+
+  @override
+  String get settingsIgnoreUpdateFailed => '无法忽略更新，请重试。';
 
   @override
   String get settingsUpdateFailed => '无法检查更新，请稍后重试。';
 
   @override
-  String get settingsViewRelease => '查看发布版本';
+  String get settingsViewRelease => '查看';
 
   @override
   String get settingsPrivacyPolicy => '隐私政策';

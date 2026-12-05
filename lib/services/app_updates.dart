@@ -1,14 +1,54 @@
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
+import 'package:http/http.dart' as http;
+import 'package:musaic_updater/musaic_updater.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:pub_semver/pub_semver.dart';
 
 import 'app_logger.dart';
 
-final musaicReleasesUrl = Uri.https(
-  'github.com',
-  '/han9088/musaic/releases/latest',
-);
+typedef MusaicAppUpdate = ({String version, bool available});
+
+Future<MusaicAppUpdate?> checkMusaicUpdate(
+  PackageInfo installed, {
+  MusaicUpdateOS? platform,
+  Future<Version?> Function() checkGitHubRelease = latestMusaicRelease,
+}) async {
+  final os = platform ?? MusaicUpdateOS();
+  final useStore = switch (os.currentOSType) {
+    MusaicUpdateOSType.ios || MusaicUpdateOSType.macos => true,
+    MusaicUpdateOSType.android =>
+      installed.installerStore == 'com.android.vending',
+    _ => false,
+  };
+  if (!useStore) {
+    final latest = await checkGitHubRelease();
+    if (latest == null) return null;
+    return (
+      version: latest.toString(),
+      available: isMusaicUpdateAvailable(
+        latest,
+        installed.version,
+        installed.buildNumber,
+      ),
+    );
+  }
+
+  final client = http.Client();
+  try {
+    final result = await MusaicUpdateChecker(
+      client: client,
+      upgraderOS: os,
+      storeController: UpdateStoreController(onMacOS: AppStoreUpdateSource.new),
+    ).check(packageInfo: installed).timeout(const Duration(seconds: 8));
+    final latest = result.latestVersion;
+    if (latest == null) return null;
+    return (version: latest.toString(), available: result.updateAvailable);
+  } finally {
+    client.close();
+  }
+}
 
 bool isMusaicUpdateAvailable(Version latest, String version, String build) {
   final installed = Version.parse(version);
