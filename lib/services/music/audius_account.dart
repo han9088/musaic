@@ -29,6 +29,7 @@ final class AudiusAccount extends ChangeNotifier {
   AudiusUser? _user;
   bool _disposed = false;
   bool _busy = false;
+  bool _needsProfile = false;
   Object? _error;
 
   bool get busy => _busy;
@@ -45,7 +46,10 @@ final class AudiusAccount extends ChangeNotifier {
   Future<void> refreshSession() async {
     await _restoring;
     await _run(() async {
-      await _currentTokens();
+      final tokens = await _currentTokens();
+      if (tokens == null || !_needsProfile) return;
+      final profile = await _oauth.profile(tokens);
+      if (!_disposed && profile.id == _user?.id) await _save(tokens, profile);
     });
   }
 
@@ -61,13 +65,15 @@ final class AudiusAccount extends ChangeNotifier {
       final tokens = AudiusOAuthTokens.fromJson(
         session['tokens'] as Map<String, Object?>,
       );
-      final user = AudiusUser.fromJson(session['user'] as Map<String, Object?>);
+      final savedUser = session['user'] as Map<String, Object?>;
+      final user = AudiusUser.fromJson(savedUser);
       if (user.id.isEmpty || !tokens.refreshExpiresAt.isAfter(_now())) {
         await _store.clear();
         return;
       }
       _tokens = tokens;
       _user = user;
+      _needsProfile = !savedUser.containsKey('profile_picture');
     } on FormatException {
       await _store.clear();
       return;
@@ -157,26 +163,45 @@ final class AudiusAccount extends ChangeNotifier {
     }
     final next = await _oauth.refresh(tokens);
     if (_disposed) return null;
-    await _save(next, user);
+    await _save(next, user, hasProfile: !_needsProfile);
     return next;
   }
 
-  Future<void> _save(AudiusOAuthTokens tokens, AudiusUser user) async {
+  Future<void> _save(
+    AudiusOAuthTokens tokens,
+    AudiusUser user, {
+    bool hasProfile = true,
+  }) async {
+    final picture = user.profilePicture;
     await _store.write(
       jsonEncode({
         'client_id': _oauth.clientId,
         'tokens': tokens.toJson(),
-        'user': {'id': user.id, 'handle': user.handle, 'name': user.name},
+        'user': {
+          'id': user.id,
+          'handle': user.handle,
+          'name': user.name,
+          if (hasProfile)
+            'profile_picture': picture == null
+                ? null
+                : {
+                    '_150x150': picture.small,
+                    '_480x480': picture.medium,
+                    '_1000x1000': picture.large,
+                  },
+        },
       }),
     );
     _tokens = tokens;
     _user = user;
+    _needsProfile = !hasProfile;
   }
 
   Future<void> _forget() async {
     await _store.clear();
     _tokens = null;
     _user = null;
+    _needsProfile = false;
     if (!_disposed) notifyListeners();
   }
 

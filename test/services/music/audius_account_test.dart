@@ -26,7 +26,8 @@ void main() {
             startsWith('Bearer access-'),
           );
           return http.Response(
-            '{"data":{"id":"user-123","handle":"listener"}}',
+            '{"data":{"id":"user-123","handle":"listener","profile_picture":'
+            '{"_150x150":"https://example.test/avatar.jpg"}}}',
             200,
           );
         }
@@ -94,6 +95,10 @@ void main() {
       addTearDown(restored.dispose);
       await restored.restore();
       expect(restored.user?.handle, 'listener');
+      expect(
+        restored.user?.profilePicture?.small,
+        'https://example.test/avatar.jpg',
+      );
       expect(scopes, ['read']);
       expect(
         await restored.setFavorite(
@@ -169,7 +174,8 @@ void main() {
       final client = MockClient((request) async {
         if (request.url.path == '/v1/me') {
           return http.Response(
-            '{"data":{"id":"owner-id","handle":"owner"}}',
+            '{"data":{"id":"owner-id","handle":"owner","profile_picture":'
+            '{"_150x150":"https://example.test/owner.jpg"}}}',
             200,
           );
         }
@@ -213,6 +219,9 @@ void main() {
       final first = account();
       await first.connect();
       first.dispose();
+      final legacy = jsonDecode(store.value!) as Map<String, Object?>;
+      (legacy['user'] as Map<String, Object?>).remove('profile_picture');
+      store.value = jsonEncode(legacy);
       clock = clock.add(const Duration(hours: 2));
       final restored = account();
       await restored.restore();
@@ -220,6 +229,10 @@ void main() {
       expect(refreshes, 0);
       await restored.refreshSession();
       expect(refreshes, 1);
+      expect(
+        restored.user?.profilePicture?.small,
+        'https://example.test/owner.jpg',
+      );
       restored.dispose();
       final subsequent = account();
       addTearDown(subsequent.dispose);
