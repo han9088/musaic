@@ -113,6 +113,7 @@ class _MusaicAppState extends State<MusaicApp> {
       : null;
   DirectoryMusicLibrary? _directories;
   late final AppLifecycleListener _lifecycle;
+  bool _startupFinished = false;
 
   bool get _restoreWebAudius =>
       kIsWeb &&
@@ -148,6 +149,19 @@ class _MusaicAppState extends State<MusaicApp> {
         }
       },
     );
+  }
+
+  Future<void> _finishStartup() async {
+    await _restoreMusic();
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+    _startupFinished = true;
+    unawaited(_audiusAccount?.refreshSession());
+    if (_proBilling case final billing? when billing.usesApple) {
+      unawaited(billing.prepareApplePurchases());
+    } else {
+      unawaited(_proBilling?.refreshInBackground());
+    }
   }
 
   /// 读取并恢复所需的数据或资源，用于应用装配、全局依赖与页面宿主。
@@ -202,20 +216,17 @@ class _MusaicAppState extends State<MusaicApp> {
     super.initState();
     unawaited(_pocketProtection?.restore());
     unawaited(_audiusAccount?.restore());
-    if (_proBilling case final billing? when billing.usesApple) {
-      unawaited(billing.prepareApplePurchases());
-    }
     _lifecycle = AppLifecycleListener(
       onResume: () {
         diagnosticLog.record(DiagnosticEvent.appResumed);
-        unawaited(_proBilling?.refreshInBackground());
+        if (_startupFinished) unawaited(_proBilling?.refreshInBackground());
       },
       onHide: () {
         diagnosticLog.record(DiagnosticEvent.appHidden);
         unawaited(diagnosticLog.flush());
       },
     );
-    unawaited(_restoreMusic());
+    unawaited(_finishStartup());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       unawaited(

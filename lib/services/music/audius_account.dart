@@ -42,6 +42,13 @@ final class AudiusAccount extends ChangeNotifier {
   Future<void> restore() =>
       _restoring ??= _restore().whenComplete(() => _restoring = null);
 
+  Future<void> refreshSession() async {
+    await _restoring;
+    await _run(() async {
+      await _currentTokens();
+    });
+  }
+
   Future<void> _restore() => _run(() async {
     final saved = await _store.read();
     if (saved == null || _disposed) return;
@@ -71,7 +78,6 @@ final class AudiusAccount extends ChangeNotifier {
       await _store.clear();
       return;
     }
-    await _currentTokens();
   });
 
   Future<void> connect() => _run(() => _authorize(AudiusOAuthScope.read));

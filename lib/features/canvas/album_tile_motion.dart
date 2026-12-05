@@ -15,7 +15,7 @@ import 'album_tile_motion_artwork.dart';
 typedef _Album = Map<String, dynamic>;
 typedef _Pair = (AlbumGridCell, AlbumGridCell);
 
-enum _Effect { flip, swap, folder }
+enum _Effect { flip, swap, folder, wind }
 
 class AlbumTileMotion extends ChangeNotifier {
   AlbumTileMotion({
@@ -38,6 +38,7 @@ class AlbumTileMotion extends ChangeNotifier {
   static const _attemptIntervalMaxMs = 2000;
   static const _overlapChance = .50;
   static const _thirdEffectChance = .02;
+  static const _maxConcurrentEffects = 3;
   static const _maxLayoutAttempts = 4;
   // 参考是 600px 透视及 12px/24px 阴影，相对于演示的 200px 磁贴。
   static const _eyeDistance = albumGridExtent * 3;
@@ -61,6 +62,7 @@ class AlbumTileMotion extends ChangeNotifier {
   final _runs = <_Effect, _Run>{};
   final _owned = <AlbumGridCell>{};
   final _shadow = Paint();
+  final _windShade = Paint();
   late final Ticker _ticker;
   Timer? _attemptTimer;
   Timer? _folderHold;
@@ -138,7 +140,7 @@ class AlbumTileMotion extends ChangeNotifier {
       return;
     }
     final visible = _visibleCells.toList();
-    if (visible.isEmpty || _runs.length == _Effect.values.length) return;
+    if (visible.isEmpty || _runs.length == _maxConcurrentEffects) return;
     final overlapChance = _runs.length == 2
         ? _thirdEffectChance
         : _overlapChance;
@@ -183,6 +185,7 @@ class AlbumTileMotion extends ChangeNotifier {
       _Effect.flip => .11,
       _Effect.swap => .36,
       _Effect.folder => .25,
+      _Effect.wind => .19,
     };
     return albumGridRect(cell).inflate(albumGridExtent * margin);
   }
@@ -208,7 +211,7 @@ class AlbumTileMotion extends ChangeNotifier {
       ..shuffle(_random);
     if (cells.isEmpty) return;
     final pool = <Object, _Album>{};
-    if (effect != _Effect.swap) {
+    if (effect == _Effect.flip || effect == _Effect.folder) {
       // 专辑夹的目标仍须完整可见，内页可借用屏幕边缘已加载的封面。
       final candidates = effect == _Effect.folder
           ? AlbumGridSnapshot.intersectingCells(_viewport, _sceneToViewport!)
@@ -235,6 +238,7 @@ class AlbumTileMotion extends ChangeNotifier {
           pool.values.toList()..shuffle(_random),
           ready,
         ),
+        _Effect.wind => _planWind(cells, ready),
       };
       if (plan == null) return;
       assert(
@@ -400,6 +404,17 @@ class AlbumTileMotion extends ChangeNotifier {
     return best;
   }
 
+  ({List<AlbumGridCell> cells, List<_Album> albums})? _planWind(
+    List<AlbumGridCell> cells,
+    bool Function(_Album) ready,
+  ) {
+    for (final cell in cells.take(_maxLayoutAttempts)) {
+      final album = albumAt(cell);
+      if (ready(album)) return (cells: [cell], albums: [album]);
+    }
+    return null;
+  }
+
   _Album? _pickCover(
     Iterable<_Album> pool,
     bool Function(_Album) ready,
@@ -456,14 +471,17 @@ class AlbumTileMotion extends ChangeNotifier {
       } else {
         final age = elapsed - run.start;
         if (age < _duration) {
-          run.progress = _motionCurve.transform(
-            age.inMicroseconds / _duration.inMicroseconds,
-          );
+          final progress = age.inMicroseconds / _duration.inMicroseconds;
+          run.progress = effect == _Effect.wind
+              ? progress
+              : _motionCurve.transform(progress);
           continue;
         }
-        commit(run.cells.first, run.albums.last);
-        if (effect == _Effect.swap) commit(run.cells.last, run.albums.first);
-        changed.addAll(run.cells);
+        if (effect != _Effect.wind) {
+          commit(run.cells.first, run.albums.last);
+          if (effect == _Effect.swap) commit(run.cells.last, run.albums.first);
+          changed.addAll(run.cells);
+        }
       }
       _end(run, afterPaint: true);
     }
@@ -533,6 +551,8 @@ class AlbumTileMotion extends ChangeNotifier {
   }
 
   void paintAbove(Canvas canvas, Offset offset) {
+    final wind = _runs[_Effect.wind];
+    if (wind != null) _paintWind(canvas, offset, wind);
     final flip = _runs[_Effect.flip];
     if (flip != null) _paintFlip(canvas, offset, flip);
     final swap = _runs[_Effect.swap];
@@ -601,6 +621,32 @@ class AlbumTileMotion extends ChangeNotifier {
         height: albumGridExtent,
       ),
     );
+    canvas.restore();
+  }
+
+  void _paintWind(Canvas canvas, Offset offset, _Run run) {
+    final remaining = 1 - run.progress;
+    final angle =
+        1.18 * remaining * remaining * math.sin(6 * math.pi * run.progress);
+    final depth = math.sin(angle);
+    final rect = albumGridRect(run.cells.first).shift(offset);
+    // 把原点放在上沿，只有离开上沿的部分才会缩短和偏移。
+    final projection = Matrix4.identity()
+      ..setEntry(0, 1, .19 * depth)
+      ..setEntry(1, 1, math.cos(angle));
+    final face = Offset.zero & rect.size;
+    canvas.save();
+    canvas.translate(rect.left, rect.top);
+    canvas.transform(projection.storage);
+    run.paint(0, canvas, face);
+    if (depth != 0) {
+      canvas.drawRect(
+        face,
+        _windShade
+          ..color = const Color(0xff000000)
+              .withValues(alpha: .18 * depth.abs()),
+      );
+    }
     canvas.restore();
   }
 

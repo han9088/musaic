@@ -641,7 +641,7 @@ void main() {
   });
 
   testWidgets(
-    'cold Audius startup shows the saved canvas before network refresh',
+    'cold Audius startup refreshes the cache without replacing the saved canvas',
     (tester) async {
       final ProviderAlbum fresh = (
         reference: _Audius.sampleAlbum.reference,
@@ -703,24 +703,18 @@ void main() {
       expect(network.isCompleted, isFalse);
       expect(sources.provider, same(audius));
 
-      await tester.runAsync(() async {
-        final refreshed = Completer<void>();
-        final stop = sources.catalog.subscribe((albums) {
-          if (albums?.single == fresh) refreshed.complete();
-        });
-        try {
-          network.complete();
-          await refreshed.future;
-          expect(await index.readAudiusCatalog(), [fresh]);
-        } finally {
-          stop();
-        }
-      });
-      await tester.pump();
+      network.complete();
+      List<ProviderAlbum>? refreshed;
+      for (var i = 0; i < 25; i++) {
+        await tester.pump();
+        refreshed = await tester.runAsync(index.readAudiusCatalog);
+        if (refreshed?.singleOrNull == fresh) break;
+      }
+      expect(refreshed, [fresh]);
       await tester.pump();
       expect(
         tester.widget<AlbumCanvasViewport>(canvas).albums.single['title'],
-        'Refreshed album',
+        'Album',
       );
       await tester.pumpWidget(const SizedBox.shrink());
     },

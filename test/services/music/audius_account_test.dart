@@ -161,7 +161,7 @@ void main() {
   );
 
   test(
-    'restoring an expired access token rotates and stores the refresh token',
+    'restores the saved user before rotating and storing an expired token',
     () async {
       final store = _Store();
       var clock = DateTime.utc(2026);
@@ -217,6 +217,8 @@ void main() {
       final restored = account();
       await restored.restore();
       expect(restored.user?.id, 'owner-id');
+      expect(refreshes, 0);
+      await restored.refreshSession();
       expect(refreshes, 1);
       restored.dispose();
       final subsequent = account();

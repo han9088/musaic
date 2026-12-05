@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -107,6 +108,9 @@ void main() {
   });
 
   test('legacy album keys reuse an existing download across albums', () async {
+    final previousHttp = HttpOverrides.current;
+    HttpOverrides.global = _LocalHttpOverrides();
+    addTearDown(() => HttpOverrides.global = previousHttp);
     final root = await Directory.systemTemp.createTemp('musaic-original-');
     addTearDown(() => root.delete(recursive: true));
     sqfliteFfiInit();
@@ -133,13 +137,58 @@ void main() {
     final cache = OriginalArtworkCache.instance;
     addTearDown(cache.dispose);
     final files = await Future.wait([
-      cache.getArtworkFile(url, identity: 'first'),
-      cache.getArtworkFile('$url#second', identity: 'second'),
+      cache.getArtwork(url, identity: 'first'),
+      cache.getArtwork('$url#second', identity: 'second'),
     ]);
-    expect(files.first.path, files.last.path);
-    expect(await files.first.readAsBytes(), bytes);
+    expect(files.first.file.path, files.last.file.path);
+    expect(await files.first.file.readAsBytes(), bytes);
     expect((await readCacheSizes())?.artwork, bytes.length);
+
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final requestStarted = Completer<void>();
+    final allowResponse = Completer<void>();
+    server.listen((request) async {
+      requestStarted.complete();
+      await allowResponse.future;
+      request.response.statusCode = HttpStatus.notModified;
+      request.response.headers.set(
+        HttpHeaders.cacheControlHeader,
+        'max-age=300',
+      );
+      await request.response.close();
+    });
+    addTearDown(() async {
+      if (!allowResponse.isCompleted) allowResponse.complete();
+      await server.close(force: true);
+    });
+    final expiredUrl = 'http://127.0.0.1:${server.port}/cover.jpg';
+    final expired = await cache.putFile(
+      expiredUrl,
+      bytes,
+      maxAge: const Duration(seconds: -1),
+    );
+    final artwork = await cache
+        .getArtwork(expiredUrl, identity: 'expired')
+        .timeout(const Duration(seconds: 2));
+    expect(artwork.file.path, expired.path);
+    expect(requestStarted.isCompleted, isFalse);
+    final refresh = cache.revalidateArtwork(
+      expiredUrl,
+      key: expiredUrl,
+      artwork: artwork,
+    );
+    await requestStarted.future.timeout(const Duration(seconds: 2));
+    expect(await artwork.file.readAsBytes(), bytes);
+    allowResponse.complete();
+    await refresh;
+    expect(
+      (await cache.getFileFromCache(expiredUrl))!.validTill
+          .isAfter(DateTime.now()),
+      isTrue,
+    );
     await cache.emptyCache();
     expect((await readCacheSizes())?.artwork, 0);
   });
 }
+
+class _LocalHttpOverrides extends HttpOverrides {}

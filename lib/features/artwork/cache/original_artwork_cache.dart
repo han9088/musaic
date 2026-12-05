@@ -1,7 +1,6 @@
 // 文件职责：管理网络原始封面的持久化文件缓存。
 
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 
@@ -9,8 +8,7 @@ import '../model/artwork_identity.dart';
 
 /// 只缓存网络原图，不保存 Xerox 处理结果。
 ///
-/// 缓存过期、HTTP 校验、下载和文件清理交给 flutter_cache_manager；
-/// 上层只通过 getArtworkFile 获取可供 FileImage 使用的文件。
+/// 已缓存的文件可立即解码，HTTP 校验在后台更新磁盘缓存。
 class OriginalArtworkCache extends CacheManager {
   OriginalArtworkCache._()
     : super(
@@ -26,24 +24,32 @@ class OriginalArtworkCache extends CacheManager {
 
   Future<void>? _migration;
 
-  Future<File> getArtworkFile(
+  Future<FileInfo> getArtwork(
     String url, {
     required String identity,
     ArtworkVersion? version,
   }) async {
-    await _prepare();
     final key = cacheKeyFor(url: url, identity: identity, version: version);
+    final cached = await getFileFromCache(key);
+    if (cached != null) return cached;
+    await _prepare();
+    return await getFileFromCache(key) ?? await downloadFile(url, key: key);
+  }
+
+  Future<void> revalidateArtwork(
+    String url, {
+    required String key,
+    required FileInfo artwork,
+  }) async {
     try {
-      return await getSingleFile(url, key: key);
-    } catch (_) {
-      // 网络刷新失败时允许继续使用过期原图，避免离线状态下封面直接消失。
-      try {
-        final stale = await getFileFromCache(key);
-        if (stale != null) return stale.file;
-      } catch (_) {
-        // 缓存文件也不可用时，继续抛出原始下载错误。
+      final current = await getFileFromCache(key);
+      if (current != null &&
+          current.file.path == artwork.file.path &&
+          current.validTill.isBefore(DateTime.now())) {
+        await downloadFile(url, key: key);
       }
-      rethrow;
+    } catch (_) {
+      // The displayed cover stays available when revalidation fails.
     }
   }
 

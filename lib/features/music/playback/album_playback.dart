@@ -3,6 +3,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../../../services/diagnostics/diagnostic_log.dart';
 import '../../../services/music/audius_music_provider.dart';
@@ -126,7 +127,12 @@ class AlbumPlayback extends ChangeNotifier {
 
   Future<void> restore(PlaybackCheckpoint saved) async {
     final provider = _provider;
-    if (provider == null ||
+    final generation = _generation;
+    if (provider is AudiusMusicProvider) {
+      await SchedulerBinding.instance.endOfFrame;
+    }
+    if (generation != _generation ||
+        provider == null ||
         provider is! RestorableMusicQueue ||
         saved.provider != provider.id ||
         currentTrack != null ||
@@ -142,7 +148,6 @@ class AlbumPlayback extends ChangeNotifier {
     if (index < 0 || index >= queue.length || queue[index] != saved.track) {
       return;
     }
-    final generation = _generation;
     _busy = true;
     try {
       if (provider is AudiusMusicProvider && saved.collection != null) {

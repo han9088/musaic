@@ -97,8 +97,9 @@ final class MusicSourceController {
       audiusSelected &&
       !identical(_audiusCanvasBase, _audiusTrending);
 
-  Future<void> _loadAudiusCanvas() {
-    if (_canvasLoaded) return Future.value();
+  Future<void> _loadAudiusCanvas() async {
+    await audiusAccount?.restoring;
+    if (_disposed || _canvasLoaded) return;
     final revision = _canvasRevision;
     return _readAudiusCanvas ??= _restoreAudiusCanvas().whenComplete(() {
       if (revision == _canvasRevision) _readAudiusCanvas = null;
@@ -114,9 +115,8 @@ final class MusicSourceController {
     final revision = _canvasRevision;
     final userId = _canvasUserId;
     try {
-      await audiusAccount?.restoring;
-      if (_disposed || revision != _canvasRevision) return;
       await _writeAudiusCanvas;
+      if (_disposed || revision != _canvasRevision) return;
       final favorites = await store.read(userId);
       if (_disposed || revision != _canvasRevision) return;
       _canvasLoaded = true;
@@ -528,18 +528,18 @@ final class MusicSourceController {
     problem.value = null;
     try {
       final next = _pendingAudius = _createAudius();
-      await Future.wait([next.initialize(), _loadAudiusCanvas()]);
-      if (_disposed) return;
       final index = directories?.index;
-      if (restoreSavedSelection && index != null) {
-        final cached = await _readAudiusCache(index);
-        if (_disposed) return;
-        if (cached.isNotEmpty) {
-          final old = _activateAudius(next, cached);
-          unawaited(_refreshRestoredAudius(next, index));
-          await _disposeProvider(old);
-          return;
-        }
+      final cacheRead = restoreSavedSelection && index != null
+          ? _readAudiusCache(index)
+          : null;
+      await Future.wait([next.initialize(), _loadAudiusCanvas()]);
+      final saved = await cacheRead;
+      if (_disposed) return;
+      if (index != null && saved != null && saved.isNotEmpty) {
+        final old = _activateAudius(next, saved);
+        unawaited(_refreshRestoredAudius(next, index));
+        await _disposeProvider(old);
+        return;
       }
       final trending = await _fetchAudiusTrending(next);
       if (_disposed) return;
@@ -635,12 +635,12 @@ final class MusicSourceController {
     MusicIndex index,
   ) async {
     try {
+      await WidgetsBinding.instance.endOfFrame;
+      if (_disposed || !identical(_provider, provider)) return;
       final fresh = await _fetchAudiusTrending(provider);
       if (_disposed || _provider != provider || fresh.isEmpty) return;
       if (listEquals(_audiusTrending, fresh)) return;
-      final showingTrending = !showingAudiusFavorites;
-      _audiusTrending = fresh;
-      if (showingTrending) _publishAudiusCanvas(fresh);
+      // Keep the restored wall in place. The next entry picks up the refresh.
       await _saveAudiusCache(index, fresh);
     } catch (error) {
       if (_disposed || _provider != provider) return;

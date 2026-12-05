@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>风动板</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --accent: #c20040;
+      font: 15px/1.5 system-ui, sans-serif;
+      color: #232732;
+      background: #f1f4f7;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      display: grid;
+      place-items: center;
+      min-height: 100svh;
+      margin: 0;
+      padding: clamp(12px, 3vw, 32px);
+      background:
+        radial-gradient(ellipse at 12% 75%, #f9f0e7, transparent 50%),
+        radial-gradient(ellipse at 85% 21%, #d9edf8, transparent 65%),
+        #f1f4f7;
+    }
+
+    main {
+      width: min(100%, 50rem, max(24rem, calc(100svh - 9rem)));
+      container-type: inline-size;
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: 1fr repeat(2, minmax(155px, 225px)) auto;
+      align-items: center;
+      gap: 14px;
+      margin: 0 2px 14px;
+    }
+
+    h1 { margin: 0; font-size: clamp(21px, 4vw, 27px); font-weight: 650; }
+
+    .slider {
+      display: grid;
+      grid-template-columns: auto minmax(72px, 1fr) 4ch;
+      align-items: center;
+      gap: 10px;
+      white-space: nowrap;
+    }
+
+    input { width: 100%; margin: 0; accent-color: var(--accent); }
+    output { text-align: right; color: #505765; font-variant-numeric: tabular-nums; }
+
+    button {
+      min-height: 42px;
+      padding: 0 15px;
+      border: 1px solid #d7dce2;
+      border-radius: 10px;
+      background: #fff;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .actions { display: flex; gap: 8px; }
+    .wave-action { border-color: var(--accent); background: var(--accent); color: #fff; }
+
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+    .board-trigger {
+      display: block;
+      width: 100%;
+      min-height: 0;
+      padding: 0;
+      border: 0;
+      border-radius: clamp(15px, 4vw, 32px);
+      background: #fff;
+      box-shadow: 0 12px 36px #243b5518;
+      touch-action: none;
+    }
+
+    canvas { display: block; width: 100%; aspect-ratio: 1; border-radius: inherit; }
+
+    .hint { margin: 12px 2px 0; color: #535b69; font-size: 13px; }
+
+    @container (max-width: 610px) {
+      .controls { grid-template-columns: 1fr auto; gap: 9px 14px; }
+      .slider { grid-column: 1 / -1; min-height: 30px; }
+      .actions { grid-column: 2; grid-row: 1; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header class="controls">
+      <h1>风动板</h1>
+      <div class="slider">
+        <label for="wind-speed">风速</label>
+        <input id="wind-speed" type="range" min="0" max="2.5" step="0.1" value="1">
+        <output id="speed-value">1.0×</output>
+      </div>
+      <div class="slider">
+        <label for="tile-gap">间隙</label>
+        <input id="tile-gap" type="range" min="0" max="20" step="1" value="6">
+        <output id="gap-value" for="tile-gap">6%</output>
+      </div>
+      <div class="actions">
+        <button id="wave-action" class="wave-action" type="button">触发波浪</button>
+        <button id="motion" type="button">暂停</button>
+      </div>
+    </header>
+    <button id="wave" class="board-trigger" type="button" aria-label="吹起整板波浪" aria-describedby="hint">
+      <canvas id="board" aria-hidden="true"></canvas>
+    </button>
+    <p class="hint" id="hint">点按板面也会触发整板波浪，划过板面会带起局部的风。</p>
+  </main>
+
+  <script>
+    'use strict';
+
+    const STEP = 1 / 120;
+    const MAX_ANGLE = 1.43;
+    const GUST_RADIUS = 0.14;
+    const WAVE_TRAVEL = 1.12;
+    const WAVE_PULSE = 0.42;
+    const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+
+    // 物理层的坐标相对板面归一化，角度用弧度，时间用秒。
+    class WindBoard {
+      constructor(columns, rows) {
+        this.speed = 1;
+        this.windTime = 0;
+        this.waveTime = null;
+        this.tiles = Array.from({ length: columns * rows }, (_, index) => {
+          const column = index % columns;
+          const row = Math.floor(index / columns);
+          const seed = Math.sin((index + 1) * 91.73) * 42183.37;
+          const variation = seed - Math.floor(seed);
+          return {
+            column, row,
+            x: (column + 0.5) / columns,
+            y: (row + 0.5) / rows,
+            variation,
+            phase: variation * 2 * Math.PI,
+            rate: 1.55 + variation * 1.45,
+            waveDelay: row / Math.max(1, rows - 1) * WAVE_TRAVEL
+              + 0.07 * (2 * (column + 0.5) / columns - 1) ** 2,
+            angle: (variation - 0.5) * 0.4,
+            velocity: 0,
+          };
+        });
+      }
+
+      startWave() {
+        this.waveTime = 0;
+      }
+
+      step() {
+        this.windTime += STEP * this.speed;
+        if (this.waveTime !== null) {
+          this.waveTime += STEP;
+          if (this.waveTime >= WAVE_TRAVEL + WAVE_PULSE + 0.07) this.waveTime = null;
+        }
+        const time = this.windTime;
+        const strength = this.speed * 0.69;
+        for (const tile of this.tiles) {
+          const swell = Math.sin(time * 1.24 - tile.x * 6.2 + tile.y * 3.6);
+          const crosswind = Math.sin(time * 1.91 + tile.x * 3.1 + tile.y * 8);
+          const flutter = Math.sin(time * tile.rate + tile.phase);
+          const ambient = strength * (0.48 * swell + 0.24 * crosswind + 0.45 * flutter)
+            * (0.72 + 0.44 * tile.variation);
+          const progress = this.waveTime === null ? 0 : (this.waveTime - tile.waveDelay) / WAVE_PULSE;
+          const wave = progress > 0 && progress < 1 ? Math.sin(Math.PI * progress) ** 2 : 0;
+          const target = ambient * (1 - wave) + wave * (1.24 + 0.12 * tile.variation);
+          const acceleration = 116 * (clamp(target, -MAX_ANGLE, MAX_ANGLE) - tile.angle)
+            - 7.8 * tile.velocity;
+          tile.velocity += acceleration * STEP;
+          const next = tile.angle + tile.velocity * STEP;
+          tile.angle = clamp(next, -MAX_ANGLE, MAX_ANGLE);
+          if (tile.angle !== next) tile.velocity = 0;
+        }
+      }
+
+      disturb(from, to) {
+        const dx = to.x - from.x;
+        const dy = to.y - from.y;
+        const lengthSquared = dx * dx + dy * dy;
+        const kick = 19 * Math.min(1, Math.sqrt(lengthSquared) / 0.043);
+        if (kick < 0.05) return;
+
+        for (const tile of this.tiles) {
+          const x = tile.x - from.x;
+          const y = tile.y - from.y;
+          const nearest = lengthSquared > 0 ? clamp((x * dx + y * dy) / lengthSquared, 0, 1) : 0;
+          const distance = Math.hypot(x - nearest * dx, y - nearest * dy);
+          const falloff = Math.max(0, 1 - distance / GUST_RADIUS);
+          tile.velocity = Math.min(21, tile.velocity + kick * falloff * falloff);
+        }
+      }
+    }
+
+    const columns = 19;
+    const rows = 20;
+    const board = new WindBoard(columns, rows);
+    const canvas = document.querySelector('#board');
+    const context = canvas.getContext('2d', { alpha: false });
+    const speedInput = document.querySelector('#wind-speed');
+    const speedValue = document.querySelector('#speed-value');
+    const gapInput = document.querySelector('#tile-gap');
+    const gapValue = document.querySelector('#gap-value');
+    const motion = document.querySelector('#motion');
+    const waveButton = document.querySelector('#wave-action');
+    const boardButton = document.querySelector('#wave');
+    const faces = board.tiles.map(tile => ({
+      tile, x: 0, y: 0, width: 0, height: 0, shear: 0, scaleY: 1,
+      lightAngle: -0.18 + 0.4 * Math.sin(tile.x * 4 - tile.y * 2),
+    }));
+    const silver = Array.from({ length: 250 }, (_, value) => `rgb(${value}, ${value + 2}, ${value + 5})`);
+    let size, scale, inset, panelSize;
+
+    function resize() {
+      size = canvas.getBoundingClientRect().width;
+      if (size === 0) return;
+      canvas.width = canvas.height = Math.round(size * Math.min(devicePixelRatio, 2));
+      scale = canvas.width / size;
+      inset = size * 0.048;
+      panelSize = size - 2 * inset;
+      layoutTiles();
+    }
+
+    function layoutTiles() {
+      const gapPercent = gapInput.valueAsNumber;
+      gapValue.value = `${gapPercent}%`;
+      gapInput.setAttribute('aria-valuetext', gapPercent ? `${gapPercent}%` : '无缝');
+      if (!size) return;
+      const cellWidth = panelSize / columns;
+      const cellHeight = panelSize / rows;
+      const gap = cellWidth * gapPercent / 100;
+      // 无缝时让两个格片的相邻边落在同一个物理像素边界。
+      const edge = position => gap ? position : Math.round(position * scale) / scale;
+
+      for (const face of faces) {
+        const { column, row } = face.tile;
+        face.x = edge(inset + column * cellWidth);
+        face.y = edge(inset + row * cellHeight);
+        face.width = edge(inset + (column + 1) * cellWidth) - face.x - gap;
+        face.height = edge(inset + (row + 1) * cellHeight) - face.y - gap;
+      }
+      paint();
+    }
+
+    function placeFace(face, offsetX = 0, offsetY = 0) {
+      // 剪切和缩短只作用于距上沿的距离，所以上沿两端始终留在原位。
+      context.setTransform(scale, 0, face.shear * scale, face.scaleY * scale,
+        (face.x + offsetX) * scale, (face.y + offsetY) * scale);
+    }
+
+    function paint() {
+      if (!size) return;
+      context.setTransform(scale, 0, 0, scale, 0, 0);
+      context.fillStyle = '#fff';
+      context.fillRect(0, 0, size, size);
+      context.fillStyle = '#edeef0';
+      context.fillRect(inset, inset, panelSize, panelSize);
+
+      context.fillStyle = 'rgb(74 79 89 / 35%)';
+      for (const face of faces) {
+        const angle = Math.abs(face.tile.angle) < 0.001 ? 0 : face.tile.angle;
+        face.shear = 0.23 * Math.sin(angle);
+        face.scaleY = Math.cos(angle);
+        placeFace(face, size * 0.0043, size * 0.0055);
+        context.fillRect(0, 0, face.width, face.height);
+      }
+
+      for (const face of faces) {
+        const glint = Math.max(0, Math.cos(face.tile.angle - face.lightAngle)) ** 24;
+        const tone = Math.round(190 + 24 * face.scaleY + 29 * glint + 6 * face.tile.variation);
+        placeFace(face);
+        context.fillStyle = silver[tone];
+        context.fillRect(0, 0, face.width, face.height);
+        context.fillStyle = 'rgb(255 255 255 / 69%)';
+        context.fillRect(0, 0, face.width, 0.65 / face.scaleY);
+      }
+
+      const pinRadius = Math.max(0.48, size * 0.00115);
+      context.setTransform(scale, 0, 0, scale, 0, 0);
+      context.fillStyle = 'rgb(90 97 109 / 37%)';
+      context.beginPath();
+      for (const face of faces) {
+        const x = face.x + face.width / 2;
+        const y = face.y + pinRadius * 2;
+        context.moveTo(x + pinRadius, y);
+        context.arc(x, y, pinRadius, 0, Math.PI * 2);
+      }
+      context.fill();
+    }
+
+    let frame = 0;
+    let lastTime = null;
+    let elapsed = 0;
+    let lastPoint = null;
+    let gust = null;
+    let touchId = null;
+    let press = null;
+
+    function animate(now) {
+      elapsed += lastTime === null ? STEP : Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+      if (gust) {
+        board.disturb(gust.from, gust.to);
+        gust = null;
+      }
+      while (elapsed >= STEP) {
+        board.step();
+        elapsed -= STEP;
+      }
+      paint();
+      frame = requestAnimationFrame(animate);
+    }
+
+    function setPlaying(playing) {
+      if (frame) cancelAnimationFrame(frame);
+      lastTime = null;
+      elapsed = 0;
+      lastPoint = null;
+      gust = null;
+      frame = playing ? requestAnimationFrame(animate) : 0;
+      motion.textContent = playing ? '暂停' : '播放';
+    }
+
+    function trackPointer(event) {
+      if (!frame || !panelSize) return;
+      const rect = canvas.getBoundingClientRect();
+      const point = {
+        x: (event.clientX - rect.left - inset) / panelSize,
+        y: (event.clientY - rect.top - inset) / panelSize,
+      };
+      if (lastPoint) gust = { from: gust?.from ?? lastPoint, to: point };
+      lastPoint = point;
+    }
+
+    canvas.addEventListener('pointerdown', event => {
+      if (!event.isPrimary || event.button !== 0) return;
+      press = { id: event.pointerId, x: event.clientX, y: event.clientY, dragged: false };
+      if (event.pointerType !== 'mouse') {
+        touchId = event.pointerId;
+        canvas.setPointerCapture(touchId);
+      }
+      lastPoint = null;
+      trackPointer(event);
+    });
+
+    canvas.addEventListener('pointermove', event => {
+      if (press?.id === event.pointerId && Math.hypot(event.clientX - press.x, event.clientY - press.y) > 5) {
+        press.dragged = true;
+      }
+      if (event.pointerType === 'mouse' || event.pointerId === touchId) trackPointer(event);
+    });
+
+    canvas.addEventListener('pointerleave', event => {
+      if (event.pointerType !== 'mouse') return;
+      if (event.buttons && press?.id === event.pointerId) press.dragged = true;
+      lastPoint = null;
+    });
+
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+      canvas.addEventListener(type, event => {
+        if (event.pointerId !== touchId) return;
+        touchId = null;
+        lastPoint = null;
+      });
+    }
+
+    function triggerWave() {
+      if (!frame) setPlaying(true);
+      board.startWave();
+    }
+
+    waveButton.addEventListener('click', triggerWave);
+    boardButton.addEventListener('click', event => {
+      const dragged = press?.dragged;
+      press = null;
+      if (event.detail > 0 && dragged) return;
+      triggerWave();
+    });
+
+    function readWindSpeed() {
+      board.speed = speedInput.valueAsNumber;
+      speedValue.value = `${board.speed.toFixed(1)}×`;
+      speedInput.setAttribute('aria-valuetext', board.speed ? `${board.speed.toFixed(1)} 倍` : '静风');
+    }
+
+    speedInput.addEventListener('input', readWindSpeed);
+    gapInput.addEventListener('input', layoutTiles);
+    motion.addEventListener('click', () => setPlaying(!frame));
+    new ResizeObserver(resize).observe(canvas);
+    readWindSpeed();
+    resize();
+    setPlaying(!matchMedia('(prefers-reduced-motion: reduce)').matches);
+  </script>
+</body>
+</html>
