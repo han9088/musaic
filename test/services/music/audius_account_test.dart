@@ -55,6 +55,15 @@ void main() {
             method == 'DELETE /v1/tracks/track-1/favorites') {
           expect(request.url.queryParameters['user_id'], 'user-123');
           expect(request.headers['authorization'], 'Bearer access-write');
+          if (request.method == 'POST') {
+            expect(
+              request.headers['content-type'],
+              contains('application/json'),
+            );
+            expect(jsonDecode(request.body), isEmpty);
+          } else {
+            expect(request.body, isEmpty);
+          }
           return http.Response('{}', 200);
         }
         if (method == 'POST /v1/oauth/revoke') {

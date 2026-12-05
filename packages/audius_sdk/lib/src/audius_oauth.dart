@@ -158,6 +158,7 @@ class AudiusOAuth {
       '/v1/$resource/${pathSegment(id, 'id')}/favorites',
       tokens: tokens,
       query: {'user_id': userId},
+      body: favorite ? const {} : null,
     );
   }
 
