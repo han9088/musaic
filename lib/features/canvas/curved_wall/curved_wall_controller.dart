@@ -5,7 +5,7 @@ import 'package:flutter/widgets.dart';
 
 import '../album_grid_snapshot.dart';
 
-enum _WallDrag { enter, exit }
+enum _WallDrag { enter, exit, intro }
 
 class CurvedWallController extends ChangeNotifier {
   CurvedWallController(this.transform);
@@ -119,6 +119,30 @@ class CurvedWallController extends ChangeNotifier {
     if (_drag != _WallDrag.enter) return;
     _dragDelta = logicalDelta;
     _setProgress((logicalDelta - _dragOrigin) / _pullTravel);
+  }
+
+  Future<void> previewIntro(
+    Animation<double> opening,
+    Future<void> stopped,
+  ) async {
+    var ownsPull = false;
+    void update() {
+      if (opening.value == 0) {
+        if (ownsPull && _drag == _WallDrag.intro) returnToFlat();
+        return;
+      }
+      if (!ownsPull) {
+        if (!beginPull()) return;
+        _drag = _WallDrag.intro;
+        ownsPull = true;
+      }
+      if (_drag == _WallDrag.intro) _setProgress(opening.value);
+    }
+
+    opening.addListener(update);
+    await stopped;
+    opening.removeListener(update);
+    if (ownsPull && _drag == _WallDrag.intro) returnToFlat();
   }
 
   void endPull(double? velocity) {
@@ -277,6 +301,7 @@ class CurvedWallController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _drag = null;
     active.dispose();
     visible.dispose();
     controlDrop.dispose();

@@ -11,6 +11,74 @@ import 'package:musaic/features/canvas/portrait_tilt.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 
 void main() {
+  testWidgets(
+    'freezes the displayed sensor projection during a wave and resumes following',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final gravity = StreamController<AccelerometerEvent>.broadcast();
+      final gyro = StreamController<GyroscopeEvent>.broadcast();
+      addTearDown(gravity.close);
+      addTearDown(gyro.close);
+      Future<void> show(bool freeze) => tester.pumpWidget(
+        MaterialApp(
+          home: PortraitTilt(
+            events: gravity.stream,
+            rotations: gyro.stream,
+            freezeSensor: freeze,
+            child: const SizedBox.expand(),
+          ),
+        ),
+      );
+      var time = DateTime.utc(2026);
+      Future<void> sample(double degrees) async {
+        time = time.add(const Duration(milliseconds: 32));
+        final angle = degrees * math.pi / 180;
+        gravity.add(
+          AccelerometerEvent(
+            0,
+            9.81 * math.sin(angle),
+            9.81 * math.cos(angle),
+            time,
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 32));
+      }
+
+      Matrix4 plane() => tester
+          .widget<Transform>(
+            find.byKey(const ValueKey('portrait-sensor-plane')),
+          )
+          .transform;
+
+      await show(false);
+      for (var i = 0; i < 5; i++) {
+        await sample(60);
+      }
+      for (var i = 0; i < 10; i++) {
+        await sample(76);
+      }
+      final held = plane().clone();
+      expect(held.entry(2, 1).abs(), greaterThan(.001));
+      await show(true);
+      expect(gravity.hasListener, isFalse);
+      expect(gyro.hasListener, isFalse);
+      await sample(42);
+      await tester.pump(const Duration(seconds: 2));
+      expect(plane().storage, orderedEquals(held.storage));
+      await show(false);
+      expect(gravity.hasListener, isTrue);
+      expect(gyro.hasListener, isTrue);
+      for (var i = 0; i < 30; i++) {
+        await sample(47);
+      }
+      expect(plane().entry(2, 1), isNot(closeTo(held.entry(2, 1), .02)));
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
   testWidgets('static perspective shades the full rim by local depth', (
     tester,
   ) async {

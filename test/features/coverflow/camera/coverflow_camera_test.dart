@@ -249,6 +249,12 @@ void main() {
     );
     final caption = find.text('Press and hold the title to open the camera');
     expect(tester.getCenter(caption), const Offset(400, 200));
+    await tester.tapAt(tester.getCenter(title));
+    await tester.tapAt(const Offset(8, 8));
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(touch, findsOneWidget);
+    expect(spotlight, findsOneWidget);
     expect(camera.settings, isEmpty);
     expect(camera.captures, 0);
 

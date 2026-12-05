@@ -188,6 +188,7 @@ class PortraitTilt extends StatefulWidget {
     this.events,
     this.rotations,
     this.paused = false,
+    this.freezeSensor = false,
     this.enabled = true,
     this.sensorEnabled = true,
     this.baseAngle = Offset.zero,
@@ -243,6 +244,7 @@ class PortraitTilt extends StatefulWidget {
   final Stream<AccelerometerEvent>? events;
   final Stream<GyroscopeEvent>? rotations;
   final bool paused;
+  final bool freezeSensor;
   final bool enabled;
   final bool sensorEnabled;
   final ValueChanged<Matrix4?>? onProjection;
@@ -267,6 +269,7 @@ class _PortraitTiltState extends State<PortraitTilt>
   bool _hasUsableSamples = false;
   bool _canReconnect = true;
   Offset _target = Offset.zero;
+  Offset _renderedMotion = Offset.zero;
   bool _resumed = true;
   bool _motionAllowed = false;
   bool _unavailable = false;
@@ -368,6 +371,12 @@ class _PortraitTiltState extends State<PortraitTilt>
       _unavailable = false;
       _canReconnect = true;
       _syncSensor();
+    } else if (oldWidget.freezeSensor != widget.freezeSensor) {
+      if (widget.freezeSensor) {
+        _stop(holdPose: true);
+      } else {
+        _syncSensor();
+      }
     }
   }
 
@@ -392,7 +401,7 @@ class _PortraitTiltState extends State<PortraitTilt>
       _stop();
       return;
     }
-    if (_subscription != null || _unavailable) return;
+    if (widget.freezeSensor || _subscription != null || _unavailable) return;
     final generation = ++_generation;
     void sensorUnavailable([Object? error, StackTrace? stack]) {
       if (!mounted || generation != _generation) return;
@@ -508,7 +517,7 @@ class _PortraitTiltState extends State<PortraitTilt>
   }
 
   /// 控制流程的开始、暂停、取消或结束，用于专辑墙无限画布的布局、视口与交互状态。
-  void _stop() {
+  void _stop({bool holdPose = false}) {
     _generation++;
     _sampleWatchdog?.cancel();
     _sampleWatchdog = null;
@@ -517,7 +526,13 @@ class _PortraitTiltState extends State<PortraitTilt>
     _hasUsableSamples = false;
     _lastSampleIssue = null;
     _cancelSensors();
-    _resetTilt();
+    if (holdPose) {
+      // 锁定屏幕上已经显示的角度，包括跟随补间尚未走完的那一帧。
+      _rotation = null;
+      _target = _renderedMotion;
+    } else {
+      _resetTilt();
+    }
   }
 
   void _cancelSensors() {
@@ -555,6 +570,7 @@ class _PortraitTiltState extends State<PortraitTilt>
           curve: Curves.easeOutCubic,
           child: _TiltHitArea(child: RepaintBoundary(child: widget.child)),
           builder: (context, motionAngle, child) {
+            _renderedMotion = motionAngle;
             final angle = widget.enabled
                 ? widget.baseAngle +
                       (widget.sensorEnabled ? motionAngle : Offset.zero)

@@ -525,8 +525,23 @@ class AppLocalizationsZh extends AppLocalizations {
   String get usageGuideBrowseTitle => '浏览专辑';
 
   @override
-  String get usageGuideBrowse =>
-      '拖动画布浏览音乐，点一下封面选中，再点一次翻转。在 Cover Flow 中左右滑动浏览，向上拖动中间的封面可翻转。多首歌的专辑会显示曲目列表。';
+  String get usageGuideBrowse => '翻转含有多首歌的专辑封面，可查看曲目列表。';
+
+  @override
+  String get usageGuideCanvasTitle => '专辑画布';
+
+  @override
+  String get usageGuideCanvasGesture => '拖动画布浏览。点一下封面选中，再点一次翻转。';
+
+  @override
+  String get usageGuideFlowGesture => '左右滑动浏览，向上拖动中间的封面可翻转。';
+
+  @override
+  String get usageGuideShakeWaveTitle => '摇一摇换专辑';
+
+  @override
+  String get usageGuideShakeWave =>
+      '开启「动态封面」后，来回摇动手机两次再拿稳。波浪会从上到下扫过专辑墙，换上一批专辑供你选歌播放。';
 
   @override
   String get usageGuidePlaybackTitle => '播放音乐';
@@ -541,6 +556,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get usageGuideSwipeUpForSettings => '上拉打开设置';
 
   @override
+  String get usageGuidePullDownForFloor => '下拉打开 Cover Floor';
+
+  @override
   String get usageGuideReplayDemo => '重播演示';
 
   @override
@@ -553,8 +571,22 @@ class AppLocalizationsZh extends AppLocalizations {
   String get usageGuideDragRewind => '快退';
 
   @override
-  String get usageGuidePlayback =>
-      '点封面上的播放按钮开始播放，在画布底部的播放条可以暂停或继续。播放本地音乐时，向左拖动播放条切换到上一首，向右拖动切换到下一首。';
+  String get usageGuidePlayback => '点封面上的播放按钮开始播放，在画布底部的播放条可以暂停或继续。';
+
+  @override
+  String get usageGuideShortLeft => '向左短拖播放条后松手。';
+
+  @override
+  String get usageGuideShortRight => '向右短拖播放条后松手。';
+
+  @override
+  String get usageGuideHoldRight => '向右拖住播放条不放。';
+
+  @override
+  String get usageGuideHoldLeft => '向左拖住播放条不放。';
+
+  @override
+  String get usageGuideOpenFloor => '向下拖动画布底部的播放条，即可打开 Cover Floor。';
 
   @override
   String get usageGuideMusic => '在设置中打开「音乐源」，可以切换内置的示例音乐。示例音乐采用模拟播放。';

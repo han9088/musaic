@@ -1067,6 +1067,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
           !_interaction.touching &&
           _interaction.pressedPointers.isEmpty &&
           !_interaction.selectionPaused &&
+          !_interaction.waveZoomActive &&
           !(_desktopWallpaperEnabled && _albumLayout.selectedAlbum != null) &&
           !customArtworkMenuVisible.value &&
           !_sourceTransition.preparing &&
@@ -1513,6 +1514,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
       onDeleteAlbum: _removeCanvasAlbum,
       xerox: _artworkMode.enabled,
       tileMotionEnabled: _animatedCovers.enabled.value,
+      shakeWaveEnabled: true,
       perspective: _canvasBaseAngle,
       perspectiveEnabled: perspectiveMode != CanvasPerspectiveMode.off,
       sensorEnabled: perspectiveMode == CanvasPerspectiveMode.sensor,

@@ -12,6 +12,7 @@ class CanvasInteractionState {
 
   final CanvasDrift drift;
   bool touching = false;
+  bool waveZoomActive = false;
   final pressedPointers = <int>{};
   bool _selectionPaused = false;
   bool _albumPopupOpen = false;

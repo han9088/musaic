@@ -18,29 +18,6 @@ class UsageGuideSettings extends StatelessWidget {
         !kIsWeb &&
         (defaultTargetPlatform == TargetPlatform.android ||
             defaultTargetPlatform == TargetPlatform.iOS);
-    final topics = [
-      (l10n.usageGuideBrowseTitle, l10n.usageGuideBrowse, null),
-      (
-        l10n.usageGuidePlaybackTitle,
-        l10n.usageGuidePlayback,
-        const PlaybackDragDemo(),
-      ),
-      (
-        l10n.musicSource,
-        isMobile
-            ? '${l10n.usageGuideMusic}\n\n${l10n.usageGuideMusicMobile}'
-            : l10n.usageGuideMusic,
-        null,
-      ),
-      (l10n.usageGuideLayoutTitle, l10n.usageGuideLayout, null),
-      if (isMobile)
-        (
-          l10n.usageGuideCameraTitle,
-          l10n.usageGuideCamera,
-          const CameraBackgroundDemo(),
-        ),
-    ];
-
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 640),
@@ -49,33 +26,132 @@ class UsageGuideSettings extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final (title, description, demo) in topics) ...[
-                Padding(
-                  padding: const EdgeInsets.only(top: 20, bottom: 8),
-                  child: Semantics(
-                    header: true,
-                    child: Text(
-                      title,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
+              _GuideSection(
+                title: l10n.usageGuideBrowseTitle,
+                description: l10n.usageGuideBrowse,
+                rows: [
+                  (l10n.usageGuideCanvasTitle, l10n.usageGuideCanvasGesture),
+                  (l10n.settingsCoverFlow, l10n.usageGuideFlowGesture),
+                ],
+              ),
+              if (isMobile)
+                _GuideSection(
+                  title: l10n.usageGuideShakeWaveTitle,
+                  description: l10n.usageGuideShakeWave,
                 ),
-                Text(
-                  description,
-                  style: const TextStyle(color: Colors.white70, height: 1.5),
+              _GuideSection(
+                title: l10n.usageGuidePlaybackTitle,
+                description: l10n.usageGuidePlayback,
+                rows: [
+                  (l10n.musicPreviousTrack, l10n.usageGuideShortLeft),
+                  (l10n.musicNextTrack, l10n.usageGuideShortRight),
+                  (l10n.usageGuideDragFastForward, l10n.usageGuideHoldRight),
+                  (l10n.usageGuideDragRewind, l10n.usageGuideHoldLeft),
+                ],
+                demo: const PlaybackDragDemo(),
+              ),
+              if (isMobile)
+                _GuideSection(
+                  title: l10n.usageGuideCameraTitle,
+                  description: l10n.usageGuideCamera,
+                  demo: const CameraBackgroundDemo(),
                 ),
-                if (demo != null) ...[const SizedBox(height: 12), demo],
-              ],
+              _GuideSection(
+                title: l10n.settingsCoverFloor,
+                description: l10n.usageGuideOpenFloor,
+              ),
+              _GuideSection(
+                title: l10n.musicSource,
+                rows: [
+                  (l10n.musicSourceMock, l10n.usageGuideMusic),
+                  if (isMobile)
+                    (l10n.musicSourceLocal, l10n.usageGuideMusicMobile),
+                ],
+              ),
+              _GuideSection(
+                title: l10n.usageGuideLayoutTitle,
+                description: l10n.usageGuideLayout,
+              ),
             ],
           ),
         ),
       ),
     );
   }
+}
+
+class _GuideSection extends StatelessWidget {
+  const _GuideSection({
+    required this.title,
+    this.description,
+    this.rows = const [],
+    this.demo,
+  });
+
+  final String title;
+  final String? description;
+  final List<(String, String)> rows;
+  final Widget? demo;
+
+  static const _bodyStyle = TextStyle(color: Colors.white70, height: 1.5);
+  static const _labelStyle = TextStyle(
+    color: Colors.white,
+    fontWeight: FontWeight.w600,
+    height: 1.5,
+  );
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 20),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(
+            title,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 18,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        if (description case final text?) ...[
+          const SizedBox(height: AppSpacing.xs),
+          Text(text, style: _bodyStyle),
+        ],
+        if (rows.isNotEmpty)
+          Table(
+            columnWidths: const {
+              0: MinColumnWidth(
+                IntrinsicColumnWidth(),
+                FractionColumnWidth(.4),
+              ),
+            },
+            children: [
+              for (final (label, instruction) in rows)
+                TableRow(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(
+                        top: AppSpacing.xs,
+                        right: AppSpacing.sm,
+                      ),
+                      child: Text(label, style: _labelStyle),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(top: AppSpacing.xs),
+                      child: Text(instruction, style: _bodyStyle),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        if (demo case final preview?) ...[const SizedBox(height: 12), preview],
+      ],
+    ),
+  );
 }
 
 class UsageGuideDismissFooter extends StatelessWidget {

@@ -1051,6 +1051,8 @@ void main() {
         expect(find.byType(AlbumCoverFlow), findsOneWidget);
         expect(screensaverEnabled(), isFalse);
         expect(events.hasListener, isFalse);
+        // Let the new scene apply its restored first-use guide state.
+        await tester.pump();
         await tester.tap(switchButton);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 550));

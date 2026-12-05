@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, kIsWeb, listEquals;
 import 'package:flutter/scheduler.dart' show SchedulerPhase;
 import 'package:material_ui/material_ui.dart';
+import 'package:sensors_plus/sensors_plus.dart';
 
 import '../../services/music/directory_music_library.dart';
 import '../../ui/bottom_sheet/bottom_sheet.dart';
@@ -33,6 +34,8 @@ import 'album_tile_motion_artwork.dart';
 import 'canvas_drift.dart';
 import 'canvas_interaction_state.dart';
 import 'canvas_tile_window.dart';
+import 'cover_wave_shake.dart';
+import 'cover_wave_zoom.dart';
 import 'curved_wall/curved_wall_artwork.dart';
 import 'curved_wall/curved_wall_controller.dart';
 import 'curved_wall/curved_wall_view.dart';
@@ -65,6 +68,7 @@ class AlbumCanvasViewport extends StatefulWidget {
     this.onArtworkAccent,
     this.artworkFamilyOf,
     this.tileMotionEnabled = false,
+    this.shakeWaveEnabled = false,
     this.perspective = Offset.zero,
     this.perspectiveEnabled = true,
     this.sensorEnabled = true,
@@ -87,6 +91,7 @@ class AlbumCanvasViewport extends StatefulWidget {
   final bool sourceEntering;
   final Stream<WallpaperKey>? wallpaperKeys;
   final bool tileMotionEnabled;
+  final bool shakeWaveEnabled;
   final Offset perspective;
   final bool perspectiveEnabled;
   final bool sensorEnabled;
@@ -126,6 +131,11 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
   XeroxPalette? _motionPalette;
   int _motionGridGeneration = -1;
   bool _motionColorOrganized = false;
+  final _waveShake = CoverWaveShake();
+  CoverWaveZoom? _waveZoom;
+  Completer<void>? _waveWaitingForCovers;
+  StreamSubscription<UserAccelerometerEvent>? _waveSamples;
+  bool _waveSensorUnavailable = false;
   late final _tileMotion = AlbumTileMotion(
     vsync: this,
     albumAt: (cell) => widget.layout.albumAt(cell.$1, cell.$2, widget.albums),
@@ -287,6 +297,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
                 }
                 _lifts.remove(previous)!.controller.dispose();
               });
+              if (_lifts.isEmpty) _finishWaveCoverWait();
             });
           });
     }
@@ -354,7 +365,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _tileMotion.pause();
+    _pauseTileMotion();
     CustomArtworkScope.watch(context);
     _syncAtlas();
     _syncLift();
@@ -389,22 +400,28 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
       oldWidget.curvedWall?.active.removeListener(_syncTileMotion);
       widget.curvedWall?.active.addListener(_syncTileMotion);
     }
+    if (_waveZoom != null &&
+        (!widget.shakeWaveEnabled ||
+            oldWidget.interaction != widget.interaction)) {
+      _pauseTileMotion();
+    }
     if (oldWidget.transform != widget.transform) {
       oldWidget.transform.removeListener(_syncTileMotion);
       widget.transform.addListener(_syncTileMotion);
-      _tileMotion.pause();
+      _pauseTileMotion();
     }
     final layout = widget.layout;
     if (!identical(oldWidget.albums, widget.albums) ||
         _motionColorOrganized != layout.colorOrganized) {
       layout.clearMotionAlbums();
-      _tileMotion.pause();
+      _pauseTileMotion();
+      _waveShake.reset();
     }
     if (_motionGridGeneration != layout.gridGeneration ||
         oldWidget.layout != layout ||
         oldWidget.xerox != widget.xerox) {
       _motionGridGeneration = layout.gridGeneration;
-      _tileMotion.pause();
+      _pauseTileMotion();
     }
     _motionColorOrganized = layout.colorOrganized;
     _motionPalette = widget.xerox ? XeroxPaletteScope.of(context) : null;
@@ -413,6 +430,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
     _syncLift();
     final selected = layout.selectedAlbum;
     if (selected != null && _liftedAlbum != previousLift) {
+      if (_waveZoom != null) _pauseTileMotion();
       _tileMotion.cancelAt(selected);
     }
     _syncTileMotion();
@@ -426,7 +444,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
 
   @override
   void didHaveMemoryPressure() {
-    _tileMotion.pause();
+    _pauseTileMotion();
     setState(_discardAtlas);
   }
 
@@ -438,6 +456,8 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
     widget.transform.removeListener(_syncTileMotion);
     widget.curvedWall?.active.removeListener(_syncTileMotion);
     _sheets?.removeListener(_syncTileMotion);
+    _stopWaveSamples();
+    _pauseTileMotion();
     _tileMotion.dispose();
     _discardAtlas();
     _atlasGeneration.dispose();
@@ -495,19 +515,122 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
 
   void _syncTileMotion() {
     _syncWallAvailability();
-    if (!_motionAllowed) {
-      _tileMotion.pause();
+    final allowed = _motionAllowed;
+    _syncWaveSamples(allowed);
+    if (!allowed) {
+      _pauseTileMotion();
       return;
     }
     final projection = _tiltProjection;
-    final transform = widget.transform.value;
+    final transform = (_waveZoom?.transform ?? widget.transform).value;
     _tileMotion.updateViewport(
       _motionViewport,
       projection == null
           ? transform
           : (projection.clone()..multiply(transform)),
-      canStart: _canStartTileMotion,
+      canStart: _waveZoom == null && _canStartTileMotion,
     );
+  }
+
+  void _pauseTileMotion() {
+    _waveZoom?.cancel();
+    _finishWaveCoverWait();
+    _tileMotion.pause();
+  }
+
+  void _finishWaveCoverWait() {
+    _waveWaitingForCovers?.complete();
+    _waveWaitingForCovers = null;
+  }
+
+  Future<void> _playShakeWave() async {
+    if (_waveZoom != null || !_canStartTileMotion) return;
+    final interaction = widget.interaction;
+    final zoom = CoverWaveZoom(
+      vsync: this,
+      original: widget.transform.value,
+      center: _motionViewport.center(Offset.zero),
+      minimumScale: AlbumCanvasViewport.minScale,
+    );
+    interaction.cancelFocus();
+    interaction.waveZoomActive = true;
+    _tileMotion.pause();
+    setState(() => _waveZoom = zoom);
+    try {
+      _dismissCover();
+      final coversLowered = _lifts.isEmpty ? null : Completer<void>();
+      _waveWaitingForCovers = coversLowered;
+      _syncTileMotion();
+      if (coversLowered != null) await coversLowered.future;
+      await zoom.play(() {
+        // 缩放期间只改变视口；在最低倍率用最终矩阵计算可见格位。
+        _syncTileMotion();
+        return _tileMotion.playWindWave(widget.albums);
+      });
+    } finally {
+      interaction.waveZoomActive = false;
+      _waveZoom = null;
+      zoom.dispose();
+      if (mounted) {
+        setState(() {});
+        _publishReadyAtlas();
+        _syncTileMotion();
+      }
+    }
+  }
+
+  void _syncWaveSamples(bool motionAllowed) {
+    final supported =
+        !kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.iOS ||
+            defaultTargetPlatform == TargetPlatform.android);
+    if (!motionAllowed ||
+        _waveZoom != null ||
+        !widget.shakeWaveEnabled ||
+        !supported ||
+        _motionViewport.isEmpty) {
+      _stopWaveSamples();
+      _waveSensorUnavailable = false;
+      return;
+    }
+    if (_waveSamples != null || _waveSensorUnavailable) return;
+
+    void unavailable([Object? _]) {
+      _waveSensorUnavailable = true;
+      _stopWaveSamples();
+    }
+
+    try {
+      _waveSamples =
+          userAccelerometerEventStream(
+            samplingPeriod: const Duration(milliseconds: 24),
+          ).listen(
+            (event) {
+              if (!mounted || !_motionAllowed) return;
+              final ready = _waveShake.addSample(
+                event.x,
+                event.y,
+                event.z,
+                event.timestamp,
+              );
+              if (ready) unawaited(_playShakeWave());
+            },
+            onError: unavailable,
+            onDone: unavailable,
+          );
+    } on UnimplementedError {
+      unavailable();
+    } on UnsupportedError {
+      unavailable();
+    }
+  }
+
+  void _stopWaveSamples() {
+    final samples = _waveSamples;
+    if (samples == null) return;
+    _waveSamples = null;
+    unawaited(samples.cancel());
+    _waveShake.reset();
   }
 
   AlbumTileMotionCover? _borrowMotionCover(Map<String, dynamic> album) {
@@ -632,6 +755,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
     final ready = _readyAtlas;
     if (!mounted ||
         ready == null ||
+        _waveZoom != null ||
         _risingCovers != 0 ||
         widget.interaction.pressedPointers.isNotEmpty) {
       return;
@@ -849,7 +973,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
   @override
   Widget build(BuildContext context) {
     final interaction = widget.interaction;
-    final transform = widget.transform;
+    final transform = _waveZoom?.transform ?? widget.transform;
     final popup = _popupCell;
     final selected = widget.layout.selectedAlbum;
     final atlas =
@@ -862,7 +986,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
         ? atlas
         : null;
     if (!identical(batch, _motionAtlas)) {
-      _tileMotion.pause();
+      _pauseTileMotion();
       _motionAtlas = batch;
       _syncTileMotion();
     }
@@ -882,6 +1006,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
             enabled: widget.perspectiveEnabled,
             sensorEnabled: widget.sensorEnabled,
             paused: menuVisible || wall?.active.value == true,
+            freezeSensor: widget.sensorEnabled && _waveZoom != null,
             onProjection: (projection) {
               _tiltProjection = projection;
               wall?.configure(_motionViewport, projection);
@@ -896,7 +1021,7 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
           widget.onViewportSizeChanged(constraints.biggest);
           wall?.configure(constraints.biggest, _tiltProjection);
           if (_motionViewport != constraints.biggest) {
-            _tileMotion.pause();
+            _pauseTileMotion();
             _motionViewport = constraints.biggest;
             _syncTileMotion();
           }
@@ -945,6 +1070,11 @@ class _AlbumCanvasViewportState extends State<AlbumCanvasViewport>
           return Listener(
             onPointerDown: (event) {
               interaction.pointerDown(event.pointer);
+              if (_waveZoom case final zoom?) {
+                // 手动拖动或捏合从手指下的实际倍率接管。
+                widget.transform.value = zoom.transform.value.clone();
+                _pauseTileMotion();
+              }
               _syncTileMotion();
             },
             onPointerUp: finishPointer,

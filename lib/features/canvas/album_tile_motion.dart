@@ -3,7 +3,6 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
-import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
@@ -11,6 +10,7 @@ import '../artwork/presentation/album_color_family.dart';
 import 'album_folder_reveal.dart';
 import 'album_grid_snapshot.dart';
 import 'album_tile_motion_artwork.dart';
+import 'album_wind_wave.dart';
 
 typedef _Album = Map<String, dynamic>;
 typedef _Pair = (AlbumGridCell, AlbumGridCell);
@@ -49,13 +49,13 @@ class AlbumTileMotion extends ChangeNotifier {
   static const _lowerScale = .85;
   static const _upperScale = 1.22;
 
-  final _Album Function(AlbumGridCell) albumAt;
-  final Object Function(_Album) albumKey;
-  final AlbumColorFamily? Function(_Album) familyOf;
+  final Map<String, dynamic> Function(AlbumGridCell) albumAt;
+  final Object Function(Map<String, dynamic>) albumKey;
+  final AlbumColorFamily? Function(Map<String, dynamic>) familyOf;
   final bool Function(AlbumGridCell) isProtected;
-  final AlbumTileMotionCover? Function(_Album) borrowCover;
+  final AlbumTileMotionCover? Function(Map<String, dynamic>) borrowCover;
   final bool Function() isCurrent;
-  final void Function(AlbumGridCell, _Album) commit;
+  final void Function(AlbumGridCell, Map<String, dynamic>) commit;
   final commits = ValueNotifier<Set<AlbumGridCell>>(const {});
   final _random = math.Random();
   final _playOrder = _Effect.values.toList();
@@ -66,6 +66,8 @@ class AlbumTileMotion extends ChangeNotifier {
   late final Ticker _ticker;
   Timer? _attemptTimer;
   Timer? _folderHold;
+  AlbumWindWave? _windWave;
+  Completer<void>? _waveDone;
   Duration _elapsed = Duration.zero;
   Rect _viewport = Rect.zero;
   Matrix4? _sceneToViewport;
@@ -119,8 +121,62 @@ class AlbumTileMotion extends ChangeNotifier {
   Iterable<AlbumGridCell> get _visibleCells =>
       AlbumGridSnapshot.fullyVisibleCells(_viewport, _sceneToViewport!);
 
+  Future<void> playWindWave(List<Map<String, dynamic>> catalog) async {
+    final transform = _sceneToViewport;
+    if (_windWave != null ||
+        transform == null ||
+        _viewport.isEmpty ||
+        catalog.isEmpty ||
+        !isCurrent()) {
+      return;
+    }
+    final visible = AlbumGridSnapshot.intersectingCells(
+      _viewport,
+      transform,
+    ).toList();
+    final nearby = _viewport.inflate(_viewport.shortestSide * .3);
+    final start = _random.nextInt(catalog.length);
+    final AlbumWindWave? wave;
+    try {
+      wave = AlbumWindWave.prepare(
+        visible: visible,
+        candidates: [
+          for (final cell in AlbumGridSnapshot.intersectingCells(
+            nearby,
+            transform,
+          ))
+            albumAt(cell),
+          for (var i = 0; i < math.min(catalog.length, 32); i++)
+            catalog[(start + i) % catalog.length],
+        ],
+        albumAt: albumAt,
+        albumKey: albumKey,
+        familyOf: familyOf,
+        borrowCover: borrowCover,
+        isProtected: isProtected,
+        random: _random,
+      );
+    } catch (error) {
+      debugPrint('Album wind wave could not start: $error');
+      return;
+    }
+    if (wave == null) return;
+
+    // 整墙动效优先接管可见格位；已提交的专辑仍由画布布局持有。
+    for (final run in _runs.values.toList()) {
+      _end(run, afterPaint: true);
+    }
+    final done = _waveDone = Completer<void>();
+    _windWave = wave;
+    _syncTicker();
+    notifyListeners();
+    await done.future;
+  }
+
   void _arm() {
-    if (_visibleAnchor == null || _attemptTimer != null) return;
+    if (_visibleAnchor == null || _attemptTimer != null || _windWave != null) {
+      return;
+    }
     final delay =
         _attemptIntervalMinMs +
         _random.nextInt(_attemptIntervalMaxMs - _attemptIntervalMinMs + 1);
@@ -139,6 +195,7 @@ class AlbumTileMotion extends ChangeNotifier {
       pause();
       return;
     }
+    if (_windWave != null) return;
     final visible = _visibleCells.toList();
     if (visible.isEmpty || _runs.length == _maxConcurrentEffects) return;
     final overlapChance = _runs.length == 2
@@ -439,6 +496,20 @@ class AlbumTileMotion extends ChangeNotifier {
     }
     _elapsed = elapsed;
     final changed = <AlbumGridCell>{};
+    final wave = _windWave;
+    if (wave != null &&
+        !wave.advance(
+          elapsed,
+          replace: (cell, album) {
+            if (isProtected(cell) || !_isOnScreen(cell)) return false;
+            commit(cell, album);
+            changed.add(cell);
+            return true;
+          },
+        )) {
+      _finishWindWave(afterPaint: true);
+      _arm();
+    }
     for (final effect in _Effect.values) {
       final run = _runs[effect];
       if (run == null) continue;
@@ -491,7 +562,8 @@ class AlbumTileMotion extends ChangeNotifier {
 
   void _syncTicker() {
     final needsFrames =
-        _runs.isNotEmpty && (_folderHold == null || _runs.length > 1);
+        _windWave != null ||
+        (_runs.isNotEmpty && (_folderHold == null || _runs.length > 1));
     if (!needsFrames) {
       _ticker.stop();
     } else if (!_ticker.isActive) {
@@ -515,7 +587,22 @@ class AlbumTileMotion extends ChangeNotifier {
     }
   }
 
+  void _finishWindWave({bool afterPaint = false}) {
+    final wave = _windWave;
+    if (wave == null) return;
+    _windWave = null;
+    _waveDone!.complete();
+    _waveDone = null;
+    _syncTicker();
+    if (afterPaint) {
+      SchedulerBinding.instance.addPostFrameCallback((_) => wave.release());
+    } else {
+      wave.release();
+    }
+  }
+
   void cancelAt(AlbumGridCell cell) {
+    if (_windWave?.skip(cell) == true) notifyListeners();
     for (final run in _runs.values) {
       if (!run.cells.contains(cell)) continue;
       _end(run);
@@ -532,7 +619,8 @@ class AlbumTileMotion extends ChangeNotifier {
 
   void pause() {
     _cancelAttempts();
-    if (_runs.isEmpty) return;
+    if (!isActive) return;
+    _finishWindWave();
     // 生命周期离开时同步撤销临时图层，并释放所有格位占用。
     for (final run in _runs.values.toList()) {
       _end(run);
@@ -540,10 +628,11 @@ class AlbumTileMotion extends ChangeNotifier {
     notifyListeners();
   }
 
-  bool get isActive => _runs.isNotEmpty;
+  bool get isActive => _runs.isNotEmpty || _windWave != null;
 
   bool hidesStaticCover(AlbumGridCell cell) =>
-      _owned.contains(cell) && _runs[_Effect.folder]?.cells.last != cell;
+      _windWave?.hides(cell) == true ||
+      (_owned.contains(cell) && _runs[_Effect.folder]?.cells.last != cell);
 
   void paintBehind(Canvas canvas, Offset offset) {
     final swap = _runs[_Effect.swap];
@@ -551,6 +640,17 @@ class AlbumTileMotion extends ChangeNotifier {
   }
 
   void paintAbove(Canvas canvas, Offset offset) {
+    _windWave?.paint((cell, cover, angle, overlay, mix) {
+      _paintHingedCover(
+        canvas,
+        albumGridRect(cell).shift(offset),
+        cover,
+        angle,
+        wave: true,
+        overlay: overlay,
+        mix: mix,
+      );
+    });
     final wind = _runs[_Effect.wind];
     if (wind != null) _paintWind(canvas, offset, wind);
     final flip = _runs[_Effect.flip];
@@ -628,17 +728,27 @@ class AlbumTileMotion extends ChangeNotifier {
     final remaining = 1 - run.progress;
     final angle =
         1.18 * remaining * remaining * math.sin(6 * math.pi * run.progress);
-    final depth = math.sin(angle);
     final rect = albumGridRect(run.cells.first).shift(offset);
+    _paintHingedCover(canvas, rect, run.covers.first, angle);
+  }
+
+  void _paintHingedCover(
+    Canvas canvas,
+    Rect rect,
+    AlbumTileMotionCover cover,
+    double angle, {
+    bool wave = false,
+    AlbumTileMotionCover? overlay,
+    double mix = 0,
+  }) {
+    final depth = math.sin(angle);
+    final height = math.cos(angle);
     // 把原点放在上沿，只有离开上沿的部分才会缩短和偏移。
-    final projection = Matrix4.identity()
-      ..setEntry(0, 1, .19 * depth)
-      ..setEntry(1, 1, math.cos(angle));
     final face = Offset.zero & rect.size;
     canvas.save();
-    canvas.translate(rect.left, rect.top);
-    canvas.transform(projection.storage);
-    run.paint(0, canvas, face);
+    _projectHingedFace(canvas, rect.topLeft, depth, height, wave ? .23 : .19);
+    cover.paint(canvas, face);
+    overlay?.paint(canvas, face, mix);
     if (depth != 0) {
       canvas.drawRect(
         face,
@@ -647,7 +757,27 @@ class AlbumTileMotion extends ChangeNotifier {
               .withValues(alpha: .18 * depth.abs()),
       );
     }
+    if (wave) {
+      canvas.drawRect(
+        Rect.fromLTWH(0, 0, face.width, face.height * .012 / height),
+        _windShade
+          ..color = const Color(0xfff5f6fa)
+              .withValues(alpha: .24 * depth.abs()),
+      );
+    }
     canvas.restore();
+  }
+
+  static void _projectHingedFace(
+    Canvas canvas,
+    Offset origin,
+    double depth,
+    double height,
+    double shear,
+  ) {
+    canvas.translate(origin.dx, origin.dy);
+    canvas.skew(shear * depth / height, 0);
+    canvas.scale(1, height);
   }
 
   @override

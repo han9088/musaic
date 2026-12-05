@@ -569,7 +569,25 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get usageGuideBrowse =>
-      'Drag the canvas to browse music. Tap a cover to select it, then tap again to flip it. In Cover Flow, swipe left or right to browse and drag the center cover up to flip it. Albums with multiple tracks show a track list.';
+      'Flip an album with multiple tracks to see its track list.';
+
+  @override
+  String get usageGuideCanvasTitle => 'Album canvas';
+
+  @override
+  String get usageGuideCanvasGesture =>
+      'Drag to browse. Tap a cover to select it, then tap again to flip it.';
+
+  @override
+  String get usageGuideFlowGesture =>
+      'Swipe left or right to browse. Drag the center cover up to flip it.';
+
+  @override
+  String get usageGuideShakeWaveTitle => 'Shake to change albums';
+
+  @override
+  String get usageGuideShakeWave =>
+      'With Animated Covers on, shake your phone back and forth twice, then hold it still. As the wave travels down the wall, it reveals a new set of albums. Choose one to find your next song.';
 
   @override
   String get usageGuidePlaybackTitle => 'Play music';
@@ -582,6 +600,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get usageGuideSwipeUpForSettings => 'Swipe Up for Settings';
+
+  @override
+  String get usageGuidePullDownForFloor => 'Pull Down for Cover Floor';
 
   @override
   String get usageGuideReplayDemo => 'Replay the demo';
@@ -598,7 +619,25 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get usageGuidePlayback =>
-      'Tap the play button on an album cover to start listening. Use the playback bar at the bottom to pause or resume. When playing music from your device, give the bar a quick drag left for the previous track or right for the next one. Drag and hold to rewind or fast-forward.';
+      'Tap the play button on an album cover to start listening. Use the playback bar at the bottom to pause or resume.';
+
+  @override
+  String get usageGuideShortLeft =>
+      'Drag the bar briefly to the left, then release.';
+
+  @override
+  String get usageGuideShortRight =>
+      'Drag the bar briefly to the right, then release.';
+
+  @override
+  String get usageGuideHoldRight => 'Drag the bar to the right and hold.';
+
+  @override
+  String get usageGuideHoldLeft => 'Drag the bar to the left and hold.';
+
+  @override
+  String get usageGuideOpenFloor =>
+      'Drag the playback bar down on the album canvas to open Cover Floor.';
 
   @override
   String get usageGuideMusic =>

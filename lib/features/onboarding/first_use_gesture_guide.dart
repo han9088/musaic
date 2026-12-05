@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../storage/settings/usage_guide_preference.dart';
@@ -19,8 +18,8 @@ class FirstUseGestureGuide extends StatefulWidget {
     required this.enabled,
     required this.duration,
     required this.builder,
+    this.onPlay,
     this.holdFocus,
-    this.lockInput = false,
   });
 
   final UsageGuideIntro intro;
@@ -28,7 +27,9 @@ class FirstUseGestureGuide extends StatefulWidget {
   final Duration duration;
   final Widget Function(BuildContext, GestureGuideAnimation? preview) builder;
   final Future<void> Function(Future<void> cancelled)? holdFocus;
-  final bool lockInput;
+
+  /// The future completes when the guide ends or is interrupted.
+  final void Function(Animation<double> gesture, Future<void> stopped)? onPlay;
 
   @override
   State<FirstUseGestureGuide> createState() => _FirstUseGestureGuideState();
@@ -99,9 +100,8 @@ class _FirstUseGestureGuideState extends State<FirstUseGestureGuide>
   late final AppLifecycleListener _lifecycle;
   late final _inputBarrier = OverlayPortalController()..show();
   Timer? _startTimer;
-  Completer<void>? _cancelFocusHold;
+  Completer<void>? _stopSignal;
   bool? _eligible;
-  final Set<int> _activePointers = {};
   bool _playing = false;
   bool _inputLocked = false;
 
@@ -120,9 +120,7 @@ class _FirstUseGestureGuideState extends State<FirstUseGestureGuide>
   @override
   void initState() {
     super.initState();
-    if (widget.lockInput) {
-      FocusManager.instance.addEarlyKeyEventHandler(_handleKeyEvent);
-    }
+    FocusManager.instance.addEarlyKeyEventHandler(_handleKeyEvent);
     _lifecycle = AppLifecycleListener(onStateChange: (_) => _schedule());
     UsageGuidePreference.introReset.addListener(_onIntroReset);
     unawaited(_restore());
@@ -134,11 +132,7 @@ class _FirstUseGestureGuideState extends State<FirstUseGestureGuide>
     if (!mounted || revision != UsageGuidePreference.introReset.value) {
       return;
     }
-    if (widget.lockInput) {
-      setState(() => _eligible = eligible);
-    } else {
-      _eligible = eligible;
-    }
+    setState(() => _eligible = eligible);
     _schedule();
   }
 
@@ -159,18 +153,11 @@ class _FirstUseGestureGuideState extends State<FirstUseGestureGuide>
   @override
   void didUpdateWidget(FirstUseGestureGuide oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.lockInput != oldWidget.lockInput) {
-      if (widget.lockInput) {
-        FocusManager.instance.addEarlyKeyEventHandler(_handleKeyEvent);
-      } else {
-        FocusManager.instance.removeEarlyKeyEventHandler(_handleKeyEvent);
-      }
-    }
     _schedule();
   }
 
   void _schedule() {
-    if (!_canPlay || _activePointers.isNotEmpty) {
+    if (!_canPlay) {
       _startTimer?.cancel();
       _startTimer = null;
       _stop();
@@ -182,107 +169,60 @@ class _FirstUseGestureGuideState extends State<FirstUseGestureGuide>
   void _play() {
     _startTimer = null;
     if (_eligible != true || !_canPlay) return;
-    if (!widget.lockInput) _markSeen();
     setState(() => _playing = true);
     unawaited(_run());
   }
 
   Future<void> _run() async {
+    final stopped = _stopSignal = Completer<void>();
     try {
+      widget.onPlay?.call(_preview.gesture, stopped.future);
       if (widget.holdFocus case final hold?) {
-        final cancelled = _cancelFocusHold = Completer<void>();
         _animation.value = 0;
         await _animation
             .animateTo(_gestureEnd, duration: _totalDuration - _focusDuration)
             .orCancel;
-        if (cancelled.isCompleted) return;
-        await hold(cancelled.future);
-        if (cancelled.isCompleted) return;
+        if (stopped.isCompleted) return;
+        await hold(stopped.future);
+        if (stopped.isCompleted) return;
         await _animation.forward().orCancel;
       } else {
         await _animation.forward(from: 0).orCancel;
       }
       if (mounted) {
-        if (_eligible == true) _markSeen();
+        _eligible = false;
+        unawaited(UsageGuidePreference.markIntroSeen(widget.intro));
         _stop();
       }
     } on TickerCanceled {
       // A stopped or disposed guide has already released its animation.
     } catch (_) {
-      if (mounted && widget.lockInput) {
+      if (mounted) {
         _eligible = false;
         _stop();
       }
       rethrow;
+    } finally {
+      if (!stopped.isCompleted) stopped.complete();
     }
-  }
-
-  void _markSeen() {
-    _eligible = false;
-    unawaited(UsageGuidePreference.markIntroSeen(widget.intro));
   }
 
   KeyEventResult _handleKeyEvent(KeyEvent _) =>
       _inputLocked ? KeyEventResult.handled : KeyEventResult.ignored;
 
-  void _interrupt() {
-    _eligible = false;
-    _startTimer?.cancel();
-    _startTimer = null;
-    _stop();
-  }
-
-  void _handlePointerDown(PointerDownEvent event) {
-    _activePointers.add(event.pointer);
-    _deferForInput();
-  }
-
-  void _handlePointerUp(PointerUpEvent event) {
-    _activePointers.remove(event.pointer);
-    _schedule();
-  }
-
-  void _handlePointerCancel(PointerCancelEvent event) {
-    _activePointers.remove(event.pointer);
-    _schedule();
-  }
-
-  void _handlePointerSignal(PointerSignalEvent event) {
-    _deferForInput();
-    _schedule();
-  }
-
-  void _handlePointerPanZoomStart(PointerPanZoomStartEvent event) {
-    _activePointers.add(event.pointer);
-    _deferForInput();
-  }
-
-  void _handlePointerPanZoomEnd(PointerPanZoomEndEvent event) {
-    _activePointers.remove(event.pointer);
-    _schedule();
-  }
-
-  void _deferForInput() {
-    _startTimer?.cancel();
-    _startTimer = null;
-    if (_playing) _interrupt();
-  }
-
   void _stop() {
     if (!_playing) return;
-    _cancelFocusHold?.complete();
-    _cancelFocusHold = null;
+    if (_stopSignal?.isCompleted == false) _stopSignal!.complete();
+    _stopSignal = null;
     _animation.stop();
     setState(() => _playing = false);
   }
 
   @override
   void dispose() {
-    if (widget.lockInput) {
-      FocusManager.instance.removeEarlyKeyEventHandler(_handleKeyEvent);
-    }
+    FocusManager.instance.removeEarlyKeyEventHandler(_handleKeyEvent);
     _startTimer?.cancel();
-    _cancelFocusHold?.complete();
+    if (_stopSignal?.isCompleted == false) _stopSignal!.complete();
     UsageGuidePreference.introReset.removeListener(_onIntroReset);
     _lifecycle.dispose();
     _animation.dispose();
@@ -291,32 +231,18 @@ class _FirstUseGestureGuideState extends State<FirstUseGestureGuide>
 
   @override
   Widget build(BuildContext context) {
-    final child = widget.builder(context, _playing ? _preview : null);
-    _inputLocked =
-        widget.lockInput && (_playing || (_eligible != false && _canShowGuide));
-    if (widget.lockInput) {
-      return PopScope(
-        canPop: !_inputLocked,
-        child: OverlayPortal(
-          controller: _inputBarrier,
-          overlayChildBuilder: (_) => _inputLocked
-              ? const BlockSemantics(
-                  child: AbsorbPointer(child: SizedBox.expand()),
-                )
-              : const SizedBox.shrink(),
-          child: child,
-        ),
-      );
-    }
-    return Listener(
-      behavior: HitTestBehavior.translucent,
-      onPointerDown: _handlePointerDown,
-      onPointerUp: _handlePointerUp,
-      onPointerCancel: _handlePointerCancel,
-      onPointerSignal: _handlePointerSignal,
-      onPointerPanZoomStart: _handlePointerPanZoomStart,
-      onPointerPanZoomEnd: _handlePointerPanZoomEnd,
-      child: child,
+    _inputLocked = _playing || (_eligible != false && _canShowGuide);
+    return PopScope(
+      canPop: !_inputLocked,
+      child: OverlayPortal(
+        controller: _inputBarrier,
+        overlayChildBuilder: (_) => _inputLocked
+            ? const BlockSemantics(
+                child: AbsorbPointer(child: SizedBox.expand()),
+              )
+            : const SizedBox.shrink(),
+        child: widget.builder(context, _playing ? _preview : null),
+      ),
     );
   }
 }

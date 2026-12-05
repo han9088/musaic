@@ -18,7 +18,7 @@ class AlbumTileMotionCover {
     this.filter,
   });
 
-  final void Function(Canvas, Rect) paint;
+  final void Function(Canvas, Rect, [double opacity]) paint;
   final VoidCallback release;
   final ui.Image image;
   final ColorFilter? filter;
@@ -32,7 +32,12 @@ class AlbumTileMotionCover {
     final image = atlas.image.clone();
     final paint = Paint()..filterQuality = FilterQuality.medium;
     return AlbumTileMotionCover(
-      (canvas, rect) => canvas.drawImageRect(image, source, rect, paint),
+      (canvas, rect, [opacity = 1.0]) {
+        paint.color = opacity == 1
+            ? const Color(0xffffffff)
+            : const Color(0xffffffff).withValues(alpha: opacity);
+        canvas.drawImageRect(image, source, rect, paint);
+      },
       image.dispose,
       image: image,
     );
@@ -63,10 +68,11 @@ class AlbumTileMotionCover {
       final raster = pipeline.tryAcquireXerox(plan.xeroxRequest);
       if (raster != null) {
         return AlbumTileMotionCover(
-          (canvas, rect) => paintImage(
+          (canvas, rect, [opacity = 1.0]) => paintImage(
             canvas: canvas,
             rect: rect,
             image: raster.image,
+            opacity: opacity,
             fit: BoxFit.cover,
             filterQuality: FilterQuality.medium,
             colorFilter: filter,
@@ -110,10 +116,11 @@ class AlbumTileMotionCover {
           if (frame != null) {
             // 保持解码帧与显示资源存活，直到新的静态格位接管画面。
             return AlbumTileMotionCover(
-              (canvas, rect) => paintImage(
+              (canvas, rect, [opacity = 1.0]) => paintImage(
                 canvas: canvas,
                 rect: rect,
                 image: frame.image,
+                opacity: opacity,
                 fit: BoxFit.cover,
                 filterQuality: FilterQuality.medium,
               ),

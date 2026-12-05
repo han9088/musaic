@@ -618,7 +618,7 @@ class _HomeSheetState extends State<HomeSheet> {
       ? _buildHome(context, null)
       : PlaybackGestureIntro(
           enabled: widget.playbackIntroReady && _playbackAvailable && !_open,
-          lockInput: kIsWeb,
+          previewFloor: widget.curvedWall?.previewIntro,
           sheetDetent: _firstSheetDetent,
           buildSheet: _buildSettingsSheet,
           builder: _buildHome,

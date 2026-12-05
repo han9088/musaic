@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_email_sender_method_channel/flutter_email_sender_method_channel.dart';
@@ -12,6 +11,7 @@ import 'package:musaic/app/bottom_sheet_host.dart';
 import 'package:musaic/features/artwork/presentation/album_color_family.dart';
 import 'package:musaic/features/artwork/presentation/xerox_palette.dart';
 import 'package:musaic/features/artwork/presentation/xerox_palette_picker.dart';
+import 'package:musaic/features/canvas/curved_wall/curved_wall_controller.dart';
 import 'package:musaic/features/cover_floor_lyrics/cover_floor_lyrics_feature.dart';
 import 'package:musaic/features/music/playback/album_playback.dart';
 import 'package:musaic/features/music/playback/now_playing_capsule.dart';
@@ -56,6 +56,16 @@ void main() {
   Finder dotIn(Finder item) =>
       find.descendant(of: item, matching: find.byType(AppSelectionDot));
 
+  CurvedWallController floorFor(Size viewport) {
+    final transform = TransformationController();
+    final wall = CurvedWallController(transform)
+      ..configure(viewport, null)
+      ..setAvailability(available: true, visible: true);
+    addTearDown(transform.dispose);
+    addTearDown(wall.dispose);
+    return wall;
+  }
+
   void expectDotAligned(WidgetTester tester, Finder item, Finder title) {
     final dot = dotIn(item);
     expect(dot, findsOneWidget);
@@ -70,14 +80,13 @@ void main() {
     SharedPreferencesAsyncPlatform.instance =
         InMemorySharedPreferencesAsync.empty();
     addTearDown(() => SharedPreferencesAsyncPlatform.instance = previous);
-    if (kIsWeb) {
-      await UsageGuidePreference.markIntroSeen(UsageGuideIntro.playback);
-    }
+    await UsageGuidePreference.markIntroSeen(UsageGuideIntro.playback);
   });
 
   testWidgets('first-use guide demonstrates two pulls on the playback bar', (
     tester,
   ) async {
+    await UsageGuidePreference.resetIntros();
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     final playback = AlbumPlayback();
     addTearDown(playback.dispose);
@@ -114,8 +123,13 @@ void main() {
     expect(tester.getCenter(capsule).dx, greaterThan(center.dx));
     expect(playback.currentTrack, isNull);
 
-    await tester.tapAt(const Offset(100, 100));
+    await tester.tapAt(tester.getCenter(capsule));
     await tester.pump();
+    expect(find.text('Fast-forward'), findsOneWidget);
+    expect(touch, findsOneWidget);
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 1250));
+    await tester.pumpAndSettle();
     expect(touch, findsNothing);
     expect(spotlight, findsNothing);
     expect(tester.getCenter(capsule), center);
@@ -128,11 +142,12 @@ void main() {
     expect(touch, findsNothing);
     expect(find.text('Previous track'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
-  }, skip: kIsWeb);
+  });
 
-  testWidgets('first-use guide waits for input to finish before starting', (
+  testWidgets('touching the canvas cannot postpone the first-use guide', (
     tester,
   ) async {
+    await UsageGuidePreference.resetIntros();
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     final playback = AlbumPlayback();
     addTearDown(playback.dispose);
@@ -154,86 +169,182 @@ void main() {
     await tester.pump();
     expect(spotlight, findsNothing);
 
-    await tester.pump(const Duration(milliseconds: 1799));
+    await tester.pump(const Duration(milliseconds: 899));
     expect(spotlight, findsNothing);
     await tester.pump(const Duration(milliseconds: 1));
     await tester.pump(const Duration(milliseconds: 680));
     expect(spotlight, findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
-  }, skip: kIsWeb);
-
-  testWidgets('first-use guide reveals and closes the first settings detent', (
-    tester,
-  ) async {
-    if (kIsWeb) await UsageGuidePreference.resetIntros();
-    const viewport = Size(402, 874);
-    tester.view.physicalSize = viewport;
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    final playback = AlbumPlayback();
-    addTearDown(playback.dispose);
-    await tester.pumpWidget(
-      MaterialApp(
-        locale: const Locale('en'),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: AppBottomSheetHost(
-          child: HomeSheet(playback: playback, child: const SizedBox.expand()),
-        ),
-      ),
-    );
-
-    final host = DeskBottomSheet.of(tester.element(find.byType(HomeSheet)));
-    final spotlight = find.byType(GestureGuideSpotlight);
-    final settingsCaption = find.text('Swipe Up for Settings');
-    final touch = find.byKey(const ValueKey('playback-intro-touch'));
-    GestureGuideSpotlight mask() => tester.widget(spotlight);
-
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 1800));
-    await tester.pump(const Duration(milliseconds: 680));
-    final playbackCaption = find.text('Playback Controls');
-    expect(tester.getCenter(playbackCaption), viewport.center(Offset.zero));
-    final capsuleCenter = tester.getCenter(capsule);
-    await tester.pump(const Duration(milliseconds: 3860));
-    expect(tester.getCenter(settingsCaption), viewport.center(Offset.zero));
-    expect(mask().expansion!.progress.value, inExclusiveRange(0, 1));
-    expect(host.isPresented, isFalse);
-
-    await tester.pump(const Duration(milliseconds: 510));
-    expect(mask().expansion!.progress.value, 1);
-    expect(tester.getCenter(touch).dy, lessThan(capsuleCenter.dy - 20));
-    expect(host.isPresented, isFalse);
-
-    await tester.pump(const Duration(milliseconds: 320));
-    await tester.pumpAndSettle();
-    expect(host.presentedSheetCount, 1);
-    final sheetTop = tester.getTopLeft(find.byType(BottomSheetHandle)).dy;
-    expect(sheetTop, closeTo(874 * 0.62, 1));
-    expect(mask().expansion!.shape(viewport).top, closeTo(sheetTop, 1));
-
-    await tester.pump(const Duration(milliseconds: 1250));
-    await tester.pump(const Duration(milliseconds: 80));
-    expect(host.isPresented, isTrue);
-    expect(mask().focus.value, closeTo(1, 0.00001));
-    expect(mask().expansion!.progress.value, 1);
-    for (var i = 0; i < 60 && host.isPresented; i++) {
-      expect(mask().focus.value, closeTo(1, 0.00001));
-      await tester.pump(const Duration(milliseconds: 16));
-    }
-    expect(host.isPresented, isFalse);
-    await tester.pump(const Duration(milliseconds: 340));
-    expect(mask().focus.value, inExclusiveRange(0, 1));
-    expect(mask().expansion!.progress.value, 1);
-    await tester.pumpAndSettle();
-    expect(spotlight, findsNothing);
-    expect(settingsCaption, findsNothing);
-    await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('Web first-use playback guide locks input until it finishes', (
+  testWidgets(
+    'first-use guide holds the settings spotlight, closes Cover Floor, then swipes up',
+    (tester) async {
+      await UsageGuidePreference.resetIntros();
+      const viewport = Size(402, 874);
+      final floor = floorFor(viewport);
+      tester.view.physicalSize = viewport;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final playback = AlbumPlayback();
+      addTearDown(playback.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: AppBottomSheetHost(
+            child: HomeSheet(
+              playback: playback,
+              curvedWall: floor,
+              child: const SizedBox.expand(),
+            ),
+          ),
+        ),
+      );
+
+      final host = DeskBottomSheet.of(tester.element(find.byType(HomeSheet)));
+      final spotlight = find.byType(GestureGuideSpotlight);
+      final settingsCaption = find.text('Swipe Up for Settings');
+      final touch = find.byKey(const ValueKey('playback-intro-touch'));
+      GestureGuideSpotlight mask() => tester.widget(spotlight);
+      final sheetTop = viewport.height * .62;
+      void expectSettledMask() {
+        expect(mask().opacity.value, 1);
+        expect(mask().expansion!.progress.value, 1);
+        expect(mask().expansion!.shape(viewport).top, closeTo(sheetTop, 1));
+      }
+
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 1800));
+      await tester.pump(const Duration(milliseconds: 680));
+      final playbackCaption = find.text('Playback Controls');
+      expect(tester.getCenter(playbackCaption), viewport.center(Offset.zero));
+      final capsuleCenter = tester.getCenter(capsule);
+      await tester.pump(const Duration(milliseconds: 3860));
+      expect(mask().expansion!.progress.value, inExclusiveRange(0, 1));
+      expect(touch, findsNothing);
+      expect(floor.active.value, isFalse);
+      await tester.pump(const Duration(milliseconds: 510));
+      expectSettledMask();
+      expect(find.text('Pull Down for Cover Floor'), findsOneWidget);
+      final press = tester.getCenter(touch);
+      expect(tester.getRect(capsule).contains(press), isTrue);
+      expect(mask().foreground, isNotNull);
+      expect(floor.progress, 0);
+      await tester.pump(const Duration(milliseconds: 500));
+      final moving = tester.getCenter(touch);
+      expect(moving.dy, greaterThan(press.dy + 16));
+      expect(moving.dx, closeTo(press.dx, 1));
+      expect(floor.progress, inExclusiveRange(0, 1));
+      expect(host.isPresented, isFalse);
+      await tester.pump(const Duration(milliseconds: 390));
+      expect(tester.getCenter(touch).dy, greaterThan(moving.dy + 8));
+      expect(tester.getRect(touch).bottom, lessThan(viewport.height));
+      await tester.pump(const Duration(milliseconds: 510));
+      expect(floor.progress, 1);
+      expectSettledMask();
+      expect(touch, findsNothing);
+      await tester.pump(const Duration(milliseconds: 650));
+      expect(floor.progress, 1);
+      expect(settingsCaption, findsNothing);
+      await tester.pump(const Duration(milliseconds: 380));
+      expect(floor.progress, inExclusiveRange(0, 1));
+      expectSettledMask();
+      expect(touch, findsNothing);
+      await tester.pump(const Duration(milliseconds: 425));
+      expect(floor.active.value, isFalse);
+      expect(floor.progress, 0);
+      expect(settingsCaption, findsNothing);
+      await tester.pump(const Duration(milliseconds: 145));
+      expect(tester.getCenter(settingsCaption), viewport.center(Offset.zero));
+      expectSettledMask();
+      expect(host.isPresented, isFalse);
+
+      await tester.pump(const Duration(milliseconds: 330));
+      expect(mask().expansion!.progress.value, 1);
+      expect(tester.getCenter(touch).dy, lessThan(capsuleCenter.dy - 20));
+      expect(host.isPresented, isFalse);
+
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+      expect(host.presentedSheetCount, 1);
+      expect(
+        tester.getTopLeft(find.byType(BottomSheetHandle)).dy,
+        closeTo(sheetTop, 1),
+      );
+      expect(floor.active.value, isFalse);
+      expectSettledMask();
+
+      await tester.pump(const Duration(milliseconds: 1250));
+      await tester.pump(const Duration(milliseconds: 80));
+      expect(host.isPresented, isTrue);
+      expect(mask().focus.value, closeTo(1, 0.00001));
+      expect(mask().expansion!.progress.value, 1);
+      for (var i = 0; i < 60 && host.isPresented; i++) {
+        expect(mask().focus.value, closeTo(1, 0.00001));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(host.isPresented, isFalse);
+      await tester.pump(const Duration(milliseconds: 340));
+      expect(mask().focus.value, inExclusiveRange(0, 1));
+      expect(mask().expansion!.progress.value, 1);
+      await tester.pumpAndSettle();
+      expect(spotlight, findsNothing);
+      expect(settingsCaption, findsNothing);
+      expect(floor.canPull, isTrue);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'backgrounding during the floor preview releases the canvas and preserves the unseen intro',
+    (tester) async {
+      await UsageGuidePreference.resetIntros();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final floor = floorFor(const Size(402, 874));
+      final original = floor.transform.value.clone();
+      final playback = AlbumPlayback();
+      addTearDown(playback.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: AppBottomSheetHost(
+            child: HomeSheet(
+              playback: playback,
+              curvedWall: floor,
+              child: const SizedBox.expand(),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 1800));
+      await tester.pump(const Duration(milliseconds: 7080));
+      expect(floor.progress, 1);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      expect(floor.canPull, isTrue);
+      expect(floor.transform.value, original);
+      await tester.pump(const Duration(seconds: 4));
+      expect(find.byType(GestureGuideSpotlight), findsNothing);
+      expect(
+        DeskBottomSheet.of(tester.element(find.byType(HomeSheet))).isPresented,
+        isFalse,
+      );
+      expect(
+        await UsageGuidePreference.shouldPlayIntro(UsageGuideIntro.playback),
+        isTrue,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    },
+  );
+
+  testWidgets('first-use playback guide locks input until it finishes', (
     tester,
   ) async {
     await UsageGuidePreference.resetIntros();
@@ -246,6 +357,7 @@ void main() {
     const outside = Offset(40, 90);
     final spotlight = find.byType(GestureGuideSpotlight);
     final settingsCaption = find.text('Swipe Up for Settings');
+    final floor = floorFor(const Size(402, 874));
 
     await tester.pumpWidget(
       MaterialApp(
@@ -255,6 +367,7 @@ void main() {
         home: AppBottomSheetHost(
           child: HomeSheet(
             playback: playback,
+            curvedWall: floor,
             child: Focus(
               autofocus: true,
               onKeyEvent: (_, event) {
@@ -276,6 +389,13 @@ void main() {
     );
     final host = DeskBottomSheet.of(tester.element(find.byType(HomeSheet)));
 
+    Future<void> tryBack() async {
+      final route = ModalRoute.of(tester.element(capsule))!;
+      expect(route.popDisposition, RoutePopDisposition.doNotPop);
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+    }
+
     Future<void> tryInput() async {
       await tester.tapAt(outside);
       await tester.sendEventToBinding(
@@ -291,6 +411,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 1800));
     await tester.pump(const Duration(milliseconds: 680));
     expect(spotlight, findsOneWidget);
+    await tester.tapAt(tester.getCenter(capsule));
+    await tryBack();
     await tryInput();
     expect(spotlight, findsOneWidget);
     expect([taps, scrolls, keys], [0, 0, 0]);
@@ -299,13 +421,20 @@ void main() {
       isTrue,
     );
 
-    await tester.pump(const Duration(milliseconds: 4690));
+    await tester.pump(const Duration(milliseconds: 6400));
+    expect(floor.progress, 1);
+    await tryInput();
+    expect(floor.active.value, isTrue);
+    expect([taps, scrolls, keys], [0, 0, 0]);
+    await tester.pump(const Duration(milliseconds: 1640));
+    expect(floor.active.value, isFalse);
     await tester.pumpAndSettle();
     expect(settingsCaption, findsOneWidget);
     expect(host.isPresented, isTrue);
     final handle = tester.getCenter(find.byType(BottomSheetHandle));
     await tester.tapAt(handle.translate(0, 45));
     await tester.dragFrom(handle, const Offset(0, 130));
+    await tryBack();
     await tryInput();
     await tester.pump(const Duration(milliseconds: 450));
     expect(host.isPresented, isTrue);
@@ -315,6 +444,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(host.isPresented, isFalse);
     expect(spotlight, findsNothing);
+    expect(floor.canPull, isTrue);
     expect(
       await UsageGuidePreference.shouldPlayIntro(UsageGuideIntro.playback),
       isFalse,
@@ -322,7 +452,7 @@ void main() {
     await tryInput();
     expect([taps, scrolls, keys], [1, 1, 1]);
     await tester.pumpWidget(const SizedBox.shrink());
-  }, skip: !kIsWeb);
+  }, variant: TargetPlatformVariant.all());
 
   testWidgets(
     'five quick About icon taps unlock options and reset both demos',
@@ -356,6 +486,7 @@ void main() {
       }
 
       await tester.pumpWidget(app);
+      await tester.pump();
       final sheet = await openSettings();
       final options = find.widgetWithText(ListTile, 'Developer options');
       expect(options, findsNothing);
@@ -427,9 +558,14 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(seconds: 2));
       expect(find.byType(GestureGuideSpotlight), findsOneWidget);
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 1250));
+      await tester.pumpAndSettle();
+      expect(find.byType(GestureGuideSpotlight), findsNothing);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpWidget(app);
+      await tester.pump();
       await openSettings();
       expect(options, findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
@@ -532,86 +668,93 @@ void main() {
     },
   );
 
-  testWidgets('Music settings fine-tune and restore album wall movement speed', (
-    tester,
-  ) async {
-    final preference = AlbumMovementSpeedPreference();
-    addTearDown(preference.dispose);
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.binding.setSurfaceSize(const Size(320, 680));
-    await tester.pumpWidget(
-      MaterialApp(
-        locale: const Locale('zh'),
-        localizationsDelegates: const [
-          AppLocalizations.delegate,
-          ...GlobalMaterialLocalizations.delegates,
-        ],
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: AppBottomSheetHost(
-          child: HomeSheet(
-            albumMovementSpeed: preference,
-            child: const SizedBox.expand(),
+  testWidgets(
+    'Music settings fine-tune and restore album wall movement speed',
+    (tester) async {
+      final preference = AlbumMovementSpeedPreference();
+      addTearDown(preference.dispose);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.binding.setSurfaceSize(const Size(320, 680));
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('zh'),
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: AppBottomSheetHost(
+            child: HomeSheet(
+              albumMovementSpeed: preference,
+              child: const SizedBox.expand(),
+            ),
           ),
         ),
-      ),
-    );
-    await tester.drag(capsule, const Offset(0, -140));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ListTile, '音乐'));
-    await tester.pumpAndSettle();
-
-    final title = find.text('专辑墙移动速度');
-    final wheel = find.descendant(
-      of: find.widgetWithText(ListTile, '专辑墙移动速度'),
-      matching: find.byType(HorizontalSelectionWheel),
-    );
-    expect(find.text('专辑'), findsOneWidget);
-    expect(find.text('1.0'), findsOneWidget);
-    expect(preference.rate, 1);
-    for (final width in [320.0, 390.0, 900.0]) {
-      await tester.binding.setSurfaceSize(Size(width, 680));
+      );
+      await tester.drag(capsule, const Offset(0, -140));
       await tester.pumpAndSettle();
-      expect(tester.getRect(title).right, lessThan(tester.getRect(wheel).left));
-      expect(tester.takeException(), isNull);
-    }
+      await tester.tap(find.widgetWithText(ListTile, '音乐'));
+      await tester.pumpAndSettle();
 
-    Future<void> advanceOneStep() => tester.sendEventToBinding(
-      PointerScrollEvent(
-        kind: PointerDeviceKind.mouse,
-        position: tester.getCenter(wheel),
-        scrollDelta: const Offset(0, 20),
-      ),
-    );
+      final title = find.text('专辑墙移动速度');
+      final wheel = find.descendant(
+        of: find.widgetWithText(ListTile, '专辑墙移动速度'),
+        matching: find.byType(HorizontalSelectionWheel),
+      );
+      expect(find.text('专辑'), findsOneWidget);
+      expect(find.text('1.0'), findsOneWidget);
+      expect(preference.rate, 1);
+      for (final width in [320.0, 390.0, 900.0]) {
+        await tester.binding.setSurfaceSize(Size(width, 680));
+        await tester.pumpAndSettle();
+        expect(
+          tester.getRect(title).right,
+          lessThan(tester.getRect(wheel).left),
+        );
+        expect(tester.takeException(), isNull);
+      }
 
-    await advanceOneStep();
-    await tester.pumpAndSettle();
-    expect(find.text('1.1'), findsOneWidget);
-    expect(preference.rate, 1.1);
+      Future<void> advanceOneStep() => tester.sendEventToBinding(
+        PointerScrollEvent(
+          kind: PointerDeviceKind.mouse,
+          position: tester.getCenter(wheel),
+          scrollDelta: const Offset(0, 20),
+        ),
+      );
 
-    await tester.fling(wheel, const Offset(-160, 0), 800);
-    await tester.pumpAndSettle();
-    expect(find.text('2.0'), findsOneWidget);
-    expect(preference.rate, 2);
+      await advanceOneStep();
+      await tester.pumpAndSettle();
+      expect(find.text('1.1'), findsOneWidget);
+      expect(preference.rate, 1.1);
 
-    await tester.fling(wheel, const Offset(300, 0), 800);
-    await tester.pumpAndSettle();
-    expect(find.text('0.5'), findsOneWidget);
-    expect(preference.rate, 0.5);
+      await tester.fling(wheel, const Offset(-160, 0), 800);
+      await tester.pumpAndSettle();
+      expect(find.text('2.0'), findsOneWidget);
+      expect(preference.rate, 2);
 
-    final restored = AlbumMovementSpeedPreference();
-    addTearDown(restored.dispose);
-    await restored.restore();
-    expect(restored.rate, 0.5);
+      await tester.fling(wheel, const Offset(300, 0), 800);
+      await tester.pumpAndSettle();
+      expect(find.text('0.5'), findsOneWidget);
+      expect(preference.rate, 0.5);
 
-    await advanceOneStep();
-    await tester.pumpAndSettle();
-    expect(find.text('0.9'), findsOneWidget);
-    expect(preference.rate, 0.9);
+      final restored = AlbumMovementSpeedPreference();
+      addTearDown(restored.dispose);
+      await restored.restore();
+      expect(restored.rate, 0.5);
 
-    await SharedPreferencesAsync().setInt('settings.album_movement_speed', 107);
-    await restored.restore();
-    expect(restored.rate, 1.1);
-  });
+      await advanceOneStep();
+      await tester.pumpAndSettle();
+      expect(find.text('0.9'), findsOneWidget);
+      expect(preference.rate, 0.9);
+
+      await SharedPreferencesAsync().setInt(
+        'settings.album_movement_speed',
+        107,
+      );
+      await restored.restore();
+      expect(restored.rate, 1.1);
+    },
+  );
 
   testWidgets('Music settings embed a compact wheel that snaps and restores', (
     tester,
@@ -1728,6 +1871,7 @@ void main() {
         ),
       ),
     );
+    await tester.pump();
 
     for (final (dx, skip, seek) in [
       (56.0, PhosphorIcons.skipForwardFill, PhosphorIcons.fastForwardFill),

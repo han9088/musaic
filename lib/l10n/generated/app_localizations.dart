@@ -1088,8 +1088,38 @@ abstract class AppLocalizations {
   /// No description provided for @usageGuideBrowse.
   ///
   /// In zh, this message translates to:
-  /// **'拖动画布浏览音乐，点一下封面选中，再点一次翻转。在 Cover Flow 中左右滑动浏览，向上拖动中间的封面可翻转。多首歌的专辑会显示曲目列表。'**
+  /// **'翻转含有多首歌的专辑封面，可查看曲目列表。'**
   String get usageGuideBrowse;
+
+  /// No description provided for @usageGuideCanvasTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'专辑画布'**
+  String get usageGuideCanvasTitle;
+
+  /// No description provided for @usageGuideCanvasGesture.
+  ///
+  /// In zh, this message translates to:
+  /// **'拖动画布浏览。点一下封面选中，再点一次翻转。'**
+  String get usageGuideCanvasGesture;
+
+  /// No description provided for @usageGuideFlowGesture.
+  ///
+  /// In zh, this message translates to:
+  /// **'左右滑动浏览，向上拖动中间的封面可翻转。'**
+  String get usageGuideFlowGesture;
+
+  /// No description provided for @usageGuideShakeWaveTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'摇一摇换专辑'**
+  String get usageGuideShakeWaveTitle;
+
+  /// No description provided for @usageGuideShakeWave.
+  ///
+  /// In zh, this message translates to:
+  /// **'开启「动态封面」后，来回摇动手机两次再拿稳。波浪会从上到下扫过专辑墙，换上一批专辑供你选歌播放。'**
+  String get usageGuideShakeWave;
 
   /// No description provided for @usageGuidePlaybackTitle.
   ///
@@ -1114,6 +1144,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'上拉打开设置'**
   String get usageGuideSwipeUpForSettings;
+
+  /// No description provided for @usageGuidePullDownForFloor.
+  ///
+  /// In zh, this message translates to:
+  /// **'下拉打开 Cover Floor'**
+  String get usageGuidePullDownForFloor;
 
   /// No description provided for @usageGuideReplayDemo.
   ///
@@ -1142,8 +1178,38 @@ abstract class AppLocalizations {
   /// No description provided for @usageGuidePlayback.
   ///
   /// In zh, this message translates to:
-  /// **'点封面上的播放按钮开始播放，在画布底部的播放条可以暂停或继续。播放本地音乐时，向左拖动播放条切换到上一首，向右拖动切换到下一首。'**
+  /// **'点封面上的播放按钮开始播放，在画布底部的播放条可以暂停或继续。'**
   String get usageGuidePlayback;
+
+  /// No description provided for @usageGuideShortLeft.
+  ///
+  /// In zh, this message translates to:
+  /// **'向左短拖播放条后松手。'**
+  String get usageGuideShortLeft;
+
+  /// No description provided for @usageGuideShortRight.
+  ///
+  /// In zh, this message translates to:
+  /// **'向右短拖播放条后松手。'**
+  String get usageGuideShortRight;
+
+  /// No description provided for @usageGuideHoldRight.
+  ///
+  /// In zh, this message translates to:
+  /// **'向右拖住播放条不放。'**
+  String get usageGuideHoldRight;
+
+  /// No description provided for @usageGuideHoldLeft.
+  ///
+  /// In zh, this message translates to:
+  /// **'向左拖住播放条不放。'**
+  String get usageGuideHoldLeft;
+
+  /// No description provided for @usageGuideOpenFloor.
+  ///
+  /// In zh, this message translates to:
+  /// **'向下拖动画布底部的播放条，即可打开 Cover Floor。'**
+  String get usageGuideOpenFloor;
 
   /// No description provided for @usageGuideMusic.
   ///

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -16,8 +17,250 @@ import 'package:musaic/features/canvas/home_album_layout_state.dart';
 import 'package:musaic/features/canvas/portrait_tilt.dart';
 import 'package:musaic/features/canvas/selected_album.dart';
 import 'package:musaic/features/music/playback/album_playback.dart';
+import 'package:sensors_plus/sensors_plus.dart';
+
+class _WaveSensors extends SensorsPlatform {
+  final samples = StreamController<UserAccelerometerEvent>.broadcast();
+
+  void shake(DateTime start, {int from = 0, int through = 1250}) {
+    for (var ms = from; ms <= through; ms += 25) {
+      final x = ms <= 750 && ms % 250 == 0
+          ? ((ms ~/ 250).isEven ? 3.4 : -3.4)
+          : 0.0;
+      samples.add(
+        UserAccelerometerEvent(x, 0, 0, start.add(Duration(milliseconds: ms))),
+      );
+    }
+  }
+
+  @override
+  Stream<UserAccelerometerEvent> userAccelerometerEventStream({
+    Duration samplingPeriod = SensorInterval.normalInterval,
+  }) => samples.stream;
+}
 
 void main() {
+  testWidgets(
+    'a shake lowers every raised copy before zooming out, changing the wall and zooming back',
+    (tester) async {
+      final sensors = _WaveSensors();
+      final previousSensors = SensorsPlatform.instance;
+      SensorsPlatform.instance = sensors;
+      final cache = Directory.systemTemp.createTempSync('musaic-wave-test-');
+      const pathChannel = MethodChannel('plugins.flutter.io/path_provider');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(pathChannel, (_) async => cache.path);
+      final startView = Matrix4.identity()
+        ..translateByDouble(-35, 21, 0, 1)
+        ..scaleByDouble(1.25, 1.25, 1.25, 1);
+      final transform = TransformationController(startView.clone());
+      final playback = AlbumPlayback();
+      final interaction = CanvasInteractionState(CanvasDrift());
+      final layout = HomeAlbumLayoutState()..selectedAlbum = (0, 0);
+      addTearDown(() async {
+        SensorsPlatform.instance = previousSensors;
+        await sensors.samples.close();
+        messenger.setMockMethodCallHandler(pathChannel, null);
+        cache.deleteSync(recursive: true);
+        transform.dispose();
+        playback.dispose();
+        interaction.dispose();
+      });
+
+      const albums = [
+        {'asset': 'assets/albums/02_rooms_without_echo.jpg', 'title': 'Rooms'},
+        {'asset': 'assets/albums/03_ink_beneath_water.jpg', 'title': 'Ink'},
+        {'asset': 'assets/albums/07_glass_hours.jpg', 'title': 'Glass'},
+      ];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AlbumCanvasViewport(
+            albums: albums,
+            layout: layout,
+            transform: transform,
+            interaction: interaction,
+            playback: playback,
+            xerox: false,
+            interactionBlocked: false,
+            tileMotionEnabled: true,
+            shakeWaveEnabled: true,
+            perspectiveEnabled: false,
+            artworkFamilyOf: (_) => null,
+            onViewportSizeChanged: (_) {},
+            onTileSelected: (_, _) {},
+            animateSourceTile: (_, _, child) => child,
+          ),
+        ),
+      );
+      final batched = find.byType(AlbumSpriteCanvas);
+      for (var i = 0; i < 25 && batched.evaluate().isEmpty; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 30)),
+        );
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      final motion = tester.widget<AlbumSpriteCanvas>(batched).tileMotion!;
+      TransformationController displayedView() =>
+          tester.widget<AlbumSpriteCanvas>(batched).transform;
+      double scale() => displayedView().value.getColumn(0).length;
+      final bounds = Offset.zero & tester.getSize(batched);
+      final sceneCenter = transform.toScene(bounds.center);
+      final initialCells = AlbumGridSnapshot.intersectingCells(
+        bounds,
+        startView,
+      ).toSet();
+
+      final raised = find.byType(SelectedAlbum);
+      await tester.pump(const Duration(milliseconds: 220));
+      expect(raised.evaluate().length, greaterThan(1));
+      final lift = tester.widget<SelectedAlbum>(raised.first).liftScale;
+      expect(lift.value, closeTo(albumGridLiftScale, .001));
+
+      final epoch = DateTime.utc(2026);
+      sensors.shake(epoch, through: 1000);
+      await tester.pump();
+      expect(motion.isActive, isFalse);
+      expect(layout.selectedAlbum, (0, 0));
+
+      sensors.shake(epoch, from: 1025);
+      await tester.pump();
+      expect(motion.isActive, isFalse);
+      expect(interaction.waveZoomActive, isTrue);
+      expect(layout.selectedAlbum, isNull);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 70));
+      expect(lift.value, inExclusiveRange(1, albumGridLiftScale));
+      expect(displayedView().value.storage, orderedEquals(startView.storage));
+      await tester.pump(const Duration(milliseconds: 80));
+      await tester.pump();
+      expect(raised, findsNothing);
+      expect(scale(), 1.25);
+      await tester.pump(const Duration(milliseconds: 260));
+      expect(scale(), inExclusiveRange(.4, (.4 + 1.25) / 2));
+      expect(
+        (displayedView().toScene(bounds.center) - sceneCenter).distance,
+        lessThan(.00001),
+      );
+      expect(motion.isActive, isFalse);
+      await tester.pump(const Duration(milliseconds: 280));
+      expect(scale(), closeTo(.4, .00001));
+      expect(motion.isActive, isTrue);
+      final cells = AlbumGridSnapshot.intersectingCells(
+        bounds,
+        displayedView().value,
+      ).toList();
+      final original = {
+        for (final cell in cells)
+          cell: layout.albumAt(cell.$1, cell.$2, albums),
+      };
+      expect(initialCells.contains(cells.last), isFalse);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 430));
+      final upperRow = cells
+          .where((cell) => cell.$1 == cells.first.$1)
+          .toList();
+      final upper = upperRow[upperRow.length ~/ 2];
+      final edge = upperRow.first;
+      final lower = cells.last;
+      expect(
+        layout.albumAt(upper.$1, upper.$2, albums),
+        isNot(same(original[upper])),
+      );
+      expect(layout.albumAt(edge.$1, edge.$2, albums), same(original[edge]));
+      expect(layout.albumAt(lower.$1, lower.$2, albums), same(original[lower]));
+
+      expect(scale(), closeTo(.4, .00001));
+      await tester.pump(const Duration(milliseconds: 2350));
+      expect(motion.isActive, isFalse);
+      expect(
+        layout.albumAt(lower.$1, lower.$2, albums),
+        isNot(same(original[lower])),
+      );
+      expect(scale(), closeTo(.4, .00001));
+      expect(raised, findsNothing);
+      await tester.pump(const Duration(milliseconds: 260));
+      expect(scale(), inExclusiveRange((.4 + 1.25) / 2, 1.25));
+      await tester.pump(const Duration(milliseconds: 280));
+      await tester.pump();
+      expect(interaction.waveZoomActive, isFalse);
+      expect(displayedView(), same(transform));
+      expect(transform.value.storage, orderedEquals(startView.storage));
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  testWidgets('touch can take over while covers settle before a wave', (
+    tester,
+  ) async {
+    final sensors = _WaveSensors();
+    final previousSensors = SensorsPlatform.instance;
+    SensorsPlatform.instance = sensors;
+    final layout = HomeAlbumLayoutState()..selectedAlbum = (0, 0);
+    final transform = TransformationController();
+    final playback = AlbumPlayback();
+    final interaction = CanvasInteractionState(CanvasDrift());
+    addTearDown(() async {
+      SensorsPlatform.instance = previousSensors;
+      await sensors.samples.close();
+      transform.dispose();
+      playback.dispose();
+      interaction.dispose();
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AlbumCanvasViewport(
+          albums: const [
+            {'asset': 'local:missing', 'title': 'Album'},
+          ],
+          layout: layout,
+          transform: transform,
+          interaction: interaction,
+          playback: playback,
+          xerox: false,
+          interactionBlocked: false,
+          tileMotionEnabled: true,
+          shakeWaveEnabled: true,
+          perspectiveEnabled: false,
+          artworkFamilyOf: (_) => null,
+          onViewportSizeChanged: (_) {},
+          onTileSelected: (_, _) {},
+          animateSourceTile: (_, _, child) => child,
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 220));
+    final start = DateTime.utc(2026);
+    sensors.shake(start);
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(interaction.waveZoomActive, isTrue);
+    final touch = await tester.startGesture(const Offset(30, 30));
+    await tester.pump();
+    expect(interaction.waveZoomActive, isFalse);
+    await touch.cancel();
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump();
+    expect(find.byType(SelectedAlbum), findsNothing);
+    expect(transform.value, Matrix4.identity());
+
+    sensors.shake(start.add(const Duration(seconds: 5)));
+    await tester.pump();
+    expect(interaction.waveZoomActive, isTrue);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 70));
+    final view = tester.widget<InteractiveViewer>(
+      find.byType(InteractiveViewer),
+    );
+    expect(
+      view.transformationController!.value.getColumn(0).length,
+      inExclusiveRange(AlbumCanvasViewport.minScale, 1),
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(interaction.waveZoomActive, isFalse);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
   testWidgets('prepared assets switch the viewport to the batched renderer', (
     tester,
   ) async {
@@ -184,8 +427,8 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 50));
     }
-    expect(motion.commits.value, isNotEmpty);
     expect(motion.isActive, isFalse);
+    expect(motion.hidesStaticCover(cell), isFalse);
     await tester.pump(const Duration(seconds: 2));
     expect(motion.isActive, isFalse, reason: 'a held drag delays new motion');
 

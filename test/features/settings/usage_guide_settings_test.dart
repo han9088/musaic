@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:musaic/features/settings/camera_background_demo.dart';
@@ -7,24 +8,112 @@ import 'package:musaic/l10n/generated/app_localizations.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 void main() {
-  const guide = MaterialApp(
-    locale: Locale('zh'),
-    localizationsDelegates: [
+  Widget guide({String language = 'zh'}) => MaterialApp(
+    locale: Locale(language),
+    localizationsDelegates: const [
       AppLocalizations.delegate,
       ...GlobalMaterialLocalizations.delegates,
     ],
     supportedLocales: AppLocalizations.supportedLocales,
-    home: Scaffold(body: SingleChildScrollView(child: UsageGuideSettings())),
+    home: const Scaffold(
+      body: SingleChildScrollView(child: UsageGuideSettings()),
+    ),
+  );
+
+  testWidgets(
+    'The guide explains the available wall gestures',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 700);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+      final isMobile =
+          !kIsWeb &&
+          (defaultTargetPlatform == TargetPlatform.android ||
+              defaultTargetPlatform == TargetPlatform.iOS);
+      for (final language in ['zh', 'en']) {
+        await tester.pumpWidget(guide(language: language));
+        await tester.pump();
+        final page = find.byType(UsageGuideSettings);
+        final l10n = AppLocalizations.of(tester.element(page));
+        final headings = tester
+            .widgetList<Semantics>(
+              find.descendant(
+                of: page,
+                matching: find.byWidgetPredicate(
+                  (w) =>
+                      w is Semantics &&
+                      w.properties.header == true &&
+                      w.child is Text,
+                ),
+              ),
+            )
+            .map((w) => (w.child! as Text).data);
+        expect(headings, [
+          l10n.usageGuideBrowseTitle,
+          if (isMobile) language == 'zh' ? '摇一摇换专辑' : 'Shake to change albums',
+          l10n.usageGuidePlaybackTitle,
+          if (isMobile) l10n.usageGuideCameraTitle,
+          'Cover Floor',
+          l10n.musicSource,
+          l10n.usageGuideLayoutTitle,
+        ]);
+        expect(
+          find.textContaining(
+            language == 'zh' ? '换上一批专辑供你选歌播放' : 'reveals a new set of albums',
+          ),
+          isMobile ? findsOneWidget : findsNothing,
+        );
+        expect(find.text(l10n.usageGuideOpenFloor), findsOneWidget);
+        final actions = find.ancestor(
+          of: find.text(l10n.usageGuideShortLeft),
+          matching: find.byType(Table),
+        );
+        var lastBottom = 0.0;
+        for (final (label, instruction) in [
+          (l10n.musicPreviousTrack, l10n.usageGuideShortLeft),
+          (l10n.musicNextTrack, l10n.usageGuideShortRight),
+          (l10n.usageGuideDragFastForward, l10n.usageGuideHoldRight),
+          (l10n.usageGuideDragRewind, l10n.usageGuideHoldLeft),
+        ]) {
+          final nameRect = tester.getRect(
+            find.descendant(of: actions, matching: find.text(label)),
+          );
+          final textRect = tester.getRect(find.text(instruction));
+          expect(textRect.top, nameRect.top);
+          expect(textRect.top, greaterThan(lastBottom));
+          expect(textRect.left, greaterThan(nameRect.right));
+          lastBottom = textRect.bottom;
+        }
+      }
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.iOS,
+      TargetPlatform.macOS,
+    }),
   );
 
   testWidgets('The guide loops separate short and long drags on both sides', (
     tester,
   ) async {
-    await tester.pumpWidget(guide);
+    await tester.pumpWidget(guide());
     await tester.pump();
 
-    for (final title in ['浏览专辑', '播放音乐', '音乐源', '切换布局', '相机背景']) {
-      final heading = tester.widget<Text>(find.text(title));
+    for (final title in [
+      '浏览专辑',
+      '摇一摇换专辑',
+      '播放音乐',
+      '相机背景',
+      'Cover Floor',
+      '音乐源',
+      '切换布局',
+    ]) {
+      final finder = find.text(title);
+      final heading = tester.widget<Text>(finder);
       expect(heading.style?.color, Colors.white);
       expect(heading.style?.fontSize, 18);
     }
@@ -104,7 +193,7 @@ void main() {
   testWidgets(
     'The camera guide captures the full Cover Flow and shrinks it into a thumbnail',
     (tester) async {
-      await tester.pumpWidget(guide);
+      await tester.pumpWidget(guide());
       await tester.pump();
 
       final demo = find.byType(CameraBackgroundDemo);
